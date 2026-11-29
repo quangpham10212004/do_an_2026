@@ -580,3 +580,14 @@ async def test_domain_outside_the_profile_is_rejected(conn):
     with pytest.raises(matching_pipeline.DomainNotInProfileError) as e:
         await matching_pipeline.match_mentors_for_mentee(mentee, limit=5, domain="mobile")
     assert e.value.available == ["backend", "devops"]
+
+
+async def test_mentor_without_vector_is_indexed_inline_and_appears(conn):
+    """Mentor vừa được duyệt (IndexSyncJob chưa quét) vẫn xuất hiện ngay trong lượt tìm đầu tiên — lập chỉ mục tức thì."""
+    mentee = await add_mentee(conn)
+    await index_service.reindex(mentee, role=index_service.MENTEE)
+    fresh = await add_mentor(conn, bio="Kafka streaming")          # chưa reconcile → chưa có vector
+    assert not await index_service.has_embedding(index_service.MENTOR, fresh)
+    result = await matching_pipeline.match_mentors_for_mentee(mentee, limit=10, use_profile_defaults=False)
+    assert [str(m["mentor_id"]) for m in result["mentors"]] == [fresh]
+    assert await index_service.has_embedding(index_service.MENTOR, fresh)

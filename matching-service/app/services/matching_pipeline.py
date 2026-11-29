@@ -91,6 +91,8 @@ def query_text(mentee: dict, intent: MatchIntent) -> str:
     return profile_text.normalize_mentee({
         "domain": intent.target_domain,
         "skills": list(intent.skills) or mentee.get("skills"),
+        # Kỹ năng muốn học thuộc lĩnh vực chính; lĩnh vực phụ đã có kỹ năng riêng nên không trộn vào.
+        "learning_skills": None if intent.skills else mentee.get("learning_skills"),
         "current_level": mentee.get("current_level"),
         "goal": intent.goal_text or mentee.get("goal"),
     })
@@ -113,7 +115,7 @@ async def get_mentee(mentee_id: str) -> dict | None:
     pool = await get_profile_pool()
     row = await pool.fetchrow(
         """
-        SELECT user_id, domain, goal, skills, current_level,
+        SELECT user_id, domain, goal, skills, learning_skills, current_level,
                preferred_days, preferred_time_of_day, budget_max_per_hour, languages, timezone
         FROM mentee_profiles WHERE user_id = $1::uuid
         """,
@@ -254,6 +256,25 @@ async def eligible_candidates(
     return [dict(r) for r in rows], {r["reason"]: r["n"] for r in counts}
 
 
+async def ensure_indexed(mentor_ids: list) -> int:
+    """
+    Mentor đã qua mọi bộ lọc nhưng chưa có vector (hồ sơ vừa duyệt / vừa đổi, IndexSyncJob chưa quét tới) thì lập chỉ mục
+    ngay — nếu không họ không thể xuất hiện trong kết quả cho tới vòng quét sau. Best-effort và có trần INLINE_INDEX_MAX mỗi
+    lượt: lỗi embed của một mentor không làm hỏng lượt tìm (mentor đó chỉ chưa xuất hiện). Trả về số mentor đã lập chỉ mục.
+    """
+    if not mentor_ids or config.INLINE_INDEX_MAX <= 0:
+        return 0
+    pool = await get_matching_pool()
+    have = {str(r["user_id"]) for r in await pool.fetch(
+        "SELECT user_id FROM mentor_embeddings WHERE embedding IS NOT NULL AND user_id = ANY ($1::uuid[])", mentor_ids)}
+    missing = [str(m) for m in mentor_ids if str(m) not in have][:config.INLINE_INDEX_MAX]
+    if not missing:
+        return 0
+    results = await asyncio.gather(
+        *(index_service.reindex(m, role=index_service.MENTOR) for m in missing), return_exceptions=True)
+    return sum(1 for r in results if not isinstance(r, BaseException) and r.status in (index_service.UPDATED, index_service.UNCHANGED))
+
+
 async def rank_by_similarity(mentee_id: str, mentor_ids: list, k: int, query_vector: list[float] | None = None) -> list[dict]:
     """
     Bước 2 — trên matching_db: K mentor (chỉ trong mentor_ids) có vector gần mentee nhất theo cosine
@@ -323,7 +344,9 @@ def re_rank(candidates: list[dict], platform_median: float | None = None, weight
         c["responsiveness"] = responsive
         c["score_parts"] = {k: round(v, 4) for k, v in parts.items()}
         c["final_score"] = round(sum(parts.values()), 4)
-    return sorted(candidates, key=lambda x: x["final_score"], reverse=True)
+    # Điểm bằng nhau (làm tròn 4 chữ số) thì rating thật rồi ID quyết định: thứ tự ổn định giữa các lần gọi, không phụ thuộc
+    # thứ tự dòng Postgres trả về — nếu không, danh sách "nhảy" khi tải lại và hạng ghi vào impression không tái lập được.
+    return sorted(candidates, key=lambda x: (-x["final_score"], -x["rating_used"], str(x.get("mentor_id"))))
 
 
 async def platform_median_rating() -> float | None:
@@ -379,11 +402,17 @@ def explain(candidate: dict, mentee: dict) -> tuple[list[str], list[str]]:
     mentee_skills = {s.lower() for s in (mentee.get("skills") or [])}
     goal = mentee.get("goal") or ""
 
+    learning = {s.lower() for s in (mentee.get("learning_skills") or [])}
+
     matched = [s for s in mentor_skills if s.lower() in mentee_skills]
-    goal_hits = [s for s in mentor_skills if s not in matched and goal and _contains_term(goal, s)]
-    matched_skills = matched + goal_hits
+    # Kỹ năng mentee muốn HỌC mà mentor có: tín hiệu mạnh hơn "cùng biết" vì chính là thứ mentee tìm mentor để học.
+    teaches = [s for s in mentor_skills if s not in matched and s.lower() in learning]
+    goal_hits = [s for s in mentor_skills if s not in matched and s not in teaches and goal and _contains_term(goal, s)]
+    matched_skills = matched + teaches + goal_hits
 
     reasons: list[str] = []
+    if teaches:
+        reasons.append("Dạy được kỹ năng bạn muốn học: " + ", ".join(teaches[:5]))
     if matched:
         reasons.append("Trùng kỹ năng: " + ", ".join(matched[:5]))
     if goal_hits:
@@ -466,6 +495,7 @@ async def _retrieve_and_rank(mentee: dict, pool: list[dict], k: int, platform_me
         text = query_text(mentee, intent)
         t["query_text"] = text
         query_vector = await asyncio.to_thread(index_service.embed_text, text)
+    await ensure_indexed(list(by_id))
     nearest = await rank_by_similarity(str(mentee["user_id"]), list(by_id), k, query_vector)
     t1 = time.perf_counter()
     now = datetime.now(timezone.utc)
@@ -483,8 +513,14 @@ async def _retrieve_and_rank(mentee: dict, pool: list[dict], k: int, platform_me
     ranked = re_rank(candidates, platform_median, switch_weights() if switch else None)
     t2 = time.perf_counter()
     reason_count = 0
+    # Lượt tìm lĩnh vực phụ có kỹ năng/mục tiêu riêng: lời giải thích đối chiếu đúng với những gì đã đưa vào truy vấn
+    # (query_text), không lấy kỹ năng của lĩnh vực chính; kỹ năng "muốn học" thuộc lĩnh vực chính nên bỏ qua.
+    explain_mentee = mentee
+    if intent is not None and intent.skills:
+        explain_mentee = {**mentee, "skills": list(intent.skills), "learning_skills": None,
+                          "goal": intent.goal_text or mentee.get("goal")}
     for c in ranked:
-        c["reasons"], c["matched_skills"] = explain(c, mentee)
+        c["reasons"], c["matched_skills"] = explain(c, explain_mentee)
         reason_count += len(c["reasons"])
     t3 = time.perf_counter()
     t["retrieve"] = t.get("retrieve", 0.0) + (t1 - t0) * 1000

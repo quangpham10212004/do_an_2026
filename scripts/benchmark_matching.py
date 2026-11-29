@@ -40,6 +40,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mentors", type=int, default=5000)
     parser.add_argument("--requests", type=int, default=50)
+    parser.add_argument("--interval", type=float, default=3.1,
+                        help="giây nghỉ giữa hai request (mặc định 3,1 s = dưới 20 lượt/phút); 0 nếu đã nới MATCHING_RATE_LIMIT_PER_MINUTE")
     args = parser.parse_args()
 
     # user_id sinh tất định từ g (md5) nên hai database ghi cùng bộ ID mà không
@@ -76,7 +78,9 @@ def main():
         url = f"{MATCHING}/api/matching/mentors?menteeId={auth['userId']}&limit=10"
         call("GET", url, token=auth["accessToken"])  # warm-up
         latencies = []
-        for _ in range(args.requests):
+        for i in range(args.requests):
+            if i and args.interval > 0:
+                time.sleep(args.interval)  # G11: giữ dưới giới hạn NFR-10 (20 lượt/phút/người dùng) để đủ 50 mẫu không dính 429
             t = time.perf_counter()
             res = call("GET", url, token=auth["accessToken"])
             latencies.append((time.perf_counter() - t) * 1000)

@@ -1,5 +1,7 @@
 # Ràng buộc hệ thống (notVerified, unavailable, noSchedule, fullCapacity, domainMismatch) giờ được áp
 # bằng SQL trên profile_db TRƯỚC khi xếp hạng (US-17) — test trên Postgres thật ở test_matching_db.py.
+import pytest
+
 from app.services.matching_pipeline import (
     NEUTRAL_RATING,
     explain,
@@ -104,3 +106,70 @@ def test_explain_goal_match_requires_whole_word():
     [c] = re_rank([mentor(skills=["Go"])])
     reasons, matched = explain(c, {"domain": "backend", "skills": [], "goal": "Tôi muốn học Google Cloud"})
     assert matched == []
+
+
+def test_explain_highlights_skills_mentee_wants_to_learn():
+    [c] = re_rank([mentor(skills=["Java", "Kafka", "Docker"], distance=0.3)])
+    mentee = {"domain": "backend", "skills": ["java"], "learning_skills": ["Kafka", "docker"], "goal": ""}
+    reasons, matched = explain(c, mentee)
+    assert reasons[0] == "Dạy được kỹ năng bạn muốn học: Kafka, Docker"
+    assert "Trùng kỹ năng: Java" in reasons
+    assert matched == ["Java", "Kafka", "Docker"]
+
+
+def test_explain_without_learning_skills_is_unchanged():
+    [c] = re_rank([mentor(skills=["Java"], distance=0.3)])
+    reasons, _ = explain(c, {"domain": "backend", "skills": ["java"], "learning_skills": None, "goal": ""})
+    assert not any(r.startswith("Dạy được") for r in reasons)
+
+
+def test_re_rank_ties_are_deterministic():
+    """Cùng điểm → rating thật rồi ID quyết định, không phụ thuộc thứ tự đầu vào."""
+    a = mentor(mentor_id="a", distance=0.3, rating=4.0)
+    b = mentor(mentor_id="b", distance=0.3, rating=4.0)
+    assert [m["mentor_id"] for m in re_rank([dict(b), dict(a)])] == ["a", "b"]
+    assert [m["mentor_id"] for m in re_rank([dict(a), dict(b)])] == ["a", "b"]
+
+
+class _FakePool:
+    def __init__(self, have):
+        self.have = have
+
+    async def fetch(self, sql, ids):
+        return [{"user_id": i} for i in ids if i in self.have]
+
+
+@pytest.mark.anyio
+async def test_ensure_indexed_only_indexes_mentors_without_vector(monkeypatch):
+    from app import config
+    from app.services import index_service, matching_pipeline as mp
+
+    async def fake_pool():
+        return _FakePool({"m1"})
+
+    calls = []
+
+    async def fake_reindex(user_id, role=None, force=False):
+        calls.append((user_id, role))
+        return index_service.IndexResult(user_id, role, index_service.UPDATED)
+
+    monkeypatch.setattr(mp, "get_matching_pool", fake_pool)
+    monkeypatch.setattr(index_service, "reindex", fake_reindex)
+    monkeypatch.setattr(config, "INLINE_INDEX_MAX", 1)
+    assert await mp.ensure_indexed(["m1", "m2", "m3"]) == 1
+    assert calls == [("m2", index_service.MENTOR)]  # m1 đã có vector; m3 vượt trần mỗi lượt
+
+
+@pytest.mark.anyio
+async def test_ensure_indexed_survives_embed_failure(monkeypatch):
+    from app.services import index_service, matching_pipeline as mp
+
+    async def fake_pool():
+        return _FakePool(set())
+
+    async def boom(user_id, role=None, force=False):
+        raise RuntimeError("model chưa load")
+
+    monkeypatch.setattr(mp, "get_matching_pool", fake_pool)
+    monkeypatch.setattr(index_service, "reindex", boom)
+    assert await mp.ensure_indexed(["m1"]) == 0

@@ -103,6 +103,10 @@ def dev_secret_warnings() -> list[str]:
 # US-46 (NFR-10): số lần gọi GET /api/matching/mentors tối đa mỗi phút cho một người dùng
 MATCHING_PER_MINUTE = int(os.getenv("MATCHING_RATE_LIMIT_PER_MINUTE", "20"))
 
+# Mentor đủ điều kiện nhưng chưa có vector (vừa được duyệt/đổi hồ sơ, IndexSyncJob chưa quét tới) được lập chỉ mục NGAY trong
+# lượt tìm để không vắng mặt tới ~60 giây; giới hạn số mentor mỗi lượt để độ trễ không phụ thuộc số hồ sơ tồn đọng.
+INLINE_INDEX_MAX = int(os.getenv("MATCH_INLINE_INDEX_MAX", "10"))
+
 # Mentor phù hợp nhưng VƯỢT ngân sách (maxRate) không bị loại mà đứng cuối danh sách: số mentor tối thiểu được
 # hiển thị ở nhóm này. Nếu mentor trong ngân sách ít hơn `limit`, nhóm này được bổ sung cho đủ `limit`.
 OVER_BUDGET_SHOWN = int(os.getenv("MATCH_OVER_BUDGET_SHOWN", "3"))
