@@ -65,31 +65,67 @@ export async function listDisputes(): Promise<{ items: Dispute[]; error?: string
 /** GET /api/mentoring/admin/disputes/{id}. */
 export const getDispute = (id: Uuid): Promise<Dispute> => mentoringApi.adminDispute(id);
 
+type Party = "MENTEE" | "MENTOR";
+
+/** GET /api/mentoring/admin/disputes/{id}/context. */
+interface DisputeContext {
+  evidenceRequestedFrom: Party[];
+  /** Lời kể / bằng chứng bổ sung từng bên đã gửi (POST /api/mentoring/disputes/{id}/statement). */
+  statements: { party: Party; description: string; evidenceLinks: string[]; at: string }[];
+  /** Nhật ký vào phòng học; null = không vào. */
+  menteeJoinedAt: string | null;
+  mentorJoinedAt: string | null;
+  /** Tin nhắn trong phòng học (bên gửi + giờ, không lộ nội dung). */
+  roomMessages: { party: Party; at: string }[];
+  /** Nhận định tự động từ nhật ký vào phòng. */
+  timelineNote: string | null;
+}
+
+const EMPTY_CONTEXT: DisputeContext = {
+  evidenceRequestedFrom: [], statements: [], menteeJoinedAt: null, mentorJoinedAt: null, roomMessages: [], timelineNote: null,
+};
+
+const ON_TIME_MS = 2 * 60_000;
+
 /**
- * Dữ liệu mở rộng của tranh chấp: dựng từ dữ liệu thật (lời bên mở, điểm danh, mốc phiên) cộng với
- * GET /api/mentoring/admin/disputes/{id}/context (các bên đã bị yêu cầu thêm bằng chứng).
+ * Dữ liệu mở rộng của tranh chấp: lời bên mở và điểm danh/mốc phiên (từ chính tranh chấp) cộng với
+ * GET /api/mentoring/admin/disputes/{id}/context (lời kể bên kia, nhật ký vào phòng, tin nhắn phòng, nhận định tự động).
  */
 export async function getDisputeExtra(d: Dispute): Promise<DisputeExtra> {
   const held = d.status === "RESOLVED" ? 0 : Number(d.session?.price || 0);
-  const asked = await api<{ evidenceRequestedFrom: ("MENTEE" | "MENTOR")[] }>(`/api/mentoring/admin/disputes/${d.id}/context`)
-    .then((r) => r.evidenceRequestedFrom).catch(() => [] as ("MENTEE" | "MENTOR")[]);
+  const ctx = await api<DisputeContext>(`/api/mentoring/admin/disputes/${d.id}/context`).catch(() => EMPTY_CONTEXT);
+  const asked = ctx.evidenceRequestedFrom;
   const s = d.session;
-  const evidence = d.evidenceLinks.map((l, i) => ({ label: `Bằng chứng ${i + 1}`, href: l }));
-  const mine: Statement = { text: d.description, evidence };
-  const empty: Statement = { text: null, evidence: [] };
+  const statementOf = (party: Party): Statement => {
+    const opened = d.openedByRole === party;
+    const extra = ctx.statements.find((x) => x.party === party);
+    const links = [...(opened ? d.evidenceLinks : []), ...(extra?.evidenceLinks ?? [])];
+    const text = opened
+      ? (extra ? `${d.description}\n\nBổ sung: ${extra.description}` : d.description)
+      : extra?.description ?? null;
+    return { text, evidence: links.map((l, i) => ({ label: `Bằng chứng ${i + 1}`, href: l })) };
+  };
   const timeline: TimelineEvent[] = [];
+  const start = s ? new Date(s.scheduledAt).getTime() : null;
   if (s) {
     timeline.push({ at: s.scheduledAt, who: "Hệ thống", text: "phiên bắt đầu theo lịch" });
+    for (const [who, at] of [["Mentee", ctx.menteeJoinedAt], ["Mentor", ctx.mentorJoinedAt]] as const) {
+      if (!at) continue;
+      const late = start !== null && new Date(at).getTime() - start > ON_TIME_MS;
+      timeline.push({ at, who, text: late ? "vào phòng học (trễ)" : "vào phòng học", flag: late });
+    }
+    for (const m of ctx.roomMessages) timeline.push({ at: m.at, who: m.party === "MENTOR" ? "Mentor" : "Mentee", text: "gửi tin nhắn trong phòng" });
     if (s.menteeAttendance) timeline.push({ at: s.endsAt, who: "Mentee", text: `xác nhận ${ATT[s.menteeAttendance] ?? s.menteeAttendance}`, flag: /NO_SHOW|ABSENT/.test(s.menteeAttendance) });
     if (s.mentorAttendance) timeline.push({ at: s.endsAt, who: "Mentor", text: `xác nhận ${ATT[s.mentorAttendance] ?? s.mentorAttendance}`, flag: /NO_SHOW|ABSENT/.test(s.mentorAttendance) });
   }
   timeline.push({ at: d.createdAt, who: d.openedByRole === "MENTOR" ? "Mentor" : d.openedByRole === "MENTEE" ? "Mentee" : "Hệ thống", text: "mở tranh chấp" });
+  timeline.sort((a, b) => a.at.localeCompare(b.at));
   const mismatch = !!s && !!s.menteeAttendance && !!s.mentorAttendance && s.menteeAttendance !== s.mentorAttendance;
   return {
     code: disputeCode(d.id),
-    mentee: d.openedByRole === "MENTEE" ? mine : empty,
-    mentor: d.openedByRole === "MENTOR" ? mine : empty,
-    timeline, timelineNote: null, held, evidenceRequestedFrom: asked, mismatch,
+    mentee: statementOf("MENTEE"),
+    mentor: statementOf("MENTOR"),
+    timeline, timelineNote: ctx.timelineNote, held, evidenceRequestedFrom: asked, mismatch,
   };
 }
 
@@ -97,14 +133,13 @@ export async function getDisputeExtra(d: Dispute): Promise<DisputeExtra> {
 export const startDisputeReview = (d: Dispute): Promise<Dispute> => mentoringApi.startDisputeReview(d.id);
 
 export interface ResolveInput extends ResolveDisputeInput {
-  /** Ghi nhận vào độ tin cậy của bên có lỗi (backend hiện chưa nhận cờ này nên chưa được gửi). */
+  /** Ghi nhận vào độ tin cậy của bên có lỗi (gửi lên backend cùng kết luận). */
   recordReliability: boolean;
 }
 
 /** POST /api/mentoring/admin/disputes/{id}/resolve. */
-export function resolveDispute(d: Dispute, { recordReliability, ...body }: ResolveInput): Promise<Dispute> {
-  void recordReliability;
-  return mentoringApi.resolveDispute(d.id, body);
+export function resolveDispute(d: Dispute, input: ResolveInput): Promise<Dispute> {
+  return mentoringApi.resolveDispute(d.id, input);
 }
 
 /** Yêu cầu thêm bằng chứng từ một bên: POST /api/mentoring/admin/disputes/{id}/request-evidence. */
@@ -122,35 +157,15 @@ export const MOD_ACTION_LABELS: Record<ModAction, string> = {
   DISMISSED: "Đã bỏ qua", WARNED: "Đã cảnh cáo người bị báo", RESTRICTED_7D: "Hạn chế nhắn tin 7 ngày", SUSPENDED: "Đã đình chỉ tài khoản",
 };
 
+/** Báo cáo tin nhắn kèm mã hiển thị; vai trò người báo, số báo cáo trước đó và chế tài đều do backend trả sẵn. */
 export interface ReportRow extends MessageReport {
   code: string;
-  /** Vai trò người bị báo / người báo (nếu biết). */
+  /** Vai trò người bị báo (người gửi tin bị báo). */
   senderRole: "MENTEE" | "MENTOR" | null;
-  reporterRole: "MENTEE" | "MENTOR" | null;
-  /** Số báo cáo trước đó với cùng người bị báo. */
-  priorReports: number;
-  /** Chế tài mở rộng đã áp (đình chỉ tài khoản người bị báo qua auth-service). */
-  sanction: "RESTRICTED_7D" | "SUSPENDED" | null;
 }
 
-/** Chế tài được ghi kèm ghi chú xử lý để còn hiện lại sau khi tải lại trang. */
-const SANCTION_TAG = /^\[\[SANCTION:(RESTRICTED_7D|SUSPENDED)\]\]\s*/;
-
 function enrichReports(items: MessageReport[]): ReportRow[] {
-  const sorted = [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  return items.map((r) => {
-    const prior = r.senderName ? sorted.filter((x) => x.senderName === r.senderName && x.createdAt < r.createdAt).length : 0;
-    const tag = SANCTION_TAG.exec(r.resolutionNote ?? "");
-    return {
-      ...r,
-      resolutionNote: r.resolutionNote ? r.resolutionNote.replace(SANCTION_TAG, "") || null : null,
-      code: reportCode(r.id),
-      senderRole: r.reportedMessage?.senderRole ?? null,
-      reporterRole: r.reportedMessage ? (r.reportedMessage.senderRole === "MENTOR" ? "MENTEE" : "MENTOR") : null,
-      priorReports: prior,
-      sanction: (tag?.[1] as ReportRow["sanction"]) ?? null,
-    };
-  });
+  return items.map((r) => ({ ...r, code: reportCode(r.id), senderRole: r.reportedMessage?.senderRole ?? null }));
 }
 
 /** Tất cả báo cáo tin nhắn: GET /api/mentoring/admin/message-reports. */
@@ -170,8 +185,8 @@ export async function getMessageReport(id: Uuid): Promise<ReportRow> {
 
 /**
  * Xử lý báo cáo: POST /api/mentoring/admin/message-reports/{id}/resolve.
- * RESTRICTED_7D / SUSPENDED: đóng báo cáo bằng WARNED (kèm thẻ chế tài trong ghi chú) và đình chỉ tài khoản
- * người bị báo qua auth-service (7 ngày / vĩnh viễn).
+ * RESTRICTED_7D / SUSPENDED: đình chỉ tài khoản người bị báo qua auth-service (7 ngày / vĩnh viễn) rồi đóng báo cáo bằng
+ * WARNED kèm trường `sanction` (backend lưu để hiện lại trên hồ sơ kiểm duyệt).
  */
 export async function resolveMessageReport(r: ReportRow, action: ModAction, note?: string): Promise<void> {
   const outcome: MessageReportOutcome = action === "DISMISSED" ? "DISMISSED" : "WARNED";
@@ -181,7 +196,7 @@ export async function resolveMessageReport(r: ReportRow, action: ModAction, note
     if (!target) throw new Error("Không xác định được người bị báo để áp chế tài.");
     await adminxApi.suspendUser(target, sanction === "SUSPENDED" ? "permanent" : "7d", note?.trim() || "Vi phạm quy tắc nhắn tin");
   }
-  await mentoringApi.resolveMessageReport(r.id, outcome, sanction ? `[[SANCTION:${sanction}]] ${note ?? ""}`.trim() : note);
+  await mentoringApi.resolveMessageReport(r.id, outcome, note, sanction ?? undefined);
 }
 
 export const REPORT_REASON_TONE: Record<MessageReportReason, "danger" | "warning" | "neutral"> = {
@@ -204,11 +219,11 @@ export interface ViolationRow {
   flagged: boolean;
 }
 
-const MASK_SAMPLE: Record<ContactKind, string> = {
-  PHONE: "Số điện thoại: 0912 *** 678",
-  EMAIL: "Email: n***@gmail.com",
-  LINK: "Đường dẫn ngoài: https://***",
-  SOCIAL: "Mạng xã hội: zalo.me/***",
+const KIND_LABELS: Record<ContactKind, string> = {
+  PHONE: "Số điện thoại",
+  EMAIL: "Email",
+  LINK: "Đường dẫn ngoài",
+  SOCIAL: "Tài khoản mạng xã hội",
 };
 
 /** Vi phạm liên hệ trong N ngày (gộp theo người): GET /api/mentoring/admin/contact-violations?days=. */
@@ -216,8 +231,9 @@ export async function listContactViolations(days: number): Promise<{ items: Viol
   try {
     const real: ContactViolationSummary[] = await mentoringApi.adminContactViolations(days);
     const rows: ViolationRow[] = real.map((v) => ({
-      userId: v.userId, userName: v.userName, role: null, count: v.count, lastAt: v.lastAt, flagged: v.flagged,
-      detected: v.kinds.map((k) => MASK_SAMPLE[k] ?? k).join("; "),
+      userId: v.userId, userName: v.userName, role: v.role, count: v.count, lastAt: v.lastAt, flagged: v.flagged,
+      // Đoạn tin đã che thông tin liên hệ nếu backend có (lượt cũ không có thì chỉ nêu loại thông tin liên hệ).
+      detected: v.detected ? `“${v.detected}” · ${v.kinds.map((k) => KIND_LABELS[k] ?? k).join(", ")}` : v.kinds.map((k) => KIND_LABELS[k] ?? k).join("; "),
     }));
     rows.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
     return { items: rows };
@@ -249,17 +265,18 @@ export interface BlogRow {
 export interface BlogOverview { rows: BlogRow[]; published: number; pendingReports: number; removedThisMonth: number; activeAuthors: number; error?: string }
 
 /**
- * Bài đã đăng + báo cáo đang chờ + bài đã gỡ.
+ * Bài đã đăng + báo cáo đang chờ + bài đã gỡ; các con số tổng quan do backend tính.
  * GET /api/learning/blog/posts, GET /api/learning/blog/posts/views, GET /api/learning/admin/blog/reports?status=OPEN,
- * GET /api/learning/admin/blog/removed.
+ * GET /api/learning/admin/blog/removed, GET /api/learning/admin/blog/overview.
  */
 export async function loadBlogOverview(): Promise<BlogOverview> {
   let error: string | undefined;
   const fail = (what: string) => (e: unknown) => { error = e instanceof Error ? e.message : what; return null; };
-  const [page, reports, removedPosts] = await Promise.all([
+  const [page, reports, removedPosts, stats] = await Promise.all([
     blogApi.posts({ size: 100 }).catch(fail("Không tải được bài viết.")),
     blogApi.admin.reports("OPEN").catch((e: unknown) => { error = e instanceof Error ? e.message : "Không tải được báo cáo."; return [] as BlogReport[]; }),
     blogApi.admin.removed().catch(fail("Không tải được bài đã gỡ.")),
+    blogApi.admin.overview().catch(() => null),
   ]);
   const posts = page?.items ?? [];
   const views = await blogX.views(posts).catch(() => ({} as Record<string, number>));
@@ -270,7 +287,7 @@ export async function loadBlogOverview(): Promise<BlogOverview> {
   // Báo cáo trỏ tới bài không nằm trong trang đã tải: vẫn hiện để xử lý.
   for (const r of reports) {
     if (!rows.some((x) => x.id === r.postId)) {
-      rows.push({ id: r.postId, slug: "", title: r.postTitle, authorName: "—", authorId: "", publishedAt: null, views: 0, status: "PUBLISHED", removedAt: null, removeReason: null, reports: reports.filter((x) => x.postId === r.postId) });
+      rows.push({ id: r.postId, slug: r.postSlug, title: r.postTitle, authorName: r.postAuthorName, authorId: r.postAuthorId, publishedAt: r.postPublishedAt, views: r.postViews, status: "PUBLISHED", removedAt: null, removeReason: null, reports: reports.filter((x) => x.postId === r.postId) });
     }
   }
   const removed: BlogRow[] = (removedPosts ?? []).map((p) => ({
@@ -282,10 +299,11 @@ export async function loadBlogOverview(): Promise<BlogOverview> {
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
   return {
     rows: all,
-    published: page?.total ?? live.length,
-    pendingReports: live.filter((r) => r.reports.length).length,
-    removedThisMonth: all.filter((r) => r.removedAt && new Date(r.removedAt) >= monthStart).length,
-    activeAuthors: new Set(live.map((r) => r.authorId).filter(Boolean)).size,
+    // Số liệu do backend tính trên toàn bộ dữ liệu; chỉ khi không lấy được mới ước lượng từ các bài đã tải.
+    published: stats?.published ?? page?.total ?? live.length,
+    pendingReports: stats?.reportedPosts ?? live.filter((r) => r.reports.length).length,
+    removedThisMonth: stats?.removedThisMonth ?? all.filter((r) => r.removedAt && new Date(r.removedAt) >= monthStart).length,
+    activeAuthors: stats?.activeAuthors ?? new Set(live.map((r) => r.authorId).filter(Boolean)).size,
     error,
   };
 }

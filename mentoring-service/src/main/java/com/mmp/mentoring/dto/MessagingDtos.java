@@ -42,7 +42,13 @@ public final class MessagingDtos {
     public record ReportMessageInput(@NotNull MessageReport.Reason reason, @Size(max = 1000) String note) {
     }
 
-    public record ResolveReportInput(@NotNull MessageReport.Outcome outcome, @Size(max = 1000) String note) {
+    /** sanction chỉ đi kèm outcome WARNED (400 INVALID_SANCTION nếu gửi với DISMISSED). */
+    public record ResolveReportInput(@NotNull MessageReport.Outcome outcome, @Size(max = 1000) String note,
+                                     MessageReport.Sanction sanction) {
+
+        public ResolveReportInput(MessageReport.Outcome outcome, String note) {
+            this(outcome, note, null);
+        }
     }
 
     /**
@@ -52,7 +58,13 @@ public final class MessagingDtos {
     public record MessageReportView(UUID id, UUID conversationId, UUID reporterId, String reporterName, String reason,
                                     String note, String status, String outcome, String resolutionNote,
                                     OffsetDateTime createdAt, OffsetDateTime resolvedAt, MessageView reportedMessage,
-                                    String senderName, List<MessageView> thread) {
+                                    String senderName, List<MessageView> thread,
+                                    /** MENTEE | MENTOR — vai trò của người báo cáo trong cuộc trò chuyện. */
+                                    String reporterRole,
+                                    /** Số báo cáo trước đó (tạo sớm hơn) nhắm vào cùng người gửi tin bị báo. */
+                                    int priorReports,
+                                    /** Chế tài đã áp kèm kết luận WARNED; null = không có. */
+                                    String sanction) {
     }
 
     /**
@@ -60,6 +72,10 @@ public final class MessagingDtos {
      * {@code kinds}: PHONE / EMAIL / LINK / SOCIAL; {@code flagged}: đã đạt ngưỡng 3 lần / 30 ngày và đã báo admin.
      */
     public record ContactViolationSummary(UUID userId, String userName, int count, List<String> kinds,
-                                          OffsetDateTime lastAt, boolean flagged) {
+                                          OffsetDateTime lastAt, boolean flagged,
+                                          /** MENTEE | MENTOR — vai trò trong cuộc trò chuyện xảy ra vi phạm; null khi không xác định. */
+                                          String role,
+                                          /** Đoạn tin nhắn đã che thông tin liên hệ của lượt gần nhất; null với lượt cũ chưa lưu. */
+                                          String detected) {
     }
 }

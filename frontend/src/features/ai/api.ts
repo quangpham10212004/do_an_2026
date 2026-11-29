@@ -65,6 +65,8 @@ export const aiApi = {
   /** File PDF gốc (cần đăng nhập) — `url` là cvFileUrl / CvSummary.fileUrl. */
   cvFile: (url: string) => apiBlob(url),
   myCvs: () => api<CvSummary[]>("/api/ai/cv/mine"),
+  // Chọn CV đang dùng; trả lại danh sách CV có cờ `active`. 403 FORBIDDEN (không phải chủ CV), 404 CV_NOT_FOUND, 409 CV_PURGED
+  setActiveCv: (id: Uuid) => api<CvSummary[]>(`/api/ai/cv/${id}/active`, { method: "PUT" }),
   // 204 → null; 403 FORBIDDEN (không phải chủ CV/admin), 404 CV_NOT_FOUND
   // US-45: removeSkills = gỡ cả kỹ năng đã thêm vào hồ sơ từ CV này
   deleteCv: (id: Uuid, removeSkills = false) =>

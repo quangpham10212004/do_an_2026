@@ -38,6 +38,43 @@ public final class DisputeRules {
     private DisputeRules() {
     }
 
+    /**
+     * Bên bị ghi nhận lỗi khi admin kết luận: NO_REFUND (phiên coi như đã diễn ra, mentor không có lỗi) → MENTEE; mọi kết luận
+     * có hoàn tiền / cảnh cáo / khoá → MENTOR.
+     */
+    public static String faultyParty(Dispute.Outcome outcome) {
+        return outcome == Dispute.Outcome.NO_REFUND ? "MENTEE" : "MENTOR";
+    }
+
+    /** Vào phòng muộn quá số phút này thì ghi "vào trễ"; trong ngưỡng coi là đúng giờ. */
+    static final long ON_TIME_MINUTES = 2;
+
+    /**
+     * Nhận định tự động từ nhật ký vào phòng (khách quan): ai vào đúng giờ / trễ bao nhiêu phút, hai bên cùng có mặt bao lâu.
+     * Không có dữ liệu nào về phòng thì trả null (không có gì để nhận định).
+     */
+    public static String timelineNote(OffsetDateTime start, OffsetDateTime end, OffsetDateTime menteeJoinedAt, OffsetDateTime mentorJoinedAt) {
+        if (menteeJoinedAt == null && mentorJoinedAt == null) return "Nhật ký phòng học không ghi nhận bên nào vào phòng.";
+        List<String> parts = new java.util.ArrayList<>();
+        parts.add(joinPhrase("Mentee", start, menteeJoinedAt));
+        parts.add(joinPhrase("Mentor", start, mentorJoinedAt));
+        String note = String.join(". ", parts) + ".";
+        if (menteeJoinedAt != null && mentorJoinedAt != null) {
+            OffsetDateTime both = menteeJoinedAt.isAfter(mentorJoinedAt) ? menteeJoinedAt : mentorJoinedAt;
+            long overlap = Math.max(0, Duration.between(both, end).toMinutes());
+            long planned = Math.max(1, Duration.between(start, end).toMinutes());
+            if (overlap < planned) note += " Hai bên chỉ có mặt cùng nhau khoảng " + overlap + " phút trên " + planned + " phút của phiên.";
+        }
+        return note;
+    }
+
+    private static String joinPhrase(String who, OffsetDateTime start, OffsetDateTime joinedAt) {
+        if (joinedAt == null) return who + " không vào phòng";
+        long late = Duration.between(start, joinedAt).toMinutes();
+        if (late <= ON_TIME_MINUTES) return who + " vào phòng đúng giờ";
+        return who + " vào phòng trễ " + late + " phút";
+    }
+
     /** Mã lỗi nếu mô tả / bằng chứng không hợp lệ. */
     public static Optional<String> validateInput(String description, List<String> evidenceLinks) {
         if (description == null || description.length() < DESCRIPTION_MIN || description.length() > DESCRIPTION_MAX) {

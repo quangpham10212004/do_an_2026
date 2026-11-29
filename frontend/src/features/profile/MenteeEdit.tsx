@@ -11,8 +11,8 @@ import CvConsent from "@/features/ai/CvConsent";
 import MenteeDomains, { type ExtraDomainForm } from "@/features/profile/MenteeDomains";
 import MenteePreferences, { prefsErrors, prefsFromProfile, prefsToInput, type PrefsForm } from "@/features/profile/MenteePreferences";
 import {
-  AvatarRow, ChipEditor, CompletenessBar, ConfirmModal, DangerZone, DomainSelect, EditSection, EmbeddingInfo, LinkEditor, MOCK_PROFILE_DELETE,
-  SaveBar, SectionRail, jumpToSection, mockDeleteProfile, useActiveSection, useLeaveGuard, useToast, type RailItem,
+  AvatarRow, ChipEditor, CompletenessBar, ConfirmModal, DangerZone, DomainSelect, EditSection, EmbeddingInfo, LinkEditor,
+  SaveBar, SectionRail, jumpToSection, useActiveSection, useLeaveGuard, useToast, type RailItem,
 } from "@/features/profile/editKit";
 import { errorMessage } from "@/lib/api";
 import type { Level, MenteeProfile, SessionUser } from "@/types";
@@ -23,7 +23,7 @@ interface MenteeForm {
   domain: string;
   currentLevel: Level;
   skills: string[];
-  /** Kỹ năng muốn học — MOCK: backend chưa có trường này, lưu tạm ở trình duyệt. */
+  /** Kỹ năng muốn học (profile-service: learningSkills) — đưa vào embedding để gợi ý đúng mentor. */
   wantSkills: string[];
   links: string[];
   /** Lĩnh vực phụ, mỗi lĩnh vực có kỹ năng + mục tiêu riêng. */
@@ -31,20 +31,8 @@ interface MenteeForm {
 }
 interface Snapshot { form: MenteeForm; prefs: PrefsForm }
 
-/**
- * Cờ mock: kỹ năng "Muốn học" chưa có trong profile-service.
- * TODO backend: thêm `learningSkills: string[]` vào MenteeProfile/MenteeProfileInput (PUT /api/profile/mentee/{id}).
- * Khi true: lưu ở localStorage theo userId, chỉ hiện với chính mentee trên trình duyệt này.
- */
-const MOCK_WANT_SKILLS = true;
-const wantKey = (id: string) => `mmp.menteeWantSkills.${id}`;
-const readWant = (id: string): string[] => {
-  try { const v = JSON.parse(window.localStorage.getItem(wantKey(id)) || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; }
-};
-const writeWant = (id: string, v: string[]) => { try { window.localStorage.setItem(wantKey(id), JSON.stringify(v)); } catch { /* bỏ qua */ } };
-
-const formFromProfile = (p: MenteeProfile, want: string[]): MenteeForm => ({
-  displayName: p.displayName, goal: p.goal || "", domain: p.domain, currentLevel: p.currentLevel, skills: p.skills, wantSkills: want, links: p.portfolioLinks,
+const formFromProfile = (p: MenteeProfile): MenteeForm => ({
+  displayName: p.displayName, goal: p.goal || "", domain: p.domain, currentLevel: p.currentLevel, skills: p.skills, wantSkills: p.learningSkills ?? [], links: p.portfolioLinks,
   extras: (p.extraDomains ?? []).map((d) => ({ domain: d.domain, skills: d.skills, goal: d.goal ?? "" })),
 });
 const emptyForm = (name: string): MenteeForm => ({ displayName: name, goal: "", domain: "", currentLevel: "BEGINNER", skills: [], wantSkills: [], links: [], extras: [] });
@@ -71,7 +59,7 @@ export default function MenteeEdit({ user }: { user: SessionUser }) {
   const [toast, showToast] = useToast();
 
   const hydrate = useCallback((p: MenteeProfile) => {
-    const f = formFromProfile(p, MOCK_WANT_SKILLS ? readWant(p.userId) : []);
+    const f = formFromProfile(p);
     const pr = prefsFromProfile(p);
     setProfile(p);
     setForm(f);
@@ -129,11 +117,10 @@ export default function MenteeEdit({ user }: { user: SessionUser }) {
     try {
       if (!profile || dirtyBy.hh || dirtyBy.ks || dirtyBy.pf || dirtyBy.ld) {
         await profileApi.saveMentee(user.userId, {
-          displayName: form.displayName.trim(), goal: form.goal, domain: form.domain, currentLevel: form.currentLevel, skills: form.skills, portfolioLinks: form.links,
+          displayName: form.displayName.trim(), goal: form.goal, domain: form.domain, currentLevel: form.currentLevel, skills: form.skills, learningSkills: form.wantSkills, portfolioLinks: form.links,
           extraDomains: form.extras.map((d) => ({ domain: d.domain, skills: d.skills, goal: d.goal.trim() || null })),
         });
       }
-      if (MOCK_WANT_SKILLS && dirtyBy.ks) writeWant(user.userId, form.wantSkills);
       if (dirtyBy.luuy) await profileApi.saveMenteePreferences(user.userId, prefsToInput(prefs));
       const fresh = await profileApi.getMentee(user.userId);
       hydrate(fresh);
@@ -200,9 +187,18 @@ export default function MenteeEdit({ user }: { user: SessionUser }) {
   async function deleteData() {
     setDelBusy(true);
     try {
-      if (MOCK_PROFILE_DELETE) await mockDeleteProfile(); // TODO backend: DELETE /api/profile/mentee/{id}/data
+      // File CV nằm ở ai-service nên xoá từng CV trước, rồi mới xoá dữ liệu hồ sơ.
+      const cvs = await aiApi.myCvs().catch(() => []);
+      await Promise.all(cvs.map((cv) => aiApi.deleteCv(cv.id)));
+      await profileApi.deleteMenteeData(user.userId);
+      hydrate(await profileApi.getMentee(user.userId));
       setDelData(false);
-      showToast({ text: "Chức năng xoá dữ liệu hồ sơ đang chờ backend (chế độ mô phỏng), chưa có dữ liệu nào bị xoá." });
+      setCvListKey((k) => k + 1);
+      setIndexKey((k) => k + 1);
+      showToast({ text: "Đã xoá dữ liệu hồ sơ. Tài khoản và lịch sử phiên học vẫn được giữ." });
+    } catch (err) {
+      setMsg({ error: errorMessage(err) });
+      setDelData(false);
     } finally {
       setDelBusy(false);
     }
@@ -289,7 +285,6 @@ export default function MenteeEdit({ user }: { user: SessionUser }) {
               <div>
                 <div className="pe-sub">Muốn học</div>
                 <ChipEditor items={form.wantSkills} onChange={(v) => set("wantSkills", v)} label="Kỹ năng muốn học" placeholder="+ Thêm kỹ năng" />
-                {MOCK_WANT_SKILLS && <p className="field-hint mt-2">Danh sách này hiện chỉ lưu trên trình duyệt này và chưa dùng cho gợi ý.</p>}
               </div>
             </div>
           </EditSection>
@@ -369,7 +364,6 @@ export default function MenteeEdit({ user }: { user: SessionUser }) {
             <li>CV và lưu ý khi tìm mentor bị xoá</li>
             <li>Tài khoản và lịch sử phiên học vẫn giữ</li>
           </ul>
-          {MOCK_PROFILE_DELETE && <p className="text-small text-ink-subtle">Chế độ mô phỏng: backend chưa có API xoá dữ liệu hồ sơ nên chưa có dữ liệu nào bị xoá.</p>}
         </ConfirmModal>
       )}
     </div>

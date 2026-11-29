@@ -296,6 +296,10 @@ public class BlogService {
         report("COMMENT", commentId, comment.postId(), user, reason);
     }
 
+    public BlogModerationOverview moderationOverview() {
+        return repo.moderationOverview();
+    }
+
     public List<BlogReportView> reports(String status) {
         return repo.reports("RESOLVED".equals(status) ? "RESOLVED" : "OPEN");
     }

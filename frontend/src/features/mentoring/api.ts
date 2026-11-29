@@ -64,6 +64,13 @@ export const mentoringApi = {
   // Phiên mentoring
   sessions: (status: SessionStatus | "" = "") => api<MentoringSession[]>(`/api/mentoring/sessions?status=${status}`),
   session: (id: Uuid) => api<MentoringSession>(`/api/mentoring/sessions/${id}`),
+  /**
+   * Kiểm tra mã giới thiệu trước khi đặt lịch (không ghi gì). `valid: false` kèm `errorCode`/`message` khi mã không dùng được
+   * (REFERRAL_CODE_NOT_FOUND | REFERRAL_CODE_WRONG_MENTOR | SELF_REFERRAL | ALREADY_REFERRED | REFERRAL_NOT_FIRST_BOOKING);
+   * 502 REFERRAL_UNAVAILABLE khi không kiểm tra được.
+   */
+  checkReferral: (body: { mentorId: Uuid; code: string; trial?: boolean }) =>
+    api<{ valid: boolean; errorCode: string | null; message: string | null }>("/api/mentoring/referral-codes/check", { method: "POST", body }),
   bookSession: (body: BookSessionInput) => api<MentoringSession>("/api/mentoring/sessions", { method: "POST", body }),
   /** @deprecated thiếu sessionType/agenda (US-03) — dùng bookSession hoặc chuyển tới /mentoring/book/{mentorId}. */
   book: (body: LegacyBookSessionInput) => api<MentoringSession>("/api/mentoring/sessions", { method: "POST", body }),
@@ -115,6 +122,9 @@ export const mentoringApi = {
   // Tranh chấp (US-32)
   openDispute: (sessionId: Uuid, body: OpenDisputeInput) =>
     api<Dispute>(`/api/mentoring/sessions/${sessionId}/disputes`, { method: "POST", body }),
+  /** Lời kể / bằng chứng bổ sung của mentee hoặc mentor khi tranh chấp đang xử lý (gửi lại thì ghi đè). 409 DISPUTE_ALREADY_RESOLVED. */
+  submitDisputeStatement: (disputeId: Uuid, body: { description: string; evidenceLinks: string[] }) =>
+    api<void>(`/api/mentoring/disputes/${disputeId}/statement`, { method: "POST", body }),
   sessionDisputes: (sessionId: Uuid) => api<Dispute[]>(`/api/mentoring/sessions/${sessionId}/disputes`),
   /** status: OPEN | IN_REVIEW | RESOLVED | ACTIVE (OPEN + IN_REVIEW) | "" (tất cả). */
   adminDisputes: (status: DisputeStatus | "ACTIVE" | "" = "") => api<Dispute[]>(`/api/mentoring/admin/disputes?status=${status}`),
@@ -158,8 +168,9 @@ export const mentoringApi = {
   adminMessageReports: (status: MessageReportStatus | "" = "OPEN") =>
     api<MessageReport[]>(`/api/mentoring/admin/message-reports?status=${status}`),
   adminMessageReport: (id: Uuid) => api<MessageReport>(`/api/mentoring/admin/message-reports/${id}`),
-  resolveMessageReport: (id: Uuid, outcome: MessageReportOutcome, note?: string) =>
-    api<MessageReport>(`/api/mentoring/admin/message-reports/${id}/resolve`, { method: "POST", body: { outcome, note } }),
+  /** sanction chỉ đi kèm outcome WARNED (400 INVALID_SANCTION nếu gửi với DISMISSED). */
+  resolveMessageReport: (id: Uuid, outcome: MessageReportOutcome, note?: string, sanction?: "RESTRICTED_7D" | "SUSPENDED") =>
+    api<MessageReport>(`/api/mentoring/admin/message-reports/${id}/resolve`, { method: "POST", body: { outcome, note, sanction } }),
   adminContactViolations: (days = 30) =>
     api<ContactViolationSummary[]>(`/api/mentoring/admin/contact-violations?days=${days}`),
   // Thông báo

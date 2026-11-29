@@ -4,6 +4,7 @@ import com.mmp.mentoring.client.AuditClient;
 import com.mmp.mentoring.dto.MentoringDtos.OpenDisputeInput;
 import com.mmp.mentoring.dto.MentoringDtos.ResolveDisputeInput;
 import com.mmp.mentoring.entity.Dispute;
+import com.mmp.mentoring.entity.MentorStrike;
 import com.mmp.mentoring.entity.MentoringSession;
 import com.mmp.mentoring.exception.ApiException;
 import com.mmp.mentoring.security.AuthUser;
@@ -27,6 +28,7 @@ class DisputeServiceTest {
     private TestFixtures f;
     private MentorSuspensionService suspension;
     private AuditClient audit;
+    private StrikeService strikes;
     private DisputeService service;
     private MentoringSession session;
     private final List<Dispute> disputes = new ArrayList<>();
@@ -45,6 +47,8 @@ class DisputeServiceTest {
         audit = mock(AuditClient.class);
         service = new DisputeService(f.disputeRepo, f.sessionRepo, f.outbox, f.notifications, f.profileClient, suspension, audit,
                 f.tx, Duration.ofDays(7), Duration.ofHours(48), "Asia/Ho_Chi_Minh");
+        strikes = mock(StrikeService.class);
+        service.setStrikeService(strikes);
         session = new MentoringSession();
         ReflectionTestUtils.setField(session, "id", sessionId);
         session.setMenteeId(menteeId);
@@ -280,5 +284,40 @@ class DisputeServiceTest {
         service.resolve(admin, d.getId(), new ResolveDisputeInput(Dispute.Outcome.NO_REFUND, null, "ok"));
         assertThat(code(() -> service.resolve(admin, d.getId(), new ResolveDisputeInput(Dispute.Outcome.NO_REFUND, null, "ok"))))
                 .isEqualTo("DISPUTE_ALREADY_RESOLVED");
+    }
+
+    // ---- "Ghi nhận vào độ tin cậy" của bên có lỗi ----
+
+    @Test
+    void recordingReliabilityOnAMentorFaultAddsAStrikeInTheResolutionTransaction() {
+        Dispute d = opened();
+
+        service.resolve(admin, d.getId(), new ResolveDisputeInput(Dispute.Outcome.PARTIAL_REFUND, 50, "Mentor vao muon", true));
+
+        assertThat(d.getReliabilityParty()).isEqualTo("MENTOR");
+        verify(strikes).insert(mentorId, sessionId, MentorStrike.Reason.MENTOR_DISPUTE);
+        verify(strikes).afterCommit(mentorId, MentorStrike.Reason.MENTOR_DISPUTE);
+    }
+
+    @Test
+    void recordingReliabilityOnANoRefundMarksTheMenteeAndAddsNoMentorStrike() {
+        Dispute d = opened();
+
+        service.resolve(admin, d.getId(), new ResolveDisputeInput(Dispute.Outcome.NO_REFUND, null, "Phien da dien ra", true));
+
+        assertThat(d.getReliabilityParty()).isEqualTo("MENTEE");
+        verifyNoInteractions(strikes);
+    }
+
+    @Test
+    void withoutTheFlagNothingIsRecorded() {
+        Dispute d = opened();
+        service.resolve(admin, d.getId(), new ResolveDisputeInput(Dispute.Outcome.FULL_REFUND, null, "Mentor vang mat", false));
+        Dispute other = opened();
+        service.resolve(admin, other.getId(), new ResolveDisputeInput(Dispute.Outcome.WARNING, null, "Nhac nho"));
+
+        assertThat(d.getReliabilityParty()).isNull();
+        assertThat(other.getReliabilityParty()).isNull();
+        verifyNoInteractions(strikes);
     }
 }

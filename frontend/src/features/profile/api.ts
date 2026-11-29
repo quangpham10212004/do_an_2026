@@ -29,6 +29,10 @@ import type {
 export const profileApi = {
   getMentor: (id: Uuid) => api<MentorProfile>(`/api/profile/mentor/${id}`),
   saveMentor: (id: Uuid, body: MentorProfileInput) => api<MentorProfile>(`/api/profile/mentor/${id}`, { method: "PUT", body }),
+  /** Xoá hồ sơ mentor. 409 MENTOR_HAS_ACTIVE_MENTEES | MENTOR_HAS_UPCOMING_SESSIONS khi còn mentee/phiên; 503 MENTORING_UNAVAILABLE. */
+  deleteMentor: (id: Uuid) => api<void>(`/api/profile/mentor/${id}`, { method: "DELETE" }),
+  /** Xoá dữ liệu hồ sơ mentee (mục tiêu, kỹ năng, liên kết, CV, lưu ý tìm mentor, lĩnh vực phụ); giữ tài khoản và lịch sử phiên. */
+  deleteMenteeData: (id: Uuid) => api<void>(`/api/profile/mentee/${id}/data`, { method: "DELETE" }),
   getAvailability: (id: Uuid) => api<AvailabilitySlot[]>(`/api/profile/mentor/${id}/availability`),
   saveAvailability: (id: Uuid, slots: AvailabilitySlot[]) =>
     api<AvailabilitySlot[]>(`/api/profile/mentor/${id}/availability`, { method: "PUT", body: { slots } }),

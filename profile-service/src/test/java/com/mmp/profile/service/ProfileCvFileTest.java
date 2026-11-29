@@ -73,6 +73,36 @@ class ProfileCvFileTest {
         assertThat(service.clearCvFileUrl(UUID.randomUUID(), URL)).isFalse();
     }
 
+    // ---- "CV đang dùng": ai-service trỏ cvFileUrl của hồ sơ tới CV vừa chọn ----
+
+    @Test
+    void pointsMenteeAndMentorProfilesAtTheChosenCv() {
+        MenteeProfile mentee = new MenteeProfile();
+        mentee.setCvFileUrl("/api/ai/cv/22222222-2222-2222-2222-222222222222/file");
+        when(menteeRepo.findById(userId)).thenReturn(Optional.of(mentee));
+
+        assertThat(service.setCvFileUrl(userId, URL)).isTrue();
+        assertThat(mentee.getCvFileUrl()).isEqualTo(URL);
+        verify(menteeRepo).save(mentee);
+        verifyNoInteractions(matching); // cv_file_url không thuộc text embedding
+
+        MentorProfile mentor = new MentorProfile();
+        when(mentorRepo.findById(userId)).thenReturn(Optional.of(mentor));
+        assertThat(service.setCvFileUrl(userId, URL)).isTrue();
+        assertThat(mentor.getCvFileUrl()).isEqualTo(URL);
+    }
+
+    @Test
+    void settingTheSameCvAgainOrOnAMissingProfileChangesNothing() {
+        MenteeProfile mentee = new MenteeProfile();
+        mentee.setCvFileUrl(URL);
+        when(menteeRepo.findById(userId)).thenReturn(Optional.of(mentee));
+
+        assertThat(service.setCvFileUrl(userId, URL)).isFalse();
+        verify(menteeRepo, never()).save(any());
+        assertThat(service.setCvFileUrl(UUID.randomUUID(), URL)).isFalse();
+    }
+
     // ---- US-45 (PRD-CV-6): xoá CV kèm "gỡ cả kỹ năng đã thêm từ CV này" ----
 
     @Test

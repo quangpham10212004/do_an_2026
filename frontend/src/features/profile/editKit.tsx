@@ -13,15 +13,6 @@ import type { Completeness, IndexStatus, Uuid } from "@/types";
 /* Bộ thành phần dùng chung cho trang quản lý hồ sơ (MentorEdit, MenteeEdit): thanh mục, thẻ mục có icon,
    thanh lưu cố định, chip kỹ năng, danh sách liên kết, hộp thoại xác nhận, toast, chặn rời trang. */
 
-/**
- * Cờ mock: backend chưa có API xoá hồ sơ.
- * TODO backend: DELETE /api/profile/mentor/{id} (409 khi còn mentee/phiên đang hoạt động) và
- * DELETE /api/profile/mentee/{id}/data (xoá mục tiêu, kỹ năng, CV, lưu ý tìm mentor).
- * Khi true: giả lập thành công, KHÔNG xoá dữ liệu thật.
- */
-export const MOCK_PROFILE_DELETE = true;
-export const mockDeleteProfile = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 600));
-
 export const cap = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const isMobile = () => typeof window !== "undefined" && window.matchMedia("(max-width: 899px)").matches;
 

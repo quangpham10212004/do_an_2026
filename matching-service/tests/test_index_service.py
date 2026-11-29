@@ -30,6 +30,14 @@ def test_mentor_and_mentee_text_share_the_same_structure():
     assert normalize_mentee(MENTEE_ROW) == "Domain: backend. Skills: Java. Level: beginner. Goal: Học system design"
 
 
+def test_mentee_learning_skills_extend_the_text_only_when_present():
+    assert "Wants to learn" not in normalize_mentee({**MENTEE_ROW, "learning_skills": []})
+    assert normalize_mentee({**MENTEE_ROW, "learning_skills": None}) == normalize_mentee(MENTEE_ROW)
+    text = normalize_mentee({**MENTEE_ROW, "learning_skills": ["Spring Boot", " PostgreSQL "]})
+    assert text.endswith(". Wants to learn: Spring Boot, PostgreSQL")
+    assert text_hash(text) != text_hash(normalize_mentee(MENTEE_ROW))
+
+
 def test_text_hash_only_changes_when_text_changes():
     assert text_hash("a") == text_hash("a")
     assert text_hash("a") != text_hash("b")

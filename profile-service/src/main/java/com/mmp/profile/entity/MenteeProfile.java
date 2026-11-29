@@ -34,6 +34,10 @@ public class MenteeProfile {
     @Column(columnDefinition = "text[]", nullable = false)
     private String[] skills = new String[0];
 
+    /** Kỹ năng muốn học (khác `skills` = đã có); thuộc text embedding của mentee. */
+    @Column(name = "learning_skills", columnDefinition = "text[]", nullable = false)
+    private String[] learningSkills = new String[0];
+
     @Column(name = "portfolio_links", columnDefinition = "text[]", nullable = false)
     private String[] portfolioLinks = new String[0];
 
@@ -87,6 +91,8 @@ public class MenteeProfile {
     public void setCurrentLevel(Level currentLevel) { this.currentLevel = currentLevel; }
     public String[] getSkills() { return skills; }
     public void setSkills(String[] skills) { this.skills = skills; }
+    public String[] getLearningSkills() { return learningSkills; }
+    public void setLearningSkills(String[] learningSkills) { this.learningSkills = learningSkills; }
     public String[] getPortfolioLinks() { return portfolioLinks; }
     public void setPortfolioLinks(String[] portfolioLinks) { this.portfolioLinks = portfolioLinks; }
     public String getCvFileUrl() { return cvFileUrl; }

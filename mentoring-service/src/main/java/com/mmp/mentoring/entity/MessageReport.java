@@ -16,6 +16,9 @@ public class MessageReport {
 
     public enum Outcome { DISMISSED, WARNED }
 
+    /** Chế tài kèm kết luận WARNED: hạn chế nhắn tin 7 ngày | đình chỉ tài khoản người gửi. */
+    public enum Sanction { RESTRICTED_7D, SUSPENDED }
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -41,6 +44,9 @@ public class MessageReport {
 
     @Enumerated(EnumType.STRING)
     private Outcome outcome;
+
+    @Enumerated(EnumType.STRING)
+    private Sanction sanction;
 
     @Column(name = "resolution_note")
     private String resolutionNote;
@@ -74,6 +80,8 @@ public class MessageReport {
         this.resolvedAt = at;
     }
 
+    public Sanction getSanction() { return sanction; }
+    public void setSanction(Sanction sanction) { this.sanction = sanction; }
     public UUID getId() { return id; }
     public UUID getMessageId() { return messageId; }
     public UUID getConversationId() { return conversationId; }

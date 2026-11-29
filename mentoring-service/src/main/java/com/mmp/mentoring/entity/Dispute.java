@@ -73,6 +73,10 @@ public class Dispute {
     @Column(name = "resolved_at")
     private OffsetDateTime resolvedAt;
 
+    /** MENTOR | MENTEE — bên bị ghi nhận lỗi khi kết luận với recordReliability; null = không ghi nhận. */
+    @Column(name = "reliability_party")
+    private String reliabilityParty;
+
     protected Dispute() {
     }
 
@@ -105,6 +109,8 @@ public class Dispute {
         this.resolvedAt = at;
     }
 
+    public String getReliabilityParty() { return reliabilityParty; }
+    public void setReliabilityParty(String reliabilityParty) { this.reliabilityParty = reliabilityParty; }
     public UUID getId() { return id; }
     public UUID getSessionId() { return sessionId; }
     public UUID getOpenedBy() { return openedBy; }

@@ -32,6 +32,16 @@ public final class MentorReferralRules {
     }
 
     /** Một mã bị dùng quá nhiều trong 24 giờ → chuyển admin (thưởng giữ lại). */
+    /**
+     * Số ngày còn phải chờ để nhận thưởng: từ lúc buổi kết thúc cộng thời gian chờ ({@code pending}); làm tròn lên theo ngày,
+     * không âm. null khi buổi chưa kết thúc (chưa bắt đầu đếm).
+     */
+    public static Integer daysLeft(OffsetDateTime endedAt, Duration pending, OffsetDateTime now) {
+        if (endedAt == null) return null;
+        long seconds = Duration.between(now, endedAt.plus(pending)).getSeconds();
+        return seconds <= 0 ? 0 : (int) ((seconds + 86_399) / 86_400);
+    }
+
     public static boolean anomalous(long usesInLast24h, int anomalyUses) {
         return usesInLast24h >= anomalyUses;
     }

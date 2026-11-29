@@ -4,6 +4,7 @@ import com.mmp.mentoring.client.AuditClient;
 import com.mmp.mentoring.client.ProfileClient;
 import com.mmp.mentoring.dto.MentoringDtos.*;
 import com.mmp.mentoring.entity.Dispute;
+import com.mmp.mentoring.entity.MentorStrike;
 import com.mmp.mentoring.entity.MentoringSession;
 import com.mmp.mentoring.exception.ApiException;
 import com.mmp.mentoring.repository.DisputeRepository;
@@ -56,6 +57,13 @@ public class DisputeService {
     private final Duration openWindow;
     private final Duration firstResponseSla;
     private final ZoneId zone;
+    /** Null trong unit test cũ: không ghi nhận strike khi kết luận. */
+    private StrikeService strikes;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setStrikeService(StrikeService strikes) {
+        this.strikes = strikes;
+    }
 
     public DisputeService(DisputeRepository disputeRepo, SessionRepository sessionRepo, PaymentOutboxService outbox,
                           NotificationService notifications, ProfileClient profileClient, MentorSuspensionService suspension,
@@ -267,6 +275,14 @@ public class DisputeService {
             before[0] = x.getStatus().name();
             before[1] = s.getStatus().name();
             x.resolve(in.outcome(), percent, note, admin.userId(), now);
+            if (in.reliability()) {
+                String party = DisputeRules.faultyParty(in.outcome());
+                x.setReliabilityParty(party);
+                // Cùng transaction với kết luận: strike không thể mất nếu tiến trình chết sau commit (UNIQUE(session, reason) chống trùng).
+                if ("MENTOR".equals(party) && strikes != null) {
+                    strikes.insert(s.getMentorId(), s.getId(), MentorStrike.Reason.MENTOR_DISPUTE);
+                }
+            }
             DisputeRules.sessionStatusAfter(in.outcome(), s.getStatus()).ifPresent(status -> {
                 s.resolve(status, "DISPUTE_RESOLVED", now);
                 if (status == MentoringSession.Status.CANCELLED) {
@@ -288,10 +304,12 @@ public class DisputeService {
         MentoringSession s = sessionRepo.findById(d.getSessionId()).orElseThrow();
         if (paid(s)) outbox.flushSession(s.getId());
         if (in.outcome() == Dispute.Outcome.SUSPEND) suspendMentor(admin, s, d);
+        if ("MENTOR".equals(d.getReliabilityParty()) && strikes != null) strikes.afterCommit(s.getMentorId(), MentorStrike.Reason.MENTOR_DISPUTE);
         notifyResolved(d, s);
         audit.record(admin.userId(), "ADMIN", "DISPUTE_RESOLVED", "DISPUTE", id.toString(),
                 AuditClient.fields("status", before[0], "sessionStatus", before[1]),
                 AuditClient.fields("status", "RESOLVED", "outcome", d.getOutcome(), "refundPercent", percent,
+                        "reliabilityParty", d.getReliabilityParty(),
                         "sessionId", s.getId(), "sessionStatus", s.getStatus(), "note", note));
         log.info("Dispute {} resolved {} ({}%) by {}", id, d.getOutcome(), percent, admin.userId());
         return toView(d, s, names(s));

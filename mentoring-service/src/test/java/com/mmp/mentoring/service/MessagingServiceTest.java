@@ -132,7 +132,8 @@ class MessagingServiceTest {
     void contactDetailsAreRecordedAsViolationsAndThreeInAMonthAlertTheAdmins() {
         when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(3);
         send(mentee, "zalo: nguyenvana");
-        verify(jdbc).update(startsWith("INSERT INTO contact_violations"), any(), any(), eq("SOCIAL"));
+        // Lưu kèm đoạn tin ĐÃ CHE (không lộ tài khoản thật) để admin thấy người dùng viết gì.
+        verify(jdbc).update(startsWith("INSERT INTO contact_violations"), any(), any(), eq("SOCIAL"), eq("zalo •••"));
         verify(notifications).notifyRole(eq("ADMIN"), eq("CONTACT_VIOLATIONS"), anyString(), anyString(), anyString());
     }
 
@@ -230,5 +231,67 @@ class MessagingServiceTest {
         verify(notifications).notifyUser(eq(mentorId), eq("MESSAGE_WARNING"), any(), any(), any());
         assertThatThrownBy(() -> service.resolve(admin, repId, new ResolveReportInput(MessageReport.Outcome.DISMISSED, null)))
                 .hasFieldOrPropertyWithValue("code", "REPORT_ALREADY_RESOLVED");
+    }
+
+    // ---- Chế tài, vai trò người báo, số báo cáo trước đó (do backend trả, không để giao diện đoán) ----
+
+    private MessageReport openReportOn(Message m, UUID reporter, OffsetDateTime at) {
+        MessageReport rep = new MessageReport(m.getId(), convId, reporter, MessageReport.Reason.HARASSMENT, null, at);
+        ReflectionTestUtils.setField(rep, "id", UUID.randomUUID());
+        when(reportRepo.findById(rep.getId())).thenReturn(Optional.of(rep));
+        when(messageRepo.findById(m.getId())).thenReturn(Optional.of(m));
+        return rep;
+    }
+
+    @Test
+    void warnedResolutionStoresTheSanctionAndAuditsIt() {
+        when(sessionRepo.existsPaidConfirmedForPair(any(), any())).thenReturn(false);
+        send(mentor, "Tin nhắn vi phạm");
+        MessageReport rep = openReportOn(store.get(0), menteeId, OffsetDateTime.now());
+        when(reportRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        MessageReportView v = service.resolve(admin, rep.getId(),
+                new ResolveReportInput(MessageReport.Outcome.WARNED, "Quấy rối", MessageReport.Sanction.RESTRICTED_7D));
+
+        assertThat(v.sanction()).isEqualTo("RESTRICTED_7D");
+        assertThat(rep.getSanction()).isEqualTo(MessageReport.Sanction.RESTRICTED_7D);
+        assertThat(v.resolutionNote()).isEqualTo("Quấy rối");   // ghi chú không còn bị chèn thẻ [[SANCTION:...]]
+    }
+
+    @Test
+    void aSanctionIsRefusedWithADismissal() {
+        when(sessionRepo.existsPaidConfirmedForPair(any(), any())).thenReturn(false);
+        send(mentor, "Tin nhắn bình thường");
+        MessageReport rep = openReportOn(store.get(0), menteeId, OffsetDateTime.now());
+
+        assertThatThrownBy(() -> service.resolve(admin, rep.getId(),
+                new ResolveReportInput(MessageReport.Outcome.DISMISSED, "Không vi phạm", MessageReport.Sanction.SUSPENDED)))
+                .hasFieldOrPropertyWithValue("code", "INVALID_SANCTION");
+        assertThat(rep.getStatus()).isEqualTo(MessageReport.Status.OPEN);
+    }
+
+    @Test
+    void detailShowsWhoReportedAndHowManyEarlierReportsTargetTheSameSender() {
+        when(sessionRepo.existsPaidConfirmedForPair(any(), any())).thenReturn(false);
+        send(mentor, "Tin nhắn bị báo");
+        OffsetDateTime now = OffsetDateTime.now();
+        MessageReport rep = openReportOn(store.get(0), menteeId, now);
+        // Hai báo cáo cũ hơn + một báo cáo mới hơn + chính báo cáo này, cùng nhắm vào người gửi.
+        doAnswer(inv -> {
+            var handler = (org.springframework.jdbc.core.RowCallbackHandler) inv.getArgument(1);
+            for (OffsetDateTime at : List.of(now.minusDays(9), now.minusDays(3), now, now.plusDays(1))) {
+                var rs = mock(java.sql.ResultSet.class);
+                when(rs.getObject("sender_id", UUID.class)).thenReturn(mentorId);
+                when(rs.getObject("created_at", OffsetDateTime.class)).thenReturn(at);
+                handler.processRow(rs);
+            }
+            return null;
+        }).when(jdbc).query(anyString(), any(org.springframework.jdbc.core.RowCallbackHandler.class), any(Object[].class));
+
+        MessageReportView v = service.adminGet(admin, rep.getId());
+
+        assertThat(v.reporterRole()).isEqualTo("MENTEE");
+        assertThat(v.priorReports()).isEqualTo(2);
+        assertThat(v.sanction()).isNull();
     }
 }

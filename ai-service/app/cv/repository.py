@@ -10,6 +10,8 @@ from app.db import Db
 
 async def insert(conn: Db, user_id: UUID, file_name: str, storage_path: str, raw_text: str, parsed: ParsedCv,
                  engine: str, consent_external_ai: bool) -> asyncpg.Record:
+    # CV mới là bản đang dùng: bỏ dấu "đã chọn" của các bản cũ (không có dấu = bản mới nhất còn file).
+    await conn.execute("UPDATE cv_documents SET is_active = false WHERE user_id = $1 AND is_active", user_id)
     return await conn.fetchrow(
         """INSERT INTO cv_documents (user_id, file_name, storage_path, raw_text, parsed_json, engine,
                                      consent_external_ai)
@@ -63,10 +65,16 @@ async def confirmed_for_external_ai(conn: Db, user_id: UUID) -> ConfirmedFields 
 
 async def list_for_user(conn: Db, user_id: UUID) -> list[asyncpg.Record]:
     return await conn.fetch(
-        """SELECT d.id, d.file_name, d.created_at, d.consent_external_ai, d.purged_at,
+        """SELECT d.id, d.file_name, d.created_at, d.consent_external_ai, d.purged_at, d.is_active,
                   COALESCE(c.added_skills, '{}') AS added_skills
              FROM cv_documents d LEFT JOIN enrichment_conversations c ON c.cv_id = d.id
             WHERE d.user_id = $1 ORDER BY d.created_at DESC""", user_id)
+
+
+async def set_active(conn: Db, user_id: UUID, cv_id: UUID) -> None:
+    """Đánh dấu một CV là bản đang dùng (bỏ dấu các bản khác của cùng người dùng). Gọi trong transaction."""
+    await conn.execute("UPDATE cv_documents SET is_active = false WHERE user_id = $1 AND is_active", user_id)
+    await conn.execute("UPDATE cv_documents SET is_active = true WHERE id = $1 AND user_id = $2", cv_id, user_id)
 
 
 async def delete(conn: Db, cv_id: UUID) -> None:

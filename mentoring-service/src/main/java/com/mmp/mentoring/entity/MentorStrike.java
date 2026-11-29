@@ -10,7 +10,7 @@ import java.util.UUID;
 @Table(name = "mentor_strikes")
 public class MentorStrike {
 
-    public enum Reason { MENTOR_CANCEL, MENTOR_NO_SHOW }
+    public enum Reason { MENTOR_CANCEL, MENTOR_NO_SHOW, MENTOR_DISPUTE }
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

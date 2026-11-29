@@ -32,10 +32,19 @@ public class InternalProfileStatsController {
 
     public record Classmates(List<UUID> menteeIds, long total) {}
 
+    /** Một lĩnh vực: số phiên đã hoàn thành và đánh giá trung bình của mentee cho các phiên đó (null khi chưa có đánh giá). */
+    public record DomainStat(String domain, long sessions, Double rating, long ratingCount) {}
+
+    /** domain = null ở các dòng phiên cũ chưa gắn lĩnh vực: profile-service tính vào lĩnh vực chính của mentor. */
+    public record DomainStats(List<DomainStat> domains) {}
+
     @GetMapping("/mentees/{menteeId}/summary")
     public MenteeSummary mentee(@PathVariable UUID menteeId) {
-        long completed = count("SELECT count(*) FROM sessions WHERE mentee_id = ? AND status = 'COMPLETED'", menteeId);
-        long noShows = count("SELECT count(*) FROM sessions WHERE mentee_id = ? AND status = 'NO_SHOW_MENTEE'", menteeId);
+        // Admin kết luận tranh chấp với "ghi nhận vào độ tin cậy" của mentee (disputes.reliability_party = MENTEE): phiên đó tính là
+        // không đúng giờ dù trạng thái phiên là COMPLETED — và không đếm hai lần.
+        String flagged = "EXISTS (SELECT 1 FROM disputes d WHERE d.session_id = s.id AND d.reliability_party = 'MENTEE')";
+        long completed = count("SELECT count(*) FROM sessions s WHERE s.mentee_id = ? AND s.status = 'COMPLETED' AND NOT " + flagged, menteeId);
+        long noShows = count("SELECT count(*) FROM sessions s WHERE s.mentee_id = ? AND (s.status = 'NO_SHOW_MENTEE' OR " + flagged + ")", menteeId);
         // Đúng giờ = tỉ lệ phiên có mặt trên tổng phiên đã kết luận; cần ≥ 3 phiên mới đủ dữ liệu.
         Integer onTime = completed + noShows >= 3 ? (int) Math.round(100.0 * completed / (completed + noShows)) : null;
         List<MentorLink> mentors = jdbc.query("""
@@ -51,6 +60,21 @@ public class InternalProfileStatsController {
                 rs.getDouble("rating"), rs.getObject("created_at", OffsetDateTime.class), rs.getString("session_type"),
                 rs.getString("comment")), menteeId);
         return new MenteeSummary(completed, onTime, mentors, feedbacks);
+    }
+
+    /** Số phiên đã dạy và đánh giá theo từng lĩnh vực của mentor (profile-service ghép vào trang Lĩnh vực chuyên môn). */
+    @GetMapping("/mentors/{mentorId}/domain-stats")
+    public DomainStats domainStats(@PathVariable UUID mentorId) {
+        return new DomainStats(jdbc.query("""
+                SELECT s.domain, count(*) AS sessions, avg(r.rating) AS rating, count(r.id) AS rating_count
+                FROM sessions s LEFT JOIN reviews r ON r.session_id = s.id
+                WHERE s.mentor_id = ? AND s.status = 'COMPLETED'
+                GROUP BY s.domain
+                """, (rs, i) -> {
+            double avg = rs.getDouble("rating");
+            long ratings = rs.getLong("rating_count");
+            return new DomainStat(rs.getString("domain"), rs.getLong("sessions"), ratings > 0 && !rs.wasNull() ? avg : null, ratings);
+        }, mentorId));
     }
 
     @GetMapping("/mentors/{mentorId}/classmates")

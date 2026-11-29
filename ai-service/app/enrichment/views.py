@@ -36,6 +36,8 @@ class CvSummaryView(CamelModel):
     delete_after: datetime | None = None
     # Kỹ năng đã thêm vào hồ sơ từ CV này (xoá CV có thể gỡ kèm)
     added_skills: list[str] = []
+    # CV đang dùng (AI dùng bản này để gợi ý và điền hồ sơ): bản được chọn, hoặc mới nhất còn file nếu chưa chọn
+    active: bool = False
 
 
 class EnrichmentMessageView(CamelModel):

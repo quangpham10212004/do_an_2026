@@ -2,6 +2,7 @@ package com.mmp.profile.service;
 
 import com.mmp.profile.client.DomainVerificationClient;
 import com.mmp.profile.client.MatchingIndexClient;
+import com.mmp.profile.client.MentoringClient;
 import com.mmp.profile.dto.MentorDomainDtos.*;
 import com.mmp.profile.entity.MentorDomain;
 import com.mmp.profile.entity.MentorDomain.Stage;
@@ -38,6 +39,13 @@ public class MentorDomainService {
     private final ProfileService profileService;
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    /** Null trong unit test: không có số phiên đã dạy theo lĩnh vực. */
+    private MentoringClient mentoring;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setMentoringClient(MentoringClient mentoring) {
+        this.mentoring = mentoring;
+    }
 
     public MentorDomainService(MentorProfileRepository profiles, MentorDomainRepository domains,
                                DomainVerificationClient verification, MatchingIndexClient matching,
@@ -74,7 +82,7 @@ public class MentorDomainService {
                 : verification.uploadCv(authorization, cv);
         var record = new MentorDomain(id, code, OffsetDateTime.now(clock));
         record.linkCv(uploaded == null ? null : uploaded.id());
-        return view(profile, domains.save(record));
+        return view(profile, domains.save(record), null);
     }
 
     @Transactional
@@ -224,8 +232,10 @@ public class MentorDomainService {
         }
         List<MentorDomain> all = new ArrayList<>(records);
         if (find(all, profile.getDomain()).isEmpty()) all.add(legacyDomain(profile));
+        Map<String, DomainActivity> activity = all.stream().anyMatch(d -> d.getState() == State.VERIFIED)
+                ? activityOf(profile) : null;
         return new Domains(all.stream().filter(d -> !publicOnly || d.getState() == State.VERIFIED)
-                .map(d -> view(profile, d)).sorted(Comparator.comparing(Domain::primary).reversed()).toList(), MAX_DOMAINS);
+                .map(d -> view(profile, d, activity)).sorted(Comparator.comparing(Domain::primary).reversed()).toList(), MAX_DOMAINS);
     }
 
     private InternalDomains internalResponse(MentorProfile profile, List<MentorDomain> records) {
@@ -235,17 +245,57 @@ public class MentorDomainService {
                         d.getVerificationEpoch() != null)).toList());
     }
 
-    private Domain view(MentorProfile profile, MentorDomain domain) {
+    /** Số phiên đã dạy và đánh giá trung bình của một lĩnh vực. */
+    record DomainActivity(long sessions, Double rating) {
+    }
+
+    /** Hỏi mentoring-service; lỗi hoặc chưa cấu hình → null (trang vẫn hiện, chỉ thiếu số liệu; khác với map rỗng = chưa dạy phiên nào). */
+    private Map<String, DomainActivity> activityOf(MentorProfile profile) {
+        if (mentoring == null) return null;
+        List<MentoringClient.DomainStat> stats = mentoring.domainStats(profile.getUserId());
+        return stats == null ? null : activityByDomain(stats, profile.getDomain());
+    }
+
+    /**
+     * Gộp thống kê theo lĩnh vực (khoá chữ thường). Phiên cũ chưa gắn lĩnh vực (domain = null) được tính vào lĩnh vực chính;
+     * đánh giá trung bình gộp có trọng số theo số đánh giá.
+     */
+    static Map<String, DomainActivity> activityByDomain(List<MentoringClient.DomainStat> stats, String primary) {
+        Map<String, long[]> sessions = new HashMap<>();   // [số phiên, số đánh giá]
+        Map<String, Double> ratingSum = new HashMap<>();
+        for (MentoringClient.DomainStat s : stats) {
+            String key = (s.domain() == null || s.domain().isBlank() ? primary : s.domain()).toLowerCase(Locale.ROOT);
+            long[] acc = sessions.computeIfAbsent(key, k -> new long[2]);
+            acc[0] += s.sessions();
+            if (s.rating() != null && s.ratingCount() > 0) {
+                acc[1] += s.ratingCount();
+                ratingSum.merge(key, s.rating() * s.ratingCount(), Double::sum);
+            }
+        }
+        Map<String, DomainActivity> out = new HashMap<>();
+        sessions.forEach((key, acc) -> out.put(key, new DomainActivity(acc[0],
+                acc[1] > 0 ? ratingSum.get(key) / acc[1] : null)));
+        return out;
+    }
+
+    /** {@code activity} null = chưa biết số phiên (mentoring-service không trả lời hoặc chưa hỏi). */
+    private Domain view(MentorProfile profile, MentorDomain domain, Map<String, DomainActivity> activity) {
         boolean verified = domain.getState() == State.VERIFIED;
         boolean primary = verified && domain.getDomain().equalsIgnoreCase(profile.getDomain());
         boolean accepting = verified && domain.isAccepting() && profileService.effectiveStatus(profile) == MentorProfile.Status.ACCEPTING;
         int slotsLeft = accepting ? Math.max(0, profile.getCapacity() - profile.getActiveMenteeCount()) : 0;
+        DomainActivity mine = verified && activity != null ? activity.get(domain.getDomain().toLowerCase(Locale.ROOT)) : null;
+        // Lĩnh vực chính dùng điểm tổng của hồ sơ (đã gộp mọi phiên); lĩnh vực khác dùng điểm của riêng các phiên thuộc lĩnh vực đó.
+        Float rating = null;
+        if (primary) rating = profile.getRating();
+        else if (mine != null && mine.rating() != null) rating = mine.rating().floatValue();
+        Integer sessionsTaught = !verified || activity == null ? null : mine == null ? 0 : (int) Math.min(mine.sessions(), Integer.MAX_VALUE);
         return new Domain(domain.getDomain(), domain.getState(), primary, domain.getAddedAt(), domain.getVerifiedAt(),
                 primary ? profile.getHeadline() : null,
                 verified ? Objects.requireNonNullElse(domain.getHourlyRate(), profile.getHourlyRate()) : null,
-                primary ? profile.getRating() : null, verified ? domain.isAccepting() : null, verified ? slotsLeft : null,
+                rating, verified ? domain.isAccepting() : null, verified ? slotsLeft : null,
                 domain.getState() == State.PENDING ? steps(domain.getStage()) : null,
-                verified ? null : domain.getTestScore(), domain.getRejectedReason(), domain.getRetryAt());
+                verified ? null : domain.getTestScore(), domain.getRejectedReason(), domain.getRetryAt(), sessionsTaught);
     }
 
     private static List<Step> steps(Stage current) {

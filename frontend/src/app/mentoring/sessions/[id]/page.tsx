@@ -8,6 +8,7 @@ import RequireAuth from "@/components/RequireAuth";
 import { Alert, Avatar, Button, ButtonLink, FlashAlerts, Loading, useDialog, type Flash } from "@/components/ui";
 import { mentoringApi } from "@/features/mentoring/api";
 import DisputeForm, { canReportIssue } from "@/features/mentoring/DisputeForm";
+import DisputeStatementForm, { canSendStatement } from "@/features/mentoring/DisputeStatementForm";
 import { MENTORING_STATUS_LABELS, SESSION_STATUS_LABELS, SESSION_TYPE_LABELS } from "@/features/mentoring/labels";
 import SessionMoney from "@/features/mentoring/SessionMoney";
 import SlotPicker from "@/features/mentoring/SlotPicker";
@@ -110,7 +111,7 @@ function Detail({ user }: { user: SessionUser }) {
   const { id } = useParams<{ id: string }>();
   const [s, setS] = useState<MentoringSession | null | undefined>(undefined);
   const [msg, setMsg] = useState<Flash>({});
-  const [panel, setPanel] = useState<"reschedule" | "report" | null>(null);
+  const [panel, setPanel] = useState<"reschedule" | "report" | "statement" | null>(null);
   const [dialog, ask] = useDialog();
   const isMentor = user.role === "MENTOR";
 
@@ -243,6 +244,7 @@ function Detail({ user }: { user: SessionUser }) {
           </section>
 
           {panel === "reschedule" && <RescheduleForm session={s} onDone={(ok) => { setPanel(null); setMsg({ ok }); load(); }} />}
+          {panel === "statement" && <DisputeStatementForm session={s} onCancel={() => setPanel(null)} onDone={(ok) => { setPanel(null); setMsg({ ok }); load(); }} />}
           {panel === "report" && <DisputeForm session={s} onCancel={() => setPanel(null)} onDone={(ok) => { setPanel(null); setMsg({ ok }); load(); }} />}
 
           <section className="ses-sec" aria-label="Nội dung phiên">
@@ -305,6 +307,9 @@ function Detail({ user }: { user: SessionUser }) {
             {s.status === "CONFIRMED" && future && (
               <Button variant="ghost" icon={CalendarPlus} className="justify-start"
                 onClick={() => mentoringApi.downloadCalendar(s.id).catch((e) => setMsg({ error: errorMessage(e) }))}>Thêm vào lịch</Button>
+            )}
+            {canSendStatement(s) && (
+              <Button variant="ghost" icon={Flag} className="justify-start" onClick={() => setPanel(panel === "statement" ? null : "statement")}>Gửi lời kể / bằng chứng</Button>
             )}
             {canReportIssue(s) && (
               <Button variant="ghost" icon={Flag} className="justify-start" onClick={() => setPanel(panel === "report" ? null : "report")}>Báo cáo sự cố</Button>

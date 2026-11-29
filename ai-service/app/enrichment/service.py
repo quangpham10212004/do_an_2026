@@ -315,15 +315,55 @@ async def cv_file(user: AuthUser, cv_id: UUID) -> tuple[str, bytes]:
     return cv["file_name"], storage.read(cv["storage_path"])
 
 
+def _active_cv_id(rows) -> UUID | None:
+    """CV đang dùng: bản người dùng đã chọn (còn file); chưa chọn thì bản mới nhất còn file. `rows` mới nhất trước."""
+    usable = [r for r in rows if r["purged_at"] is None]
+    chosen = next((r for r in usable if r["is_active"]), None)
+    if chosen is not None:
+        return chosen["id"]
+    return usable[0]["id"] if usable else None
+
+
+def _summaries(rows) -> list[CvSummaryView]:
+    active_id = _active_cv_id(rows)
+    return [CvSummaryView(id=r["id"], file_name=r["file_name"], uploaded_at=r["created_at"],
+                          file_url=cv_file_url(r["id"]), consent_external_ai=r["consent_external_ai"],
+                          purged_at=r["purged_at"], delete_after=r["created_at"] + CV_RETENTION,
+                          added_skills=list(r["added_skills"] or []), active=r["id"] == active_id)
+            for r in rows]
+
+
 async def my_cvs(user: AuthUser) -> list[CvSummaryView]:
     if user.user_id is None:  # service nội bộ không sở hữu CV
         return []
     pool = await get_pool()
-    return [CvSummaryView(id=r["id"], file_name=r["file_name"], uploaded_at=r["created_at"],
-                          file_url=cv_file_url(r["id"]), consent_external_ai=r["consent_external_ai"],
-                          purged_at=r["purged_at"], delete_after=r["created_at"] + CV_RETENTION,
-                          added_skills=list(r["added_skills"] or []))
-            for r in await cv_repo.list_for_user(pool, user.user_id)]
+    return _summaries(await cv_repo.list_for_user(pool, user.user_id))
+
+
+async def set_active_cv(user: AuthUser, cv_id: UUID) -> list[CvSummaryView]:
+    """
+    Chọn CV đang dùng (chỉ chủ CV; CV chưa hết hạn lưu). Sau khi lưu, nhờ profile-service trỏ cvFileUrl của hồ sơ tới CV này
+    (best-effort như xoá CV: lỗi mạng chỉ ghi log, lựa chọn ở ai-service vẫn có hiệu lực).
+    """
+    if user.user_id is None:
+        raise errors.forbidden("Chỉ chủ CV được chọn CV đang dùng")
+    pool = await get_pool()
+    cv = await cv_repo.find(pool, cv_id)
+    if cv is None:
+        raise errors.not_found("CV_NOT_FOUND", "Không tìm thấy CV")
+    if cv["user_id"] != user.user_id:
+        raise errors.forbidden("Chỉ chủ CV được chọn CV đang dùng")
+    if cv["purged_at"] is not None:
+        raise errors.AiError("CV_PURGED", "CV này đã hết thời hạn lưu, hãy tải CV mới lên", status=409)
+
+    async with pool.acquire() as conn, conn.transaction():
+        await cv_repo.set_active(conn, user.user_id, cv_id)
+
+    try:
+        await profile.set_cv_file(user.user_id, cv_file_url(cv_id))
+    except httpx.HTTPError as e:
+        log.warning("Could not point cvFileUrl of %s to CV %s in profile-service: %s", user.user_id, cv_id, e)
+    return await my_cvs(user)
 
 
 async def delete_cv(user: AuthUser, cv_id: UUID, remove_skills: bool = False) -> None:

@@ -53,6 +53,9 @@ public class MentoringSession {
     @Column(name = "session_type")
     private SessionType sessionType;
 
+    /** Lĩnh vực của phiên = lĩnh vực chính của mentor lúc đặt lịch; NULL với phiên tạo trước khi có cột này. */
+    private String domain;
+
     private String agenda;
 
     @Column(name = "pre_read_link")
@@ -168,6 +171,8 @@ public class MentoringSession {
     public void setPrice(BigDecimal price) { this.price = price; }
     public String getTopic() { return topic; }
     public void setTopic(String topic) { this.topic = topic; }
+    public String getDomain() { return domain; }
+    public void setDomain(String domain) { this.domain = domain; }
     public SessionType getSessionType() { return sessionType; }
     public void setSessionType(SessionType sessionType) { this.sessionType = sessionType; }
     public String getAgenda() { return agenda; }

@@ -74,6 +74,13 @@ public class InternalProfileController {
         return profileService.removeMenteeSkills(menteeId, body.skills());
     }
 
+    /** ai-service gọi khi người dùng chọn "CV đang dùng": hồ sơ trỏ cvFileUrl tới CV đó (idempotent). */
+    @PutMapping("/profile/{userId}/cv-file")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void setCvFile(@PathVariable UUID userId, @Valid @RequestBody CvFileInput body) {
+        profileService.setCvFileUrl(userId, body.cvFileUrl());
+    }
+
     /** ai-service gọi sau khi người dùng xoá CV: gỡ cvFileUrl nếu hồ sơ còn trỏ tới đúng file đó. */
     @DeleteMapping("/profile/{userId}/cv-file")
     @ResponseStatus(HttpStatus.NO_CONTENT)

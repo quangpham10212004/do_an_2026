@@ -1,5 +1,6 @@
 package com.mmp.learning.controller;
 
+import com.mmp.learning.dto.BlogDtos;
 import com.mmp.learning.dto.BlogDtos.BlogPostDetail;
 import com.mmp.learning.dto.BlogDtos.BlogReportView;
 import com.mmp.learning.dto.BlogDtos.ReasonInput;
@@ -28,6 +29,12 @@ public class AdminBlogController {
     public AdminBlogController(BlogService blog, JdbcTemplate jdbc) {
         this.blog = blog;
         this.jdbc = jdbc;
+    }
+
+    /** Số liệu tổng quan: bài đang đăng, bài đang bị báo, bài admin gỡ trong tháng, tác giả đang hoạt động. */
+    @GetMapping("/overview")
+    public BlogDtos.BlogModerationOverview overview() {
+        return blog.moderationOverview();
     }
 
     @GetMapping("/reports")

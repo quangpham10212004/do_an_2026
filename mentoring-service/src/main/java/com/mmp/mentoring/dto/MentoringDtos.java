@@ -56,6 +56,25 @@ public final class MentoringDtos {
      * agenda bắt buộc 20–500 ký tự (sau khi trim); preReadLink tuỳ chọn (http/https).
      * topic giữ lại để tương thích client cũ (hiển thị như tiêu đề ngắn).
      */
+    /** Kiểm tra mã giới thiệu trước khi đặt lịch (bước "Áp dụng" ở trang đặt lịch). */
+    public record ReferralCheckInput(
+            @NotNull UUID mentorId,
+            @NotBlank @Size(max = 20) String code,
+            /** true khi đang đặt buổi trải nghiệm — mã không dùng được ở buổi trải nghiệm. */
+            Boolean trial) {
+    }
+
+    /** valid = false kèm errorCode/message (mã không dùng được) — không phải lỗi HTTP để giao diện hiện ngay dưới ô nhập mã. */
+    public record ReferralCheckResult(boolean valid, String errorCode, String message) {
+        public static ReferralCheckResult ok() {
+            return new ReferralCheckResult(true, null, null);
+        }
+
+        public static ReferralCheckResult invalid(String errorCode, String message) {
+            return new ReferralCheckResult(false, errorCode, message);
+        }
+    }
+
     public record BookSessionInput(
             @NotNull UUID menteeId,
             @NotNull UUID mentorId,
@@ -192,7 +211,22 @@ public final class MentoringDtos {
 
     /** refundPercent chỉ dùng (và bắt buộc 1–99) với PARTIAL_REFUND; note bắt buộc. */
     public record ResolveDisputeInput(@NotNull com.mmp.mentoring.entity.Dispute.Outcome outcome, Integer refundPercent,
-                                      @NotBlank @Size(max = 2000) String note) {
+                                      @NotBlank @Size(max = 2000) String note,
+                                      /** true = ghi nhận lỗi vào độ tin cậy của bên có lỗi (mentor: strike; mentee: tính là không đúng giờ). */
+                                      Boolean recordReliability) {
+
+        public ResolveDisputeInput(com.mmp.mentoring.entity.Dispute.Outcome outcome, Integer refundPercent, String note) {
+            this(outcome, refundPercent, note, null);
+        }
+
+        public boolean reliability() {
+            return Boolean.TRUE.equals(recordReliability);
+        }
+    }
+
+    /** Lời kể / bằng chứng bổ sung của một bên trong tranh chấp đang xử lý. */
+    public record DisputeStatementInput(@NotBlank @Size(max = 2000) String description,
+                                        @Size(max = 5) java.util.List<@Size(max = 500) String> evidenceLinks) {
     }
 
     public record DisputeSessionSummary(UUID id, UUID menteeId, String menteeName, UUID mentorId, String mentorName,
@@ -214,6 +248,13 @@ public final class MentoringDtos {
     }
 
     public record SuspendMentorResult(UUID mentorId, int cancelledSessions) {
+    }
+
+    /** Điều kiện chặn xoá hồ sơ mentor: còn mentee đang học (yêu cầu ACCEPTED) hoặc phiên sắp diễn ra đang giữ lịch. */
+    public record MentorDeletionCheck(UUID mentorId, long activeMentees, long upcomingSessions) {
+        public boolean canDelete() {
+            return activeMentees == 0 && upcomingSessions == 0;
+        }
     }
 
     // ---------- Notifications ----------

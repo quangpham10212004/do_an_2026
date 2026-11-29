@@ -7,6 +7,7 @@ import type {
   BlogPostInput,
   BlogPostPage,
   BlogPostSummary,
+  BlogModerationOverview,
   BlogReport,
   BlogTag,
   Uuid,
@@ -55,6 +56,7 @@ export const blogApi = {
   reportComment: (id: Uuid, reason: string) => api<null>(`${BASE}/comments/${id}/report`, { method: "POST", body: { reason } }),
   admin: {
     removed: () => api<RemovedBlogPost[]>(`/api/learning/admin/blog/removed`),
+    overview: () => api<BlogModerationOverview>(`/api/learning/admin/blog/overview`),
     reports: (status: "OPEN" | "RESOLVED" = "OPEN") => api<BlogReport[]>(`/api/learning/admin/blog/reports?status=${status}`),
     unpublish: (id: Uuid, reason: string) =>
       api<BlogPostDetail>(`/api/learning/admin/blog/posts/${id}/unpublish`, { method: "POST", body: { reason } }),

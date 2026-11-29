@@ -390,6 +390,11 @@ components:
         purgedAt: { type: string, format: date-time, nullable: true, description: "US-45 (PRD-CV-6) — file + văn bản gốc đã bị xoá theo chính sách lưu giữ 12 tháng" }
         deleteAfter: { type: string, format: date-time, description: "US-45 — uploadedAt + 365 ngày" }
         addedSkills: { type: array, items: { type: string }, description: "US-45 — kỹ năng đã thêm vào hồ sơ từ CV này" }
+        active:
+          type: boolean
+          description: >-
+            CV đang dùng (AI dùng bản này để gợi ý và điền hồ sơ): bản người dùng đã chọn (PUT /api/ai/cv/{id}/active),
+            hoặc bản mới nhất còn file nếu chưa chọn. Tải CV mới lên thì bản mới là bản đang dùng. Tối đa một CV có cờ này.
     EnrichmentMessage:
       type: object
       properties:
@@ -1184,6 +1189,25 @@ paths:
         "204": { description: Đã xoá }
         "403": { description: FORBIDDEN — không phải chủ CV và không phải ADMIN (kể cả mentor) }
         "404": { description: CV_NOT_FOUND }
+  /api/ai/cv/{id}/active:
+    put:
+      summary: Chọn CV đang dùng (chỉ chủ CV; CV chưa hết hạn lưu)
+      description: >-
+        Đánh dấu CV là bản đang dùng, bỏ dấu các bản khác của cùng người dùng, rồi nhờ profile-service trỏ cvFileUrl của hồ sơ
+        tới CV này (PUT /internal/profile/{userId}/cv-file, best-effort — lỗi chỉ ghi log). Idempotent. Trả lại danh sách CV của
+        người gọi giống GET /api/ai/cv/mine.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Danh sách CV (đúng một CV có active = true)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CvSummary" }
+        "403": { description: FORBIDDEN — không phải chủ CV (kể cả admin và mentor khác) }
+        "404": { description: CV_NOT_FOUND }
+        "409": { description: CV_PURGED — CV đã hết thời hạn lưu giữ }
   /api/ai/cv/{id}/file:
     get:
       summary: Tải file CV gốc (chủ CV, admin; mentor chỉ khi mentee có yêu cầu mentoring PENDING/ACCEPTED với mình)

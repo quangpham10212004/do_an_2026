@@ -38,19 +38,6 @@ export async function openCvFile(url: string, fileName = "cv.pdf", download = fa
   }
 }
 
-/**
- * "CV đang dùng" (AI dùng bản này để gợi ý và điền hồ sơ).
- * TODO backend: chưa có API chọn CV đang dùng — dự kiến PUT /api/ai/cv/{id}/active (trả CvSummary[] có cờ `active`).
- * Tới khi có, lựa chọn chỉ lưu ở trình duyệt này (localStorage) và mặc định là CV mới nhất còn file.
- */
-const ACTIVE_KEY = "mmp.activeCvId";
-function readActive(): string | null {
-  try { return window.localStorage.getItem(ACTIVE_KEY); } catch { return null; }
-}
-function writeActive(id: string) {
-  try { window.localStorage.setItem(ACTIVE_KEY, id); } catch { /* bỏ qua: chỉ mất ghi nhớ */ }
-}
-
 interface MyCvsProps {
   /** Đổi giá trị để tải lại danh sách (vd. sau khi vừa tải CV mới lên). */
   refreshKey?: number;
@@ -69,8 +56,7 @@ export default function MyCvs({ refreshKey = 0, hideTitle, onDeleted }: MyCvsPro
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [storedActive, setStoredActive] = useState<string | null>(null);
-  useEffect(() => { setStoredActive(readActive()); }, []);
+  const [selectingId, setSelectingId] = useState<string | null>(null);
   const [dialog, ask] = useDialog();
 
   const load = useCallback(() => {
@@ -97,15 +83,20 @@ export default function MyCvs({ refreshKey = 0, hideTitle, onDeleted }: MyCvsPro
     }
   }
 
-  const usable = (cvs ?? []).filter((c) => !c.purgedAt);
-  const newest = [...usable].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))[0];
-  const activeId = usable.some((c) => c.id === storedActive) ? storedActive : newest?.id ?? null;
+  // CV đang dùng do ai-service quyết định (bản đã chọn, hoặc mới nhất còn file khi chưa chọn).
+  const activeId = (cvs ?? []).find((c) => c.active)?.id ?? null;
 
-  function selectCv(cv: CvSummary) {
-    writeActive(cv.id);
-    setStoredActive(cv.id);
+  async function selectCv(cv: CvSummary) {
     setError("");
-    setMsg(`Đã chọn "${cv.fileName}" làm CV đang dùng.`);
+    setSelectingId(cv.id);
+    try {
+      setCvs(await aiApi.setActiveCv(cv.id));
+      setMsg(`Đã chọn "${cv.fileName}" làm CV đang dùng.`);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setSelectingId(null);
+    }
   }
 
   async function remove(cv: CvSummary) {
@@ -173,7 +164,7 @@ export default function MyCvs({ refreshKey = 0, hideTitle, onDeleted }: MyCvsPro
                 {cv.purgedAt ? <><br />Chỉ còn thông tin AI đã rút ra.</> : cv.id === activeId && <><br /><Link href="/onboarding/cv-review" className="inline-flex min-h-11 items-center gap-1 font-semibold">Xem lại thông tin AI rút ra<ArrowRight aria-hidden="true" className="size-4" /></Link></>}
               </>}
               trailing={<>
-                {!cv.purgedAt && cv.id !== activeId && <Button size="sm" onClick={() => selectCv(cv)} aria-label={`Dùng bản ${cv.fileName}`}>Dùng bản này</Button>}
+                {!cv.purgedAt && cv.id !== activeId && <Button size="sm" loading={selectingId === cv.id} disabled={selectingId !== null} onClick={() => selectCv(cv)} aria-label={`Dùng bản ${cv.fileName}`}>Dùng bản này</Button>}
                 {!cv.purgedAt && <Button size="sm" icon={Eye} onClick={() => open(cv, false)}>Xem</Button>}
                 {!cv.purgedAt && <Button size="sm" icon={Download} onClick={() => open(cv, true)}>Tải xuống</Button>}
                 <Button size="sm" variant="danger-quiet" icon={Trash2} loading={busyId === cv.id} onClick={() => remove(cv)}>

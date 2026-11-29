@@ -3,6 +3,9 @@ package com.mmp.mentoring.service;
 import com.mmp.mentoring.client.ProfileClient;
 import com.mmp.mentoring.client.ProfileClient.AvailabilitySlot;
 import com.mmp.mentoring.dto.MentoringDtos.BookSessionInput;
+import com.mmp.mentoring.dto.MentoringDtos.ReferralCheckInput;
+import com.mmp.mentoring.dto.MentoringDtos.ReferralCheckResult;
+import org.springframework.http.HttpStatus;
 import com.mmp.mentoring.entity.MentoringRequest;
 import com.mmp.mentoring.entity.SessionType;
 import com.mmp.mentoring.exception.ApiException;
@@ -96,5 +99,66 @@ class SessionReferralTest {
         f.service().book(mentee, book(null));
         verify(f.paymentClient, never()).validateReferral(any(), any(), any());
         verify(f.paymentClient, never()).applyReferral(any(), any(), any(), any());
+    }
+
+    // ---- "Áp dụng" mã ở trang đặt lịch: cùng luật với book(), nhưng không ghi gì ----
+
+    @Test
+    void checkAcceptsAValidCodeWithoutRecordingAnything() {
+        when(f.sessionRepo.countRegularWithMentor(menteeId, mentorId)).thenReturn(0L);
+
+        ReferralCheckResult r = f.service().checkReferral(mentee, new ReferralCheckInput(mentorId, " abcd2345 ", false));
+
+        assertThat(r.valid()).isTrue();
+        assertThat(r.errorCode()).isNull();
+        verify(f.paymentClient).validateReferral("abcd2345", menteeId, mentorId);
+        verify(f.paymentClient, never()).applyReferral(any(), any(), any(), any());
+        verify(f.sessionRepo, never()).save(any());
+    }
+
+    @Test
+    void checkReportsAnUnusableCodeAsInvalidInsteadOfAnHttpError() {
+        when(f.sessionRepo.countRegularWithMentor(menteeId, mentorId)).thenReturn(0L);
+        doThrow(ApiException.badRequest("REFERRAL_CODE_WRONG_MENTOR", "x")).when(f.paymentClient).validateReferral(any(), any(), any());
+
+        ReferralCheckResult r = f.service().checkReferral(mentee, new ReferralCheckInput(mentorId, "ABCD2345", null));
+
+        assertThat(r.valid()).isFalse();
+        assertThat(r.errorCode()).isEqualTo("REFERRAL_CODE_WRONG_MENTOR");
+        assertThat(r.message()).isEqualTo("Mã giới thiệu này dành cho mentor khác");
+    }
+
+    @Test
+    void checkRefusesWhenThePairAlreadyHasASessionOrItIsATrial() {
+        when(f.sessionRepo.countRegularWithMentor(menteeId, mentorId)).thenReturn(2L);
+        assertThat(f.service().checkReferral(mentee, new ReferralCheckInput(mentorId, "ABCD2345", false)).errorCode())
+                .isEqualTo("REFERRAL_NOT_FIRST_BOOKING");
+
+        when(f.sessionRepo.countRegularWithMentor(menteeId, mentorId)).thenReturn(0L);
+        assertThat(f.service().checkReferral(mentee, new ReferralCheckInput(mentorId, "ABCD2345", true)).errorCode())
+                .isEqualTo("REFERRAL_NOT_FIRST_BOOKING");
+        verify(f.paymentClient, never()).validateReferral(any(), any(), any());
+    }
+
+    @Test
+    void checkAsksForACodeWhenBlankAndNeverCallsPayment() {
+        ReferralCheckResult r = f.service().checkReferral(mentee, new ReferralCheckInput(mentorId, "   ", false));
+
+        assertThat(r.valid()).isFalse();
+        verify(f.paymentClient, never()).validateReferral(any(), any(), any());
+    }
+
+    @Test
+    void checkPropagatesPaymentOutageSoTheUiCanSayTryAgain() {
+        when(f.sessionRepo.countRegularWithMentor(menteeId, mentorId)).thenReturn(0L);
+        doThrow(new ApiException(HttpStatus.BAD_GATEWAY, "REFERRAL_UNAVAILABLE", "x")).when(f.paymentClient).validateReferral(any(), any(), any());
+
+        try {
+            f.service().checkReferral(mentee, new ReferralCheckInput(mentorId, "ABCD2345", false));
+            throw new AssertionError("expected ApiException");
+        } catch (ApiException e) {
+            assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
+            assertThat(e.getCode()).isEqualTo("REFERRAL_UNAVAILABLE");
+        }
     }
 }

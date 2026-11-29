@@ -122,16 +122,28 @@ public final class PaymentDtos {
 
     // ---------- Bản chốt v2.0 §11: giới thiệu theo mentor ----------
 
-    public record MentorReferralCodeView(UUID mentorId, String mentorName, String code, String shareUrl) {
+    /**
+     * headline / rating: thông tin hiển thị của mentor (rating chỉ khi mentor có đủ đánh giá, null nếu chưa đủ hoặc không hỏi được
+     * profile-service); sessionsLearned: số buổi thường đã trả tiền và hoàn thành của người giới thiệu với mentor.
+     */
+    public record MentorReferralCodeView(UUID mentorId, String mentorName, String code, String shareUrl,
+                                         String headline, Double rating, int sessionsLearned) {
+    }
+
+    /** Mentor đã có buổi thường đã trả tiền nhưng buổi chưa hoàn thành nên chưa có mã giới thiệu (mở khoá khi hoàn thành). */
+    public record LockedMentorView(UUID mentorId, String mentorName) {
     }
 
     /** status: REGISTERED | UNDER_REVIEW | QUALIFIED | REJECTED | CAPPED. */
     public record MentorReferralView(UUID id, UUID ownerId, UUID mentorId, UUID refereeId, UUID sessionId, String status,
-                                     String rejectReason, BigDecimal rewardAmount, OffsetDateTime createdAt, OffsetDateTime decidedAt) {
+                                     String rejectReason, BigDecimal rewardAmount, OffsetDateTime createdAt, OffsetDateTime decidedAt,
+                                     /** Số ngày còn phải chờ để nhận thưởng (REGISTERED, buổi đã kết thúc); null khi chưa tính được. */
+                                     Integer daysLeft) {
     }
 
     public record MyMentorReferrals(BigDecimal reward, int pendingDays, int monthlyCap, int qualifiedThisMonth, BigDecimal earned,
-                                    List<MentorReferralCodeView> codes, List<MentorReferralView> referrals) {
+                                    List<MentorReferralCodeView> codes, List<MentorReferralView> referrals,
+                                    List<LockedMentorView> locked) {
     }
 
     public record ReferralCodeRequest(@NotNull UUID mentorId) {

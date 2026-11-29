@@ -86,6 +86,16 @@ public final class MessageRules {
      * PRD-MSG-3 — che SĐT và email: "0912345678" → "09•••••••78", "nam.le@gmail.com" → "n•••@•••.com".
      * Số ký tự che cố định để không lộ độ dài.
      */
+    /**
+     * Đoạn tin nhắn đã che (SĐT, email, đường dẫn ngoài, tài khoản mạng xã hội — đúng như {@link #mask}) để lưu làm bằng chứng vi phạm
+     * liên hệ; null khi không phát hiện loại liên hệ nào. Cắt còn tối đa {@code max} ký tự.
+     */
+    public static String maskedExcerpt(String body, java.util.Set<String> kinds, int max) {
+        if (body == null || body.isBlank() || kinds.isEmpty()) return null;
+        String masked = mask(body.strip());
+        return masked.length() <= max ? masked : masked.substring(0, max - 1) + "…";
+    }
+
     public static String mask(String body) {
         if (body == null || body.isEmpty()) return body;
         Matcher pm = PHONE.matcher(body);

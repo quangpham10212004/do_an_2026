@@ -94,6 +94,18 @@ components:
         reason: { type: string }
         status: { type: string, enum: [OPEN, RESOLVED] }
         createdAt: { type: string, format: date-time }
+        postSlug: { type: string, description: "Thông tin của BÀI bị báo — để trang kiểm duyệt không phải tải lại danh sách bài" }
+        postAuthorId: { type: string, format: uuid }
+        postAuthorName: { type: string }
+        postPublishedAt: { type: string, format: date-time, nullable: true }
+        postViews: { type: integer, format: int64 }
+    BlogModerationOverview:
+      type: object
+      properties:
+        published: { type: integer, format: int64, description: "Bài đang đăng" }
+        reportedPosts: { type: integer, format: int64, description: "Bài đang đăng có báo cáo mở (bài hoặc bình luận thuộc bài)" }
+        removedThisMonth: { type: integer, format: int64, description: "Bài admin gỡ trong tháng (giờ Việt Nam); bài tác giả tự gỡ không tính" }
+        activeAuthors: { type: integer, format: int64, description: "Số tác giả có bài đang đăng" }
 security:
   - bearerAuth: []
 paths:
@@ -351,6 +363,15 @@ paths:
       responses:
         "204": { description: OK }
         "409": { description: BLOG_ALREADY_REPORTED }
+  /api/learning/admin/blog/overview:
+    get:
+      summary: (ADMIN) Số liệu tổng quan trang kiểm duyệt blog, tính trên toàn bộ dữ liệu
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BlogModerationOverview" }
   /api/learning/admin/blog/reports:
     get:
       summary: Báo cáo blog đang mở (cũ trước)

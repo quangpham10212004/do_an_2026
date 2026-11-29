@@ -87,4 +87,18 @@ export interface BlogReport {
   reason: string;
   status: "OPEN" | "RESOLVED";
   createdAt: string;
+  /** Thông tin của bài bị báo (không phụ thuộc bài có nằm trong trang danh sách đã tải hay không). */
+  postSlug: string;
+  postAuthorId: Uuid;
+  postAuthorName: string;
+  postPublishedAt: string | null;
+  postViews: number;
+}
+
+/** GET /api/learning/admin/blog/overview */
+export interface BlogModerationOverview {
+  published: number;
+  reportedPosts: number;
+  removedThisMonth: number;
+  activeAuthors: number;
 }

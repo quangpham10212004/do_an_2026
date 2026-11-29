@@ -138,6 +138,8 @@ export interface MenteeProfileInput {
   domain: string;
   currentLevel?: Level;
   skills?: string[];
+  /** Kỹ năng muốn học. Bỏ trống = giữ nguyên; mảng rỗng = xoá hết. Đưa vào embedding để gợi ý đúng mentor. */
+  learningSkills?: string[];
   portfolioLinks?: string[];
   cvFileUrl?: string | null;
   /** Bỏ trống = giữ nguyên lĩnh vực phụ hiện có; mảng rỗng = xoá hết. */
@@ -164,6 +166,8 @@ export interface MenteeProfile extends MenteePreferences {
   domain: string;
   currentLevel: Level;
   skills: string[];
+  /** Kỹ năng muốn học (khác `skills` = đã có). */
+  learningSkills: string[];
   portfolioLinks: string[];
   cvFileUrl: string | null;
   /** US-37 */

@@ -313,7 +313,8 @@ def test_my_cvs_lists_only_callers_cvs_newest_first(client, db, fake_profile, me
     items = res.json()
     assert [i["id"] for i in items] == [second, first]
     assert set(items[0]) == {"id", "fileName", "uploadedAt", "fileUrl", "consentExternalAi", "purgedAt", "deleteAfter",
-                             "addedSkills"}
+                             "addedSkills", "active"}
+    assert [i["active"] for i in items] == [True, False]  # CV mới nhất là bản đang dùng khi chưa chọn
     assert items[0]["fileName"] == "cv.pdf"
     assert items[0]["fileUrl"] == f"/api/ai/cv/{second}/file"
     assert client.get("/api/ai/cv/mine", headers=auth(uuid.uuid4(), "MENTOR")).json() == []

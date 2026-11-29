@@ -259,6 +259,19 @@ components:
           nullable: true
           description: Toàn bộ cuộc trò chuyện (nguyên văn) — chỉ ở GET chi tiết khi hồ sơ còn OPEN; ngược lại null.
           items: { $ref: "#/components/schemas/MessageView" }
+        reporterRole:
+          type: string
+          enum: [MENTEE, MENTOR]
+          nullable: true
+          description: Vai trò của người báo cáo trong cuộc trò chuyện
+        priorReports:
+          type: integer
+          description: Số báo cáo trước đó (tạo sớm hơn) nhắm vào cùng người gửi tin bị báo
+        sanction:
+          type: string
+          enum: [RESTRICTED_7D, SUSPENDED]
+          nullable: true
+          description: Chế tài admin áp kèm kết luận WARNED (tài khoản bị hạn chế / đình chỉ do auth-service giữ); null = không có
     ActionItem:
       type: object
       description: US-40 — việc cần làm của cặp mentor–mentee (tạo trong một phiên, việc còn mở mang sang phiên sau).
@@ -505,6 +518,38 @@ paths:
         "409": { description: REQUEST_NOT_ACTIVE }
 
   # ---------------- Sessions ----------------
+  /api/mentoring/referral-codes/check:
+    post:
+      summary: >
+        Bước "Áp dụng" mã giới thiệu ở trang đặt lịch (MENTEE, đã xác thực email). Cùng luật với POST /sessions nhưng không ghi gì:
+        chỉ dùng ở buổi THƯỜNG đầu tiên với mentor (REFERRAL_NOT_FIRST_BOOKING), rồi hỏi payment-service
+        (REFERRAL_CODE_NOT_FOUND / REFERRAL_CODE_WRONG_MENTOR / SELF_REFERRAL / ALREADY_REFERRED). Mã không dùng được trả 200 với
+        valid = false để giao diện hiện ngay dưới ô nhập mã.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mentorId, code]
+              properties:
+                mentorId: { type: string, format: uuid }
+                code: { type: string, maxLength: 20 }
+                trial: { type: boolean, description: "true khi đang đặt buổi trải nghiệm — mã không dùng được ở buổi này" }
+      responses:
+        "200":
+          description: Kết quả kiểm tra
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [valid]
+                properties:
+                  valid: { type: boolean }
+                  errorCode: { type: string, nullable: true }
+                  message: { type: string, nullable: true }
+        "403": { description: EMAIL_NOT_VERIFIED | không phải MENTEE }
+        "502": { description: REFERRAL_UNAVAILABLE — payment-service không trả lời }
   /api/mentoring/sessions:
     get:
       summary: FR-5.7 Lịch sử phiên của tôi
@@ -1061,6 +1106,12 @@ paths:
                 outcome: { type: string, enum: [FULL_REFUND, PARTIAL_REFUND, NO_REFUND, WARNING, SUSPEND] }
                 refundPercent: { type: integer, minimum: 1, maximum: 99, description: "Bắt buộc với PARTIAL_REFUND, không gửi với kết luận khác" }
                 note: { type: string, maxLength: 2000 }
+                recordReliability:
+                  type: boolean
+                  description: >-
+                    true = ghi nhận lỗi vào độ tin cậy của bên có lỗi. NO_REFUND → mentee (phiên tính là không đúng giờ ở trang hồ sơ
+                    mentee); kết luận khác → mentor (một strike MENTOR_DISPUTE, cùng transaction với kết luận, tính vào ngưỡng tạm
+                    dừng 3 strike / 30 ngày). Bỏ trống / false = không ghi nhận.
       responses:
         "200":
           description: Tranh chấp (status RESOLVED)
@@ -1068,6 +1119,82 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Dispute" }
         "400": { description: INVALID_REFUND_PERCENT | NOTE_REQUIRED | VALIDATION_ERROR }
+        "409": { description: DISPUTE_ALREADY_RESOLVED }
+  /api/mentoring/admin/disputes/{id}/context:
+    get:
+      summary: >-
+        (ADMIN) Ngữ cảnh để quyết định tranh chấp: bên đã bị yêu cầu thêm bằng chứng, lời kể / bằng chứng bổ sung từng bên, nhật ký
+        vào phòng học, tin nhắn trong phòng (bên gửi + giờ, không lộ nội dung) và nhận định tự động từ nhật ký vào phòng.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  evidenceRequestedFrom: { type: array, items: { type: string, enum: [MENTEE, MENTOR] } }
+                  statements:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        party: { type: string, enum: [MENTEE, MENTOR] }
+                        description: { type: string }
+                        evidenceLinks: { type: array, items: { type: string } }
+                        at: { type: string, format: date-time }
+                  menteeJoinedAt: { type: string, format: date-time, nullable: true, description: "null = không vào phòng" }
+                  mentorJoinedAt: { type: string, format: date-time, nullable: true }
+                  roomMessages:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      properties:
+                        party: { type: string, enum: [MENTEE, MENTOR] }
+                        at: { type: string, format: date-time }
+                  timelineNote: { type: string, nullable: true, description: "Vd. 'Mentee vào phòng đúng giờ. Mentor vào phòng trễ 12 phút. Hai bên chỉ có mặt cùng nhau khoảng 48 phút trên 60 phút của phiên.'" }
+        "404": { description: DISPUTE_NOT_FOUND }
+  /api/mentoring/admin/disputes/{id}/request-evidence:
+    post:
+      summary: (ADMIN) Yêu cầu một hoặc hai bên bổ sung bằng chứng; tranh chấp giữ nguyên trạng thái, bên được yêu cầu nhận thông báo
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from]
+              properties:
+                from: { type: string, enum: [MENTEE, MENTOR, BOTH] }
+                message: { type: string, maxLength: 1000 }
+      responses:
+        "204": { description: Đã gửi yêu cầu }
+        "404": { description: DISPUTE_NOT_FOUND }
+  /api/mentoring/disputes/{id}/statement:
+    post:
+      summary: >-
+        (MENTEE | MENTOR của phiên) Gửi lời kể / bằng chứng bổ sung khi tranh chấp đang xử lý (bên còn lại trình bày, hoặc trả lời
+        yêu cầu bổ sung bằng chứng). Mỗi bên một lời kể — gửi lại thì ghi đè. Báo admin. Cùng luật mô tả 20–2000 ký tự và tối đa 5
+        link https như lúc mở tranh chấp.
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description]
+              properties:
+                description: { type: string, minLength: 20, maxLength: 2000 }
+                evidenceLinks: { type: array, maxItems: 5, items: { type: string, maxLength: 500 } }
+      responses:
+        "204": { description: Đã lưu }
+        "400": { description: INVALID_DESCRIPTION | TOO_MANY_EVIDENCE_LINKS | INVALID_EVIDENCE_LINK }
+        "403": { description: Không phải mentee / mentor của phiên }
+        "404": { description: DISPUTE_NOT_FOUND | SESSION_NOT_FOUND }
         "409": { description: DISPUTE_ALREADY_RESOLVED }
 
   # ---------------- Internal (payment-service, ai-service) ----------------
@@ -1194,6 +1321,27 @@ paths:
       responses:
         "200": { description: "{ mentorId, cancelledSessions }" }
         "502": { description: SUSPEND_INCOMPLETE }
+  /internal/mentors/{mentorId}/deletion-check:
+    get:
+      summary: >
+        Nội bộ — profile-service hỏi trước khi cho mentor xoá hồ sơ (DELETE /api/profile/mentor/{id}): số mentee đang học
+        (yêu cầu ACCEPTED, tính theo mentee khác nhau) và số phiên sắp diễn ra đang giữ lịch (PENDING / AWAITING_MENTOR /
+        CONFIRMED). Chỉ đọc.
+      security: [{ internalToken: [] }]
+      parameters:
+        - { name: mentorId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mentorId, activeMentees, upcomingSessions]
+                properties:
+                  mentorId: { type: string, format: uuid }
+                  activeMentees: { type: integer, minimum: 0 }
+                  upcomingSessions: { type: integer, minimum: 0 }
   /internal/mentors/{mentorId}/revoke-verification:
     post:
       summary: Hủy các phiên sắp tới và hoàn toàn bộ học phí sau khi Mentor bị thu hồi xác thực.
@@ -1565,6 +1713,17 @@ paths:
                     kinds: { type: array, items: { type: string, enum: [PHONE, EMAIL, LINK, SOCIAL] } }
                     lastAt: { type: string, format: date-time }
                     flagged: { type: boolean }
+                    role:
+                      type: string
+                      enum: [MENTEE, MENTOR]
+                      nullable: true
+                      description: Vai trò của người dùng trong cuộc trò chuyện xảy ra vi phạm
+                    detected:
+                      type: string
+                      nullable: true
+                      description: >-
+                        Đoạn tin nhắn ĐÃ CHE thông tin liên hệ (tối đa 200 ký tự) của lượt gần nhất; null với lượt tạo trước khi có
+                        cột masked_excerpt.
         "400": { description: INVALID_DAYS }
   /api/mentoring/admin/message-reports/{id}:
     get:
@@ -1595,12 +1754,19 @@ paths:
               properties:
                 outcome: { type: string, enum: [DISMISSED, WARNED] }
                 note: { type: string, maxLength: 1000 }
+                sanction:
+                  type: string
+                  enum: [RESTRICTED_7D, SUSPENDED]
+                  description: >-
+                    Chế tài kèm kết luận WARNED (400 INVALID_SANCTION nếu gửi với DISMISSED). Chỉ ghi lại để hiện trên hồ sơ — việc hạn chế /
+                    đình chỉ tài khoản do admin thực hiện ở auth-service (POST /api/auth/admin/users/{id}/suspension).
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema: { $ref: "#/components/schemas/MessageReport" }
+        "400": { description: INVALID_SANCTION }
         "404": { description: REPORT_NOT_FOUND }
         "409": { description: REPORT_ALREADY_RESOLVED }
   /api/mentoring/sessions/{id}/notes:
@@ -1832,6 +1998,29 @@ paths:
       summary: "(INTERNAL, profile-service) sessionsCompleted, onTimeRate, mentors[{mentorId,sessions}], feedbacks[]"
       responses:
         "200": { description: OK }
+  /internal/mentors/{id}/domain-stats:
+    get:
+      summary: >-
+        (INTERNAL, profile-service) Phiên đã hoàn thành và đánh giá trung bình theo lĩnh vực của mentor. Lĩnh vực của phiên =
+        lĩnh vực chính của mentor lúc đặt lịch (sessions.domain); phiên cũ chưa gắn có domain = null.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  domains:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        domain: { type: string, nullable: true }
+                        sessions: { type: integer }
+                        rating: { type: number, nullable: true }
+                        ratingCount: { type: integer }
   /internal/mentors/{id}/classmates:
     get:
       summary: "(INTERNAL, profile-service) { menteeIds (≤ 3, mới nhất), total } — mentee có phiên COMPLETED với mentor"

@@ -580,7 +580,9 @@ paths:
 
   /api/payment/referrals/me:
     get:
-      summary: FR-6.4 → FR-6.6 Mã giới thiệu (tạo lần đầu), danh sách người đã giới thiệu, số dư điểm
+      summary: >-
+        Bản chốt v2.0 §11 — giới thiệu theo mentor: mã của tôi (mỗi mentor đã hoàn thành ≥ 1 buổi thường đã trả tiền một mã), các
+        mentor chưa mở khoá mã, lượt giới thiệu và tiền thưởng khuyến mãi
       responses:
         "200":
           description: OK
@@ -589,23 +591,50 @@ paths:
               schema:
                 type: object
                 properties:
-                  code: { type: string, example: K7QM2ZPA }
-                  shareUrl: { type: string }
-                  totalReferrals: { type: integer }
-                  qualifiedReferrals: { type: integer }
-                  pointsBalance: { type: integer }
-                  rewardPointsPerReferral: { type: integer }
-                  minQualifyingAmount: { type: number }
-                  referrals: { type: array, items: { $ref: "#/components/schemas/Referral" } }
-                  rewards:
+                  reward: { type: number, description: "Thưởng mỗi lượt (đ, tiền khuyến mãi)" }
+                  pendingDays: { type: integer, description: "Số ngày chờ sau khi buổi hoàn thành" }
+                  monthlyCap: { type: integer }
+                  qualifiedThisMonth: { type: integer }
+                  earned: { type: number }
+                  codes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        mentorId: { type: string, format: uuid }
+                        mentorName: { type: string }
+                        code: { type: string, example: K7QM2ZPA }
+                        shareUrl: { type: string }
+                        headline: { type: string, nullable: true, description: "Tiêu đề hồ sơ mentor; null khi không lấy được từ profile-service" }
+                        rating: { type: number, nullable: true, description: "Chỉ khi mentor có ≥ 3 đánh giá" }
+                        sessionsLearned: { type: integer, description: "Số buổi thường đã trả tiền và hoàn thành với mentor này" }
+                  locked:
+                    type: array
+                    description: Mentor đã có buổi thường đã trả tiền nhưng buổi chưa hoàn thành — mã mở khoá khi buổi hoàn thành
+                    items:
+                      type: object
+                      properties:
+                        mentorId: { type: string, format: uuid }
+                        mentorName: { type: string }
+                  referrals:
                     type: array
                     items:
                       type: object
                       properties:
                         id: { type: string, format: uuid }
-                        points: { type: integer }
-                        reason: { type: string }
+                        ownerId: { type: string, format: uuid }
+                        mentorId: { type: string, format: uuid }
+                        refereeId: { type: string, format: uuid }
+                        sessionId: { type: string, format: uuid }
+                        status: { type: string, enum: [REGISTERED, UNDER_REVIEW, QUALIFIED, REJECTED, CAPPED] }
+                        rejectReason: { type: string, nullable: true }
+                        rewardAmount: { type: number, nullable: true }
                         createdAt: { type: string, format: date-time }
+                        decidedAt: { type: string, format: date-time, nullable: true }
+                        daysLeft:
+                          type: integer
+                          nullable: true
+                          description: Số ngày còn phải chờ để nhận thưởng (REGISTERED, buổi đã kết thúc); null khi chưa tính được
 
   /api/payment/earnings/summary:
     get:

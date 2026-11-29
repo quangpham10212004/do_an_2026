@@ -37,4 +37,14 @@ class ContactMaskingTest {
     void reportsWhichKindsOfContactWereShared() {
         assertThat(MessageRules.contactKinds("gọi 0912345678, mail a.b@x.com, zalo: abcdef, https://x.io")).containsExactly("PHONE", "EMAIL", "LINK", "SOCIAL");
     }
+
+    @Test
+    void maskedExcerptKeepsTheContextButNeverTheContactDetailsAndIsCapped() {
+        String body = "Gọi anh 0912345678 hoặc zalo: nguyenvana, xem https://github.com/me nhé";
+        String out = MessageRules.maskedExcerpt(body, MessageRules.contactKinds(body), 200);
+
+        assertThat(out).startsWith("Gọi anh").doesNotContain("0912345678").doesNotContain("nguyenvana").doesNotContain("github.com");
+        assertThat(MessageRules.maskedExcerpt("a".repeat(500) + " 0912345678", java.util.Set.of("PHONE"), 50)).hasSize(50).endsWith("…");
+        assertThat(MessageRules.maskedExcerpt("Chào bạn", java.util.Set.of(), 200)).isNull();   // không có liên hệ → không lưu gì
+    }
 }

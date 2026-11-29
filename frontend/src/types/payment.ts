@@ -248,6 +248,18 @@ export interface MentorReferralCode {
   mentorName: string;
   code: string;
   shareUrl: string;
+  /** Tiêu đề hồ sơ mentor; null khi chưa lấy được. */
+  headline: string | null;
+  /** Điểm trung bình, chỉ khi mentor có đủ đánh giá. */
+  rating: number | null;
+  /** Số buổi thường đã trả tiền và hoàn thành với mentor này. */
+  sessionsLearned: number;
+}
+
+/** Mentor đã có buổi trả tiền nhưng buổi chưa hoàn thành: mã mở khoá khi buổi hoàn thành. */
+export interface LockedMentorCode {
+  mentorId: Uuid;
+  mentorName: string;
 }
 
 export interface MentorReferral {
@@ -261,6 +273,8 @@ export interface MentorReferral {
   rewardAmount: number | null;
   createdAt: IsoDateTime;
   decidedAt: IsoDateTime | null;
+  /** Số ngày còn phải chờ để nhận thưởng (REGISTERED, buổi đã kết thúc); null khi chưa tính được. */
+  daysLeft: number | null;
 }
 
 /** GET /api/payment/referrals/me — mã theo mentor, lượt giới thiệu, tiền thưởng (khuyến mãi). */
@@ -272,4 +286,5 @@ export interface MyMentorReferrals {
   earned: number;
   codes: MentorReferralCode[];
   referrals: MentorReferral[];
+  locked: LockedMentorCode[];
 }

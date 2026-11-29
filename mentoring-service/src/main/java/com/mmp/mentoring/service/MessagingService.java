@@ -189,7 +189,7 @@ public class MessagingService {
                 "Lý do: " + in.reason() + ". Cần xem xét trong hàng đợi kiểm duyệt.", "/admin/message-reports/" + saved.getId());
         audit.record(user.userId(), user.role(), "MESSAGE_REPORTED", "MESSAGE_REPORT", saved.getId().toString(), null,
                 AuditClient.fields("messageId", messageId, "conversationId", m.getConversationId(), "reason", in.reason()));
-        return reportView(saved, m, false, Map.of());
+        return reportView(saved, m, false, Map.of(), null, 0);
     }
 
     public List<MessageReportView> adminList(String status) {
@@ -210,7 +210,43 @@ public class MessagingService {
                 .forEach(m -> messages.put(m.getId(), m));
         Map<UUID, String> names = profileClient.displayNames(Stream.concat(reports.stream().map(MessageReport::getReporterId),
                 messages.values().stream().map(Message::getSenderId)).toList());
-        return reports.stream().map(rep -> reportView(rep, messages.get(rep.getMessageId()), false, names)).toList();
+        Map<UUID, MentoringRequest> conversations = new HashMap<>();
+        requestRepo.findAllById(reports.stream().map(MessageReport::getConversationId).distinct().toList())
+                .forEach(c -> conversations.put(c.getId(), c));
+        Map<UUID, List<OffsetDateTime>> reportTimes = reportTimesBySender(
+                messages.values().stream().map(Message::getSenderId).distinct().toList());
+        return reports.stream().map(rep -> {
+            Message m = messages.get(rep.getMessageId());
+            int prior = m == null ? 0 : (int) reportTimes.getOrDefault(m.getSenderId(), List.of()).stream()
+                    .filter(at -> at.isBefore(rep.getCreatedAt())).count();
+            return reportView(rep, m, false, names, reporterRole(rep, conversations.get(rep.getConversationId())), prior);
+        }).toList();
+    }
+
+    /** Thời điểm mọi báo cáo nhắm vào từng người gửi (một truy vấn cho cả danh sách). */
+    private Map<UUID, List<OffsetDateTime>> reportTimesBySender(List<UUID> senderIds) {
+        Map<UUID, List<OffsetDateTime>> out = new HashMap<>();
+        if (senderIds.isEmpty()) return out;
+        jdbc.query("SELECT x.sender_id, r.created_at FROM message_reports r JOIN messages x ON x.id = r.message_id WHERE x.sender_id IN ("
+                        + String.join(",", Collections.nCopies(senderIds.size(), "?")) + ")",
+                rs -> {
+                    out.computeIfAbsent(rs.getObject("sender_id", UUID.class), k -> new ArrayList<>())
+                            .add(rs.getObject("created_at", OffsetDateTime.class));
+                }, senderIds.toArray());
+        return out;
+    }
+
+    private static String reporterRole(MessageReport rep, MentoringRequest conversation) {
+        if (conversation == null) return null;
+        return rep.getReporterId().equals(conversation.getMenteeId()) ? "MENTEE" : "MENTOR";
+    }
+
+    /** Vai trò người báo + số báo cáo trước đó cho MỘT hồ sơ (đường chi tiết / xử lý, không cần gộp truy vấn). */
+    private MessageReportView singleReportView(MessageReport rep, Message m, boolean withThread, Map<UUID, String> names) {
+        MentoringRequest conversation = requestRepo.findById(rep.getConversationId()).orElse(null);
+        int prior = m == null ? 0 : reportTimesBySender(List.of(m.getSenderId())).getOrDefault(m.getSenderId(), List.of()).stream()
+                .filter(at -> at.isBefore(rep.getCreatedAt())).toList().size();
+        return reportView(rep, m, withThread, names, reporterRole(rep, conversation), prior);
     }
 
     /** Chi tiết hồ sơ: kèm toàn bộ cuộc trò chuyện (nguyên văn) chỉ khi hồ sơ còn OPEN. */
@@ -224,17 +260,21 @@ public class MessagingService {
             audit.record(admin.userId(), admin.role(), "MESSAGE_THREAD_VIEWED", "MESSAGE_REPORT", reportId.toString(), null,
                     AuditClient.fields("conversationId", rep.getConversationId()));
         }
-        return reportView(rep, m, open, names);
+        return singleReportView(rep, m, open, names);
     }
 
     public MessageReportView resolve(AuthUser admin, UUID reportId, ResolveReportInput in) {
         String note = in.note() == null || in.note().isBlank() ? null : in.note().strip();
+        if (in.sanction() != null && in.outcome() != MessageReport.Outcome.WARNED) {
+            throw ApiException.badRequest("INVALID_SANCTION", "Chỉ áp chế tài kèm kết luận cảnh cáo");
+        }
         MessageReport rep = tx.execute(s -> {
             MessageReport r = findReport(reportId);
             if (r.getStatus() != MessageReport.Status.OPEN) {
                 throw ApiException.conflict("REPORT_ALREADY_RESOLVED", "Hồ sơ kiểm duyệt đã được xử lý");
             }
             r.resolve(in.outcome(), note, admin.userId(), OffsetDateTime.now());
+            r.setSanction(in.sanction());
             return reportRepo.save(r);
         });
         Message m = messageRepo.findById(rep.getMessageId()).orElse(null);
@@ -249,10 +289,10 @@ public class MessagingService {
         }
         audit.record(admin.userId(), admin.role(), "MESSAGE_REPORT_RESOLVED", "MESSAGE_REPORT", reportId.toString(),
                 AuditClient.fields("status", "OPEN"),
-                AuditClient.fields("status", "RESOLVED", "outcome", in.outcome(), "note", note));
+                AuditClient.fields("status", "RESOLVED", "outcome", in.outcome(), "sanction", in.sanction(), "note", note));
         Map<UUID, String> names = profileClient.displayNames(m == null ? List.of(rep.getReporterId())
                 : List.of(rep.getReporterId(), m.getSenderId()));
-        return reportView(rep, m, false, names);
+        return singleReportView(rep, m, false, names);
     }
 
     // ------------------------------------------------------------------
@@ -328,7 +368,8 @@ public class MessagingService {
         java.util.Set<String> kinds = MessageRules.contactKinds(body);
         if (kinds.isEmpty()) return;
         try {
-            jdbc.update("INSERT INTO contact_violations (user_id, request_id, kinds) VALUES (?, ?, ?)", userId, conversationId, String.join(",", kinds));
+            jdbc.update("INSERT INTO contact_violations (user_id, request_id, kinds, masked_excerpt) VALUES (?, ?, ?, ?)",
+                    userId, conversationId, String.join(",", kinds), MessageRules.maskedExcerpt(body, kinds, 200));
             Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM contact_violations WHERE user_id = ? AND created_at > now() - interval '30 days' AND flagged_at IS NULL",
                     Integer.class, userId);
             if (n != null && n >= CONTACT_VIOLATION_THRESHOLD) {
@@ -345,9 +386,13 @@ public class MessagingService {
     /** GET /admin/contact-violations — người gửi có tin nhắn bị che liên hệ trong {@code days} ngày, nhiều lần nhất trước. */
     public List<ContactViolationSummary> adminContactViolations(int days) {
         if (days < 1 || days > 365) throw ApiException.badRequest("INVALID_DAYS", "days phải từ 1 đến 365");
-        List<Map<String, Object>> rows = jdbc.queryForList("SELECT user_id, COUNT(*) AS n, string_agg(kinds, ',') AS kinds, "
-                + "MAX(created_at) AS last_at, bool_or(flagged_at IS NOT NULL) AS flagged FROM contact_violations "
-                + "WHERE created_at > now() - make_interval(days => ?) GROUP BY user_id ORDER BY n DESC, last_at DESC LIMIT 200", days);
+        // role: vai trò của người dùng trong cuộc trò chuyện xảy ra vi phạm; detected: đoạn tin đã che của lượt gần nhất (nếu lưu được).
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT v.user_id, COUNT(*) AS n, string_agg(v.kinds, ',') AS kinds, "
+                + "MAX(v.created_at) AS last_at, bool_or(v.flagged_at IS NOT NULL) AS flagged, "
+                + "MAX(CASE WHEN v.user_id = r.mentee_id THEN 'MENTEE' WHEN v.user_id = r.mentor_id THEN 'MENTOR' END) AS role, "
+                + "(array_agg(v.masked_excerpt ORDER BY v.created_at DESC) FILTER (WHERE v.masked_excerpt IS NOT NULL))[1] AS detected "
+                + "FROM contact_violations v LEFT JOIN mentoring_requests r ON r.id = v.request_id "
+                + "WHERE v.created_at > now() - make_interval(days => ?) GROUP BY v.user_id ORDER BY n DESC, last_at DESC LIMIT 200", days);
         Map<UUID, String> names = profileClient.displayNames(rows.stream().map(r -> (UUID) r.get("user_id")).toList());
         return rows.stream().map(r -> {
             UUID userId = (UUID) r.get("user_id");
@@ -355,7 +400,7 @@ public class MessagingService {
                     .map(String::trim).filter(k -> !k.isEmpty()).distinct().sorted().toList();
             OffsetDateTime lastAt = ((java.sql.Timestamp) r.get("last_at")).toInstant().atOffset(java.time.ZoneOffset.UTC);
             return new ContactViolationSummary(userId, names.get(userId), ((Number) r.get("n")).intValue(), kinds,
-                    lastAt, Boolean.TRUE.equals(r.get("flagged")));
+                    lastAt, Boolean.TRUE.equals(r.get("flagged")), (String) r.get("role"), (String) r.get("detected"));
         }).toList();
     }
 
@@ -400,7 +445,8 @@ public class MessagingService {
                 viewer != null && m.getSenderId().equals(viewer.userId()), m.getCreatedAt());
     }
 
-    private MessageReportView reportView(MessageReport rep, Message m, boolean withThread, Map<UUID, String> names) {
+    private MessageReportView reportView(MessageReport rep, Message m, boolean withThread, Map<UUID, String> names,
+                                         String reporterRole, int priorReports) {
         List<MessageView> thread = null;
         if (withThread) {
             List<Message> all = new ArrayList<>(messageRepo.findByConversationIdOrderByCreatedAtDesc(rep.getConversationId(),
@@ -412,7 +458,7 @@ public class MessagingService {
                 rep.getReason().name(), rep.getNote(), rep.getStatus().name(),
                 rep.getOutcome() == null ? null : rep.getOutcome().name(), rep.getResolutionNote(), rep.getCreatedAt(),
                 rep.getResolvedAt(), m == null ? null : view(m, null, false), m == null ? null : names.get(m.getSenderId()),
-                thread);
+                thread, reporterRole, priorReports, rep.getSanction() == null ? null : rep.getSanction().name());
     }
 
     private static OffsetDateTime toOffset(Object v) {

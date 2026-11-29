@@ -53,7 +53,9 @@ function BookSession({ user, mentorId }: { user: SessionUser; mentorId: string }
   const [slotsVersion, setSlotsVersion] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [refNote, setRefNote] = useState("");
+  /** Kết quả kiểm tra mã giới thiệu (nút "Áp dụng"); xoá khi người dùng sửa mã. */
+  const [refCheck, setRefCheck] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [refChecking, setRefChecking] = useState(false);
   const pickSlot = useCallback((scheduledAt: IsoDateTime | null) => setForm((f) => ({ ...f, scheduledAt })), []);
 
   useEffect(() => {
@@ -120,13 +122,27 @@ function BookSession({ user, mentorId }: { user: SessionUser; mentorId: string }
     );
   }
   const price = trial ? 30_000 : Number(mentor.hourlyRate);   // Bản chốt v2.0: buổi thường cố định 60 phút (giá theo cấp), trải nghiệm 15 phút 30.000đ
-  const ready = !!form.scheduledAt && agendaValid && linkValid && mockValid;
+  const refRejected = !trial && !!form.referralCode.trim() && refCheck?.tone === "error";
+  const ready = !!form.scheduledAt && agendaValid && linkValid && mockValid && !refRejected;
   const durations: SessionDuration[] = trial ? [15] : SESSION_DURATIONS;
 
-  function applyReferral() {
+  async function applyReferral() {
     const code = form.referralCode.trim().toUpperCase();
-    // TODO(backend): kiểm tra mã trước khi đặt lịch (chưa có endpoint) — hiện chỉ kiểm định dạng, mã được xác thực khi gửi đặt lịch.
-    setRefNote(REFERRAL_FORMAT.test(code) ? "Đã ghi nhận mã, sẽ được kiểm tra khi bạn đặt lịch." : "Mã gồm 4–20 chữ cái hoặc chữ số.");
+    if (!REFERRAL_FORMAT.test(code)) {
+      setRefCheck({ tone: "error", text: "Mã gồm 4–20 chữ cái hoặc chữ số." });
+      return;
+    }
+    setRefChecking(true);
+    try {
+      const res = await mentoringApi.checkReferral({ mentorId, code, trial });
+      setRefCheck(res.valid
+        ? { tone: "ok", text: "Mã hợp lệ — sẽ được ghi nhận khi bạn đặt lịch." }
+        : { tone: "error", text: res.message || "Mã giới thiệu không dùng được." });
+    } catch (err) {
+      setRefCheck({ tone: "error", text: errorMessage(err) });
+    } finally {
+      setRefChecking(false);
+    }
   }
 
   return (
@@ -223,11 +239,12 @@ function BookSession({ user, mentorId }: { user: SessionUser; mentorId: string }
               </Field>
               {!trial && (
                 <Field label="Mã giới thiệu (không bắt buộc, dùng cho buổi đầu tiên)" id="referral"
-                  hint={refNote || "Chỉ dùng được ở buổi học đầu tiên với mentor này, không được giảm giá; người giới thiệu nhận thưởng sau khi buổi học hoàn thành."}>
+                  error={refCheck?.tone === "error" ? refCheck.text : undefined}
+                  hint={refCheck?.tone === "ok" ? refCheck.text : "Chỉ dùng được ở buổi học đầu tiên với mentor này, không được giảm giá; người giới thiệu nhận thưởng sau khi buổi học hoàn thành."}>
                   <div className="input-group">
                     <Input id="referral" value={form.referralCode} maxLength={20} placeholder="VD: K7M2X9QA" className="font-mono uppercase"
-                      onChange={(e) => { setForm({ ...form, referralCode: e.target.value }); setRefNote(""); }} />
-                    <Button type="button" disabled={!form.referralCode.trim()} onClick={applyReferral}>Áp dụng</Button>
+                      onChange={(e) => { setForm({ ...form, referralCode: e.target.value }); setRefCheck(null); }} />
+                    <Button type="button" loading={refChecking} disabled={!form.referralCode.trim()} onClick={applyReferral}>Áp dụng</Button>
                   </div>
                 </Field>
               )}

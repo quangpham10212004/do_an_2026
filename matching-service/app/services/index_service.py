@@ -47,7 +47,7 @@ _SPEC = {
     MENTEE: {
         "profile_table": "mentee_profiles",
         "index_table": "mentee_embeddings",
-        "columns": "user_id, domain, skills, current_level, goal",
+        "columns": "user_id, domain, skills, learning_skills, current_level, goal",
     },
 }
 

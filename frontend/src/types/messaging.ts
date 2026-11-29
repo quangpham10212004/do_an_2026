@@ -57,6 +57,12 @@ export interface MessageReport {
   senderName: string | null;
   /** Chỉ có ở chi tiết khi hồ sơ còn OPEN. */
   thread: ChatMessage[] | null;
+  /** Vai trò của người báo cáo trong cuộc trò chuyện. */
+  reporterRole: "MENTEE" | "MENTOR" | null;
+  /** Số báo cáo trước đó nhắm vào cùng người gửi tin bị báo (do backend đếm). */
+  priorReports: number;
+  /** Chế tài đã áp kèm kết luận WARNED; null = không có. */
+  sanction: "RESTRICTED_7D" | "SUSPENDED" | null;
 }
 
 export type ContactKind = "PHONE" | "EMAIL" | "LINK" | "SOCIAL";
@@ -70,4 +76,8 @@ export interface ContactViolationSummary {
   lastAt: IsoDateTime;
   /** Đã đạt 3 lần / 30 ngày và đã báo admin. */
   flagged: boolean;
+  /** Vai trò trong cuộc trò chuyện xảy ra vi phạm; null khi không xác định. */
+  role: "MENTEE" | "MENTOR" | null;
+  /** Đoạn tin nhắn đã che thông tin liên hệ của lượt gần nhất; null với lượt cũ chưa lưu. */
+  detected: string | null;
 }

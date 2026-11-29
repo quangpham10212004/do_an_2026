@@ -440,6 +440,9 @@ public class ProfileService {
                 p.setCurrentLevel(MenteeProfile.Level.valueOf(in.currentLevel()));
             }
             p.setSkills(normalizeList(in.skills()));
+            if (in.learningSkills() != null) {
+                p.setLearningSkills(normalizeList(in.learningSkills()));
+            }
             p.setPortfolioLinks(normalizeList(in.portfolioLinks()));
             if (in.cvFileUrl() != null) {
                 p.setCvFileUrl(in.cvFileUrl());
@@ -662,6 +665,30 @@ public class ProfileService {
                 .or(() -> menteeRepo.findById(userId)
                         .map(m -> new ProfileSummary(m.getUserId(), m.getDisplayName(), "MENTEE", m.getDomain(), m.getTimezone())))
                 .orElseThrow(() -> ApiException.notFound("PROFILE_NOT_FOUND", "Không tìm thấy hồ sơ"));
+    }
+
+    /**
+     * Trỏ cvFileUrl của hồ sơ (mentor hoặc mentee) tới CV người dùng chọn làm "CV đang dùng" ở ai-service.
+     * cv_file_url không thuộc text embedding nên không báo matching-service. Trả về true nếu có hồ sơ được cập nhật.
+     */
+    public boolean setCvFileUrl(UUID userId, String cvFileUrl) {
+        Boolean updated = tx.execute(status -> {
+            boolean changed = false;
+            Optional<MentorProfile> mentor = mentorRepo.findById(userId);
+            if (mentor.isPresent() && !cvFileUrl.equals(mentor.get().getCvFileUrl())) {
+                mentor.get().setCvFileUrl(cvFileUrl);
+                mentorRepo.save(mentor.get());
+                changed = true;
+            }
+            Optional<MenteeProfile> mentee = menteeRepo.findById(userId);
+            if (mentee.isPresent() && !cvFileUrl.equals(mentee.get().getCvFileUrl())) {
+                mentee.get().setCvFileUrl(cvFileUrl);
+                menteeRepo.save(mentee.get());
+                changed = true;
+            }
+            return changed;
+        });
+        return Boolean.TRUE.equals(updated);
     }
 
     /**

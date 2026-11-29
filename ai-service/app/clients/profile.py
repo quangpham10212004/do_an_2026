@@ -94,6 +94,12 @@ async def clear_cv_file(user_id: UUID, cv_file_url: str) -> None:
     res.raise_for_status()
 
 
+async def set_cv_file(user_id: UUID, cv_file_url: str) -> None:
+    """Trỏ cvFileUrl của hồ sơ (mentor hoặc mentee) tới CV người dùng vừa chọn là "đang dùng"."""
+    res = await _client().put(f"/internal/profile/{user_id}/cv-file", json={"cvFileUrl": cv_file_url})
+    res.raise_for_status()
+
+
 async def remove_skills(user_id: UUID, skills: list[str]) -> None:
     """US-45 (PRD-CV-6) — gỡ các kỹ năng đã thêm từ CV khỏi hồ sơ mentee (profile-service so khớp không phân biệt hoa thường)."""
     res = await _client().post(f"/internal/mentee/{user_id}/skills/remove", json={"skills": skills})

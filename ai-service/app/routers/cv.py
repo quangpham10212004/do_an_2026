@@ -124,6 +124,12 @@ async def mine(user: AuthUser = Depends(require_user)) -> list[CvSummaryView]:
     return await service.my_cvs(user)
 
 
+@router.put("/cv/{cv_id}/active", response_model=list[CvSummaryView], response_model_by_alias=True)
+async def set_active(cv_id: UUID, user: AuthUser = Depends(require_user)) -> list[CvSummaryView]:
+    """Chọn CV đang dùng (AI dùng bản này để gợi ý và điền hồ sơ). Trả lại danh sách CV của người gọi (có cờ `active`)."""
+    return await service.set_active_cv(user, cv_id)
+
+
 @router.delete("/cv/{cv_id}", status_code=204)
 async def delete(cv_id: UUID, removeSkills: bool = False, user: AuthUser = Depends(require_user)) -> Response:
     """Xoá CV (chủ CV hoặc ADMIN) — chính sách dữ liệu CV. removeSkills=true (US-45): gỡ cả kỹ năng đã thêm từ CV này."""

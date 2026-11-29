@@ -57,7 +57,7 @@ function DomainItem({ d, busy, canSetPrimary, onPrimary, onRemove, onRate, onAcc
       {d.state === "VERIFIED" && (
         <div className="dom-stats">
           <div className="dom-stat"><div className="dom-stat-label">Mức phí</div><b>{d.hourlyRate ? money(d.hourlyRate) : "Chưa đặt"}</b></div>
-          <div className="dom-stat"><div className="dom-stat-label">Phiên đã dạy</div><b>{d.sessionsTaught ?? 0}</b></div>
+          <div className="dom-stat"><div className="dom-stat-label">Phiên đã dạy</div><b>{d.sessionsTaught ?? "—"}</b></div>
           <div className="dom-stat"><div className="dom-stat-label">Đánh giá</div><b>{d.rating ? `★ ${d.rating.toFixed(1)}` : "Chưa có"}</b></div>
           <div className="dom-stat"><div className="dom-stat-label">Đang nhận</div><b>{accepting ? `Có${d.slotsLeft != null ? ` · còn ${d.slotsLeft} chỗ` : ""}` : "Tạm ngưng"}</b></div>
         </div>

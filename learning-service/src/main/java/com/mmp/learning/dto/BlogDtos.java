@@ -55,7 +55,17 @@ public final class BlogDtos {
     public record LikeState(boolean liked, int likeCount) {
     }
 
+    /**
+     * Báo cáo bài / bình luận. Kèm thông tin của BÀI bị báo (slug, tác giả, ngày đăng, lượt xem) để trang kiểm duyệt hiện đủ mà không
+     * phải tải lại cả danh sách bài đã đăng.
+     */
     public record BlogReportView(UUID id, String targetType, UUID targetId, UUID postId, String postTitle, String excerpt,
-                                 UUID reporterId, String reason, String status, OffsetDateTime createdAt) {
+                                 UUID reporterId, String reason, String status, OffsetDateTime createdAt,
+                                 String postSlug, UUID postAuthorId, String postAuthorName, OffsetDateTime postPublishedAt,
+                                 long postViews) {
+    }
+
+    /** Số liệu tổng quan trang kiểm duyệt blog. */
+    public record BlogModerationOverview(long published, long reportedPosts, long removedThisMonth, long activeAuthors) {
     }
 }

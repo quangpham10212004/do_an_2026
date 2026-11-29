@@ -1,6 +1,7 @@
 package com.mmp.learning.repository;
 
 import com.mmp.learning.dto.BlogDtos.BlogComment;
+import com.mmp.learning.dto.BlogDtos.BlogModerationOverview;
 import com.mmp.learning.dto.BlogDtos.BlogReportView;
 import com.mmp.learning.dto.BlogDtos.BlogTag;
 import org.springframework.dao.DuplicateKeyException;
@@ -380,7 +381,9 @@ public class BlogJdbcRepository {
 
     public List<BlogReportView> reports(String status) {
         return jdbc.query("SELECT r.id, r.target_type, r.target_id, r.post_id, p.title, r.reporter_id, r.reason, r.status, "
-                        + "r.created_at, c.body AS comment_body, p.summary AS post_summary FROM blog_reports r "
+                        + "r.created_at, c.body AS comment_body, p.summary AS post_summary, "
+                        + "p.slug, p.author_id, p.author_name, p.published_at, "
+                        + "(SELECT count(*) FROM blog_post_views v WHERE v.post_id = p.id) AS views FROM blog_reports r "
                         + "JOIN blog_posts p ON p.id = r.post_id LEFT JOIN blog_comments c ON c.id = r.target_id AND r.target_type = 'COMMENT' "
                         + "WHERE r.status = ? ORDER BY r.created_at, r.id",
                 (rs, i) -> {
@@ -389,8 +392,25 @@ public class BlogJdbcRepository {
                     return new BlogReportView(rs.getObject("id", UUID.class), rs.getString("target_type"),
                             rs.getObject("target_id", UUID.class), rs.getObject("post_id", UUID.class), rs.getString("title"),
                             excerpt, rs.getObject("reporter_id", UUID.class), rs.getString("reason"), rs.getString("status"),
-                            rs.getObject("created_at", OffsetDateTime.class));
+                            rs.getObject("created_at", OffsetDateTime.class), rs.getString("slug"),
+                            rs.getObject("author_id", UUID.class), rs.getString("author_name"),
+                            rs.getObject("published_at", OffsetDateTime.class), rs.getLong("views"));
                 }, status);
+    }
+
+    /**
+     * Tổng quan kiểm duyệt: bài đang đăng, số bài đang bị báo (bài hoặc bình luận thuộc bài), số bài admin gỡ trong tháng (múi giờ
+     * Việt Nam; bài tác giả tự gỡ không có lý do nên không tính) và số tác giả có bài đang đăng.
+     */
+    public BlogModerationOverview moderationOverview() {
+        return jdbc.queryForObject("""
+                SELECT (SELECT count(*) FROM blog_posts WHERE status = 'PUBLISHED'),
+                       (SELECT count(DISTINCT r.post_id) FROM blog_reports r JOIN blog_posts p ON p.id = r.post_id
+                         WHERE r.status = 'OPEN' AND p.status = 'PUBLISHED'),
+                       (SELECT count(*) FROM blog_posts WHERE status = 'UNPUBLISHED' AND unpublish_reason IS NOT NULL
+                           AND updated_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh'),
+                       (SELECT count(DISTINCT author_id) FROM blog_posts WHERE status = 'PUBLISHED')
+                """, (rs, i) -> new BlogModerationOverview(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)));
     }
 
     public void resolveReport(UUID id) {

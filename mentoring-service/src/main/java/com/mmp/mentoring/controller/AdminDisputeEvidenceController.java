@@ -2,6 +2,7 @@ package com.mmp.mentoring.controller;
 
 import com.mmp.mentoring.exception.ApiException;
 import com.mmp.mentoring.security.CurrentUser;
+import com.mmp.mentoring.service.DisputeRules;
 import com.mmp.mentoring.service.NotificationService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -19,7 +20,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -43,12 +46,53 @@ public class AdminDisputeEvidenceController {
         this.notifications = notifications;
     }
 
-    /** { evidenceRequestedFrom: ["MENTEE" | "MENTOR"] } */
+    /**
+     * Ngữ cảnh để admin quyết định ngoài dữ liệu của chính tranh chấp:
+     * <ul>
+     *   <li>{@code evidenceRequestedFrom}: các bên đã bị yêu cầu thêm bằng chứng;</li>
+     *   <li>{@code statements}: lời kể / bằng chứng bổ sung từng bên đã gửi (POST /api/mentoring/disputes/{id}/statement);</li>
+     *   <li>{@code menteeJoinedAt} / {@code mentorJoinedAt}: nhật ký vào phòng học (null = không vào);</li>
+     *   <li>{@code roomMessages}: tin nhắn trong phòng học (bên gửi + giờ, tối đa 20 tin đầu — không lộ nội dung);</li>
+     *   <li>{@code timelineNote}: nhận định tự động từ nhật ký vào phòng.</li>
+     * </ul>
+     */
     @GetMapping("/context")
     public Map<String, Object> context(@PathVariable UUID id) {
-        requireDispute(id);
-        return Map.of("evidenceRequestedFrom",
+        UUID sessionId = requireDispute(id);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("evidenceRequestedFrom",
                 jdbc.queryForList("SELECT party FROM dispute_evidence_requests WHERE dispute_id = ? ORDER BY requested_at", String.class, id));
+        out.put("statements", jdbc.query("""
+                SELECT party, description, evidence_links, updated_at FROM dispute_statements WHERE dispute_id = ? ORDER BY updated_at
+                """, (rs, i) -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("party", rs.getString("party"));
+            row.put("description", rs.getString("description"));
+            row.put("evidenceLinks", List.of((String[]) rs.getArray("evidence_links").getArray()));
+            row.put("at", rs.getObject("updated_at", OffsetDateTime.class));
+            return row;
+        }, id));
+        Map<String, Object> s = jdbc.queryForMap("""
+                SELECT scheduled_at, duration_minutes, mentee_id, mentor_id, mentee_joined_at, mentor_joined_at FROM sessions WHERE id = ?
+                """, sessionId);
+        OffsetDateTime start = toOffset(s.get("scheduled_at"));
+        OffsetDateTime end = start.plusMinutes(((Number) s.get("duration_minutes")).longValue());
+        OffsetDateTime menteeJoined = toOffset(s.get("mentee_joined_at"));
+        OffsetDateTime mentorJoined = toOffset(s.get("mentor_joined_at"));
+        out.put("menteeJoinedAt", menteeJoined);
+        out.put("mentorJoinedAt", mentorJoined);
+        out.put("roomMessages", jdbc.query("""
+                SELECT sender_id, sent_at FROM room_chat_messages WHERE session_id = ? ORDER BY sent_at LIMIT 20
+                """, (rs, i) -> Map.of("party", rs.getObject("sender_id", UUID.class).equals(s.get("mentee_id")) ? "MENTEE" : "MENTOR",
+                "at", rs.getObject("sent_at", OffsetDateTime.class)), sessionId));
+        out.put("timelineNote", DisputeRules.timelineNote(start, end, menteeJoined, mentorJoined));
+        return out;
+    }
+
+    private static OffsetDateTime toOffset(Object value) {
+        if (value == null) return null;
+        if (value instanceof OffsetDateTime o) return o;
+        return ((java.sql.Timestamp) value).toInstant().atOffset(java.time.ZoneOffset.UTC);
     }
 
     @PostMapping("/request-evidence")

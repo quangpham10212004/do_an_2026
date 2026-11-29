@@ -359,6 +359,8 @@ export interface CvSummary {
   purgedAt: IsoDateTime | null;
   deleteAfter: IsoDateTime;
   addedSkills: string[];
+  /** CV đang dùng: AI dùng bản này để gợi ý và điền hồ sơ. Đúng một CV có cờ này (nếu còn CV chưa hết hạn lưu). */
+  active: boolean;
 }
 
 export interface CvUploadResult {

@@ -69,7 +69,7 @@ public class MentorReferralService {
             rs.getObject("id", UUID.class), rs.getObject("owner_id", UUID.class), rs.getObject("mentor_id", UUID.class),
             rs.getObject("referee_id", UUID.class), rs.getObject("session_id", UUID.class), rs.getString("status"),
             rs.getString("reject_reason"), rs.getBigDecimal("reward_amount"), rs.getObject("created_at", OffsetDateTime.class),
-            rs.getObject("decided_at", OffsetDateTime.class));
+            rs.getObject("decided_at", OffsetDateTime.class), null);
 
     // ------------------------------------------------------------------ mã
 
@@ -98,8 +98,47 @@ public class MentorReferralService {
                 jdbc.update("INSERT INTO mentor_referral_codes (owner_id, mentor_id, code) VALUES (?, ?, ?) ON CONFLICT (owner_id, mentor_id) DO NOTHING", ownerId, mentorId, code);
                 code = jdbc.queryForObject("SELECT code FROM mentor_referral_codes WHERE owner_id = ? AND mentor_id = ?", String.class, ownerId, mentorId);
             }
-            return new MentorReferralCodeView(mentorId, profiles.displayName(mentorId), code, frontendUrl + "/mentors/" + mentorId + "?ref=" + code);
+            ProfileClient.MentorSummary info = mentorInfo(mentorId);
+            String name = info != null && info.displayName() != null ? info.displayName() : profiles.displayName(mentorId);
+            Double rating = info != null && info.ratingCount() >= MIN_RATINGS_TO_SHOW ? info.rating() : null;
+            return new MentorReferralCodeView(mentorId, name, code, frontendUrl + "/mentors/" + mentorId + "?ref=" + code,
+                    info == null ? null : info.headline(), rating, sessionsLearned(ownerId, mentorId));
         });
+    }
+
+    /** Dưới ngưỡng này điểm trung bình chưa đủ tin cậy nên không hiện (cùng ngưỡng với trang mời bạn). */
+    private static final int MIN_RATINGS_TO_SHOW = 3;
+
+    /** Thông tin mentor từ profile-service; lỗi mạng → null (trang giới thiệu vẫn hiện mã, chỉ thiếu mô tả). */
+    private ProfileClient.MentorSummary mentorInfo(UUID mentorId) {
+        try {
+            return profiles.mentorSummary(mentorId);
+        } catch (RuntimeException e) {
+            log.warn("Could not load mentor {} for referral view: {}", mentorId, e.getMessage());
+            return null;
+        }
+    }
+
+    /** Số buổi thường đã trả tiền và hoàn thành của {@code ownerId} với mentor (cùng điều kiện với {@link #eligibleMentors}). */
+    private int sessionsLearned(UUID ownerId, UUID mentorId) {
+        Integer n = jdbc.queryForObject("""
+                SELECT COUNT(DISTINCT t.session_id) FROM transactions t
+                  JOIN earning_schedules es ON es.transaction_id = t.id
+                 WHERE t.payer_id = ? AND t.mentor_id = ? AND t.kind = 'SESSION' AND t.session_kind = 'REGULAR'
+                   AND t.status IN ('SUCCESS', 'PARTIALLY_REFUNDED') AND es.final_state = 'COMPLETED'
+                """, Integer.class, ownerId, mentorId);
+        return n == null ? 0 : n;
+    }
+
+    /** Mentor đã có buổi thường đã trả tiền với {@code ownerId} nhưng chưa có buổi nào hoàn thành → chưa đủ điều kiện có mã. */
+    private List<LockedMentorView> lockedMentors(UUID ownerId, List<UUID> eligible) {
+        List<UUID> paid = jdbc.queryForList("""
+                SELECT DISTINCT t.mentor_id FROM transactions t
+                 WHERE t.payer_id = ? AND t.kind = 'SESSION' AND t.session_kind = 'REGULAR'
+                   AND t.status IN ('SUCCESS', 'PARTIALLY_REFUNDED') AND t.mentor_id IS NOT NULL
+                """, UUID.class, ownerId);
+        return paid.stream().filter(m -> !eligible.contains(m))
+                .map(m -> new LockedMentorView(m, profiles.displayName(m))).toList();
     }
 
     // ------------------------------------------------------------------ dùng mã
@@ -233,12 +272,33 @@ public class MentorReferralService {
 
     public MyMentorReferrals overview(UUID userId) {
         OffsetDateTime now = OffsetDateTime.now();
-        List<MentorReferralCodeView> codes = eligibleMentors(userId).stream().map(m -> codeFor(userId, m)).toList();
-        List<MentorReferralView> referrals = jdbc.query("SELECT * FROM mentor_referrals WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100", VIEW, userId);
+        List<UUID> eligible = eligibleMentors(userId);
+        List<MentorReferralCodeView> codes = eligible.stream().map(m -> codeFor(userId, m)).toList();
+        List<MentorReferralView> referrals = withDaysLeft(
+                jdbc.query("SELECT * FROM mentor_referrals WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100", VIEW, userId), now);
         int qualifiedThisMonth = jdbc.queryForObject("SELECT COUNT(*) FROM mentor_referrals WHERE owner_id = ? AND status = 'QUALIFIED' AND decided_at >= ?",
                 Integer.class, userId, now.atZoneSameInstant(VN).toLocalDate().withDayOfMonth(1).atStartOfDay(VN).toOffsetDateTime());
         BigDecimal earned = jdbc.queryForObject("SELECT COALESCE(SUM(reward_amount), 0) FROM mentor_referrals WHERE owner_id = ? AND status = 'QUALIFIED'", BigDecimal.class, userId);
-        return new MyMentorReferrals(reward, (int) pending.toDays(), monthlyCap, qualifiedThisMonth, earned, codes, referrals);
+        return new MyMentorReferrals(reward, (int) pending.toDays(), monthlyCap, qualifiedThisMonth, earned, codes, referrals,
+                lockedMentors(userId, eligible));
+    }
+
+    /** Điền {@code daysLeft} cho các lượt REGISTERED đã có buổi kết thúc (một truy vấn cho cả danh sách). */
+    private List<MentorReferralView> withDaysLeft(List<MentorReferralView> list, OffsetDateTime now) {
+        List<UUID> waiting = list.stream().filter(r -> "REGISTERED".equals(r.status()) && r.sessionId() != null)
+                .map(MentorReferralView::sessionId).toList();
+        if (waiting.isEmpty()) return list;
+        Map<UUID, OffsetDateTime> endedAt = new java.util.HashMap<>();
+        jdbc.query("""
+                SELECT t.session_id, es.ended_at FROM transactions t JOIN earning_schedules es ON es.transaction_id = t.id
+                 WHERE t.session_id IN (%s) AND t.kind = 'SESSION' AND es.ended_at IS NOT NULL
+                """.formatted(String.join(",", java.util.Collections.nCopies(waiting.size(), "?"))), rs -> {
+            endedAt.put(rs.getObject("session_id", UUID.class),
+                    rs.getTimestamp("ended_at").toInstant().atZone(VN).toOffsetDateTime());
+        }, waiting.toArray());
+        return list.stream().map(r -> !"REGISTERED".equals(r.status()) ? r : new MentorReferralView(r.id(), r.ownerId(), r.mentorId(),
+                r.refereeId(), r.sessionId(), r.status(), r.rejectReason(), r.rewardAmount(), r.createdAt(), r.decidedAt(),
+                MentorReferralRules.daysLeft(endedAt.get(r.sessionId()), pending, now))).toList();
     }
 
     public List<MentorReferralView> adminList(String status) {

@@ -58,7 +58,11 @@ public class StrikeService {
      */
     public long afterCommit(UUID mentorId, MentorStrike.Reason reason) {
         long count = repo.countByMentorIdAndCreatedAtAfter(mentorId, OffsetDateTime.now().minus(window));
-        String label = reason == MentorStrike.Reason.MENTOR_CANCEL ? "huỷ phiên" : "vắng mặt";
+        String label = switch (reason) {
+            case MENTOR_CANCEL -> "huỷ phiên";
+            case MENTOR_NO_SHOW -> "vắng mặt";
+            case MENTOR_DISPUTE -> "bị kết luận có lỗi trong tranh chấp";
+        };
         notifications.notifyUser(mentorId, "MENTOR_STRIKE", "Bạn bị ghi nhận 1 lần vi phạm",
                 "Lý do: " + label + ". Bạn có " + count + "/" + threshold + " lần vi phạm trong " + window.toDays()
                         + " ngày; đủ " + threshold + " lần tài khoản sẽ tạm dừng nhận mentee.", "/mentoring/sessions");

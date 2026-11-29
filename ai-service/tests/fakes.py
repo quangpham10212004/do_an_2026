@@ -37,6 +37,8 @@ class FakeProfile:
         self.cleared_cv_files: list[tuple[UUID, str]] = []
         self.clear_error: Exception | None = None
         self.removed_skills: list[tuple[UUID, list[str]]] = []
+        self.cv_files_set: list[tuple[UUID, str]] = []
+        self.set_cv_error: Exception | None = None
 
     async def find_mentor(self, mentor_id):
         return None if self.mentor is None else {**self.mentor, "userId": str(mentor_id)}
@@ -63,6 +65,11 @@ class FakeProfile:
 
     async def remove_skills(self, user_id, skills):
         self.removed_skills.append((user_id, list(skills)))
+
+    async def set_cv_file(self, user_id, cv_file_url):
+        if self.set_cv_error is not None:
+            raise self.set_cv_error
+        self.cv_files_set.append((user_id, cv_file_url))
 
 
 class FakeMentoring:
@@ -93,7 +100,7 @@ class FakeMentoring:
 def fake_profile(monkeypatch) -> FakeProfile:
     fake = FakeProfile()
     for name in ("find_mentor", "find_mentee", "display_name", "update_verification", "apply_enrichment",
-                 "clear_cv_file", "remove_skills"):
+                 "clear_cv_file", "remove_skills", "set_cv_file"):
         monkeypatch.setattr(profile, name, getattr(fake, name))
     return fake
 

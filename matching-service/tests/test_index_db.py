@@ -100,7 +100,7 @@ async def _index_row(conn, table: str, user_id: str):
 async def _expected_hash(conn, role: str, user_id: str) -> str:
     table, cols = (
         ("mentor_profiles", "user_id, domain, skills, years_experience, bio") if role == MENTOR
-        else ("mentee_profiles", "user_id, domain, skills, current_level, goal")
+        else ("mentee_profiles", "user_id, domain, skills, learning_skills, current_level, goal")
     )
     row = await conn.fetchrow(f"SELECT {cols} FROM {table} WHERE user_id = $1::uuid", user_id)
     return text_hash(normalize(role, dict(row)))

@@ -62,4 +62,16 @@ class MentorReferralRulesTest {
         assertThat(MentorReferralRules.applyError(true, true, false, true)).contains("ALREADY_REFERRED");
         assertThat(MentorReferralRules.applyError(true, true, false, false)).isEmpty();
     }
+
+    // ---- Số ngày còn phải chờ thưởng (hiện ở "Bạn bè đã giới thiệu") ----
+
+    @Test
+    void daysLeftCountsDownFromTheEndOfTheSessionAndRoundsUp() {
+        assertThat(MentorReferralRules.daysLeft(null, PENDING, now)).isNull();                       // buổi chưa kết thúc
+        assertThat(MentorReferralRules.daysLeft(now, PENDING, now)).isEqualTo(7);
+        assertThat(MentorReferralRules.daysLeft(now.minusDays(2), PENDING, now)).isEqualTo(5);
+        assertThat(MentorReferralRules.daysLeft(now.minusDays(6).minusHours(1), PENDING, now)).isEqualTo(1); // còn 23 giờ → 1 ngày
+        assertThat(MentorReferralRules.daysLeft(now.minusDays(7), PENDING, now)).isZero();
+        assertThat(MentorReferralRules.daysLeft(now.minusDays(30), PENDING, now)).isZero();           // không âm
+    }
 }

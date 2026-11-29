@@ -38,9 +38,19 @@ components:
         verifiedAt: { type: string, format: date-time }
         summary: { type: string }
         hourlyRate: { type: number }
-        rating: { type: number }
+        rating:
+          type: number
+          description: >-
+            Lĩnh vực chính: điểm tổng của hồ sơ. Lĩnh vực khác: điểm trung bình của riêng các phiên thuộc lĩnh vực đó (vắng khi
+            chưa có đánh giá).
         accepting: { type: boolean }
         slotsLeft: { type: integer }
+        sessionsTaught:
+          type: integer
+          minimum: 0
+          description: >-
+            Số phiên đã dạy (COMPLETED) trong lĩnh vực — chỉ lĩnh vực đã xác thực. Phiên cũ chưa gắn lĩnh vực tính vào lĩnh vực chính.
+            Vắng khi chưa hỏi được mentoring-service (khác 0 = chưa dạy phiên nào).
         steps:
           type: array
           items:
@@ -228,6 +238,13 @@ components:
         skills: { type: array, items: { type: string } }
         portfolioLinks: { type: array, items: { type: string } }
         cvFileUrl: { type: string, nullable: true }
+        learningSkills:
+          type: array
+          maxItems: 30
+          items: { type: string, maxLength: 50 }
+          description: >
+            Kỹ năng mentee MUỐN HỌC (khác `skills` = đã có). Thuộc văn bản embedding ("Wants to learn: ...") nên
+            matching gợi ý mentor dạy đúng điều mentee muốn học. Bỏ trường (null) = giữ nguyên; mảng rỗng = xoá hết.
         extraDomains:
           type: array
           maxItems: 2
@@ -409,6 +426,18 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/MentorProfile" }
         "403": { description: Không phải chủ hồ sơ / không phải MENTOR }
+    delete:
+      summary: >
+        Xoá hồ sơ mentor (chủ hồ sơ hoặc ADMIN): lịch rảnh, ngày nghỉ, lĩnh vực và ảnh đại diện bị xoá theo; số dư ví giữ
+        nguyên. Hỏi mentoring-service (GET /internal/mentors/{id}/deletion-check) trước khi xoá. Matching loại mentor ngay
+        vì hồ sơ không còn trong profile_db; vector được dọn ở vòng IndexSyncJob kế tiếp.
+      parameters: [{ $ref: "#/components/parameters/UserId" }]
+      responses:
+        "204": { description: Đã xoá }
+        "403": { description: Không phải chủ hồ sơ / không phải MENTOR }
+        "404": { description: PROFILE_NOT_FOUND }
+        "409": { description: MENTOR_HAS_ACTIVE_MENTEES (còn mentee đang học) | MENTOR_HAS_UPCOMING_SESSIONS (còn phiên sắp diễn ra) }
+        "503": { description: MENTORING_UNAVAILABLE — không kiểm tra được phiên/mentee nên không xoá (fail-closed) }
 
   /api/profile/mentor/{userId}/domains:
     parameters: [{ $ref: "#/components/parameters/UserId" }]
@@ -802,6 +831,18 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/MenteeProfile" }
 
+  /api/profile/mentee/{userId}/data:
+    delete:
+      summary: >
+        Xoá DỮ LIỆU hồ sơ mentee (chính mentee hoặc ADMIN): mục tiêu, kỹ năng (đã có + muốn học), liên kết, tham chiếu CV,
+        sở thích tìm mentor và lĩnh vực phụ. Giữ tài khoản, tên, ảnh đại diện, lĩnh vực chính và lịch sử phiên học. Báo
+        matching-service lập lại chỉ mục. File CV nằm ở ai-service — gọi DELETE /api/ai/cv/{id} cho từng CV.
+      parameters: [{ $ref: "#/components/parameters/UserId" }]
+      responses:
+        "204": { description: Đã xoá }
+        "403": { description: Không phải chủ hồ sơ / không phải MENTEE }
+        "404": { description: PROFILE_NOT_FOUND }
+
   /api/profile/mentee/{userId}/preferences:
     put:
       summary: >
@@ -1115,6 +1156,25 @@ paths:
         "200": { description: Hồ sơ mentee sau khi gỡ }
         "404": { description: PROFILE_NOT_FOUND }
   /internal/profile/{userId}/cv-file:
+    put:
+      summary: Nội bộ — trỏ hồ sơ tới CV người dùng vừa chọn "đang dùng" (ai-service gọi sau PUT /api/ai/cv/{id}/active)
+      description: >-
+        Đặt cv_file_url = cvFileUrl trên hồ sơ mentor và/hoặc mentee của userId. Idempotent: không có hồ sơ hoặc giá trị đã
+        giống thì vẫn trả 204. cv_file_url không thuộc text embedding nên không cần lập lại chỉ mục.
+      security: [{ internalToken: [] }]
+      parameters: [{ $ref: "#/components/parameters/UserId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cvFileUrl]
+              properties:
+                cvFileUrl: { type: string, pattern: "^/api/ai/cv/[0-9a-fA-F-]{36}/file$", example: "/api/ai/cv/3f0c1c9e-0000-4000-8000-000000000000/file" }
+      responses:
+        "204": { description: OK }
+        "400": { description: BAD_REQUEST (cvFileUrl không đúng dạng) }
     delete:
       summary: Nội bộ — gỡ tham chiếu CV đã bị xoá khỏi hồ sơ (ai-service gọi sau DELETE /api/ai/cv/{id})
       description: >-

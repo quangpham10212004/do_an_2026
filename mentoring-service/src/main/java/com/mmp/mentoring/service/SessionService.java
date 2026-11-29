@@ -24,6 +24,7 @@ import com.mmp.mentoring.security.AuthUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -117,6 +118,42 @@ public class SessionService {
      * Kiểm tra (5) + tạo phiên chạy trong 1 transaction có advisory lock theo mentor
      * nên hai yêu cầu đồng thời không thể cùng giữ một khung giờ.
      */
+    /**
+     * Kiểm tra mã giới thiệu TRƯỚC khi đặt lịch, cùng luật với {@link #book}: chỉ dùng ở buổi THƯỜNG đầu tiên với mentor
+     * (REFERRAL_NOT_FIRST_BOOKING), rồi hỏi payment-service (REFERRAL_CODE_NOT_FOUND / REFERRAL_CODE_WRONG_MENTOR /
+     * SELF_REFERRAL / ALREADY_REFERRED). Không ghi gì. Mã không dùng được trả về {@code valid=false} (HTTP 200); payment-service
+     * không trả lời → 502 REFERRAL_UNAVAILABLE.
+     */
+    public ReferralCheckResult checkReferral(AuthUser mentee, ReferralCheckInput in) {
+        mentee.requireVerifiedEmail();
+        if (mentee.userId() == null) {
+            throw ApiException.forbidden("Chỉ mentee mới kiểm tra được mã giới thiệu khi đặt lịch");
+        }
+        String code = MentoringRequestService.trimToNull(in.code());
+        if (code == null) {
+            return ReferralCheckResult.invalid("REFERRAL_CODE_NOT_FOUND", "Hãy nhập mã giới thiệu");
+        }
+        if (Boolean.TRUE.equals(in.trial()) || sessionRepo.countRegularWithMentor(mentee.userId(), in.mentorId()) > 0) {
+            return ReferralCheckResult.invalid("REFERRAL_NOT_FIRST_BOOKING",
+                    "Mã giới thiệu chỉ dùng được ở buổi học đầu tiên với mentor này");
+        }
+        try {
+            paymentClient.validateReferral(code, mentee.userId(), in.mentorId());
+        } catch (ApiException e) {
+            if (e.getStatus() == HttpStatus.BAD_REQUEST) {
+                return ReferralCheckResult.invalid(e.getCode(), REFERRAL_MESSAGES.getOrDefault(e.getCode(), "Mã giới thiệu không dùng được"));
+            }
+            throw e;
+        }
+        return ReferralCheckResult.ok();
+    }
+
+    private static final Map<String, String> REFERRAL_MESSAGES = Map.of(
+            "REFERRAL_CODE_NOT_FOUND", "Mã giới thiệu không tồn tại",
+            "REFERRAL_CODE_WRONG_MENTOR", "Mã giới thiệu này dành cho mentor khác",
+            "SELF_REFERRAL", "Không thể dùng mã giới thiệu của chính mình",
+            "ALREADY_REFERRED", "Bạn đã dùng mã giới thiệu cho mentor này");
+
     public SessionView book(AuthUser mentee, BookSessionInput in) {
         mentee.requireVerifiedEmail(); // US-39
         if (!mentee.isAdmin() && !mentee.userId().equals(in.menteeId())) {
@@ -204,6 +241,7 @@ public class SessionService {
             session.setDurationMinutes(duration);
             session.setTopic(MentoringRequestService.trimToNull(in.topic()));
             session.setSessionType(in.sessionType());
+            session.setDomain(mentor.domain() == null || mentor.domain().isBlank() ? null : mentor.domain().trim().toLowerCase(Locale.ROOT));
             session.setAgenda(agenda);
             session.setPreReadLink(preReadLink);
             session.setMeetingLink(MeetingLinks.sanitize(mentor.meetingLink()));

@@ -18,7 +18,9 @@ public final class MentorDomainDtos {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Domain(String domain, State state, boolean primary, OffsetDateTime addedAt, OffsetDateTime verifiedAt,
                          String summary, BigDecimal hourlyRate, Float rating, Boolean accepting, Integer slotsLeft,
-                         List<Step> steps, Integer testScore, String rejectedReason, OffsetDateTime retryAt) {}
+                         List<Step> steps, Integer testScore, String rejectedReason, OffsetDateTime retryAt,
+                         /** Số phiên đã dạy trong lĩnh vực (chỉ lĩnh vực đã xác thực); vắng khi chưa hỏi được mentoring-service. */
+                         Integer sessionsTaught) {}
 
     public record Domains(List<Domain> domains, int max) {}
 

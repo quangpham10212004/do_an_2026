@@ -29,11 +29,14 @@ public class MentoringController {
     private final AttendanceService attendanceService;
     private final DisputeService disputeService;
     private final MentorshipEndService endService;
+    private final com.mmp.mentoring.service.DisputeStatementService disputeStatementService;
 
     public MentoringController(MentoringRequestService requestService, SessionService sessionService,
                                NotificationService notificationService, RescheduleService rescheduleService,
                                AttendanceService attendanceService, DisputeService disputeService,
-                               MentorshipEndService endService, com.mmp.mentoring.service.RoomService roomService) {
+                               MentorshipEndService endService, com.mmp.mentoring.service.RoomService roomService,
+                               com.mmp.mentoring.service.DisputeStatementService disputeStatementService) {
+        this.disputeStatementService = disputeStatementService;
         this.roomService = roomService;
         this.requestService = requestService;
         this.sessionService = sessionService;
@@ -83,6 +86,13 @@ public class MentoringController {
     @PreAuthorize("hasAnyRole('MENTEE','ADMIN')")
     public SessionView book(@Valid @RequestBody BookSessionInput in) {
         return sessionService.book(CurrentUser.get(), in);
+    }
+
+    /** Bước "Áp dụng" mã giới thiệu ở trang đặt lịch: 200 {valid, errorCode?, message?}; 502 REFERRAL_UNAVAILABLE. */
+    @PostMapping("/referral-codes/check")
+    @PreAuthorize("hasRole('MENTEE')")
+    public ReferralCheckResult checkReferral(@Valid @RequestBody ReferralCheckInput in) {
+        return sessionService.checkReferral(CurrentUser.get(), in);
     }
 
     @GetMapping("/sessions")
@@ -188,6 +198,14 @@ public class MentoringController {
     @PreAuthorize("hasAnyRole('MENTEE','MENTOR')")
     public DisputeView openDispute(@PathVariable UUID id, @Valid @RequestBody OpenDisputeInput in) {
         return disputeService.open(CurrentUser.get(), id, in);
+    }
+
+    /** Lời kể / bằng chứng bổ sung của một bên khi tranh chấp đang xử lý (gửi lại thì ghi đè). */
+    @PostMapping("/disputes/{id}/statement")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('MENTEE','MENTOR')")
+    public void disputeStatement(@PathVariable UUID id, @Valid @RequestBody DisputeStatementInput in) {
+        disputeStatementService.submit(CurrentUser.get(), id, in);
     }
 
     @GetMapping("/sessions/{id}/disputes")

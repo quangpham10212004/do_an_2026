@@ -43,12 +43,17 @@ def normalize_mentor(profile: dict) -> str:
 
 
 def normalize_mentee(profile: dict) -> str:
-    return ". ".join([
+    parts = [
         "Domain: " + _clean(profile.get("domain")),
         "Skills: " + _join_skills(profile.get("skills")),
         "Level: " + (profile.get("current_level") or "BEGINNER").lower(),
         "Goal: " + _clean(profile.get("goal")),
-    ])
+    ]
+    # Kỹ năng muốn học: chỉ thêm khi có, để hồ sơ không khai sẽ giữ nguyên text (và hash) như trước.
+    wanted = _join_skills(profile.get("learning_skills"))
+    if wanted:
+        parts.append("Wants to learn: " + wanted)
+    return ". ".join(parts)
 
 
 def normalize(role: str, profile: dict) -> str:

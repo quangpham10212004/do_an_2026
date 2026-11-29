@@ -196,6 +196,8 @@ export interface ResolveDisputeInput {
   outcome: DisputeOutcome;
   refundPercent?: number;
   note: string;
+  /** Ghi nhận lỗi vào độ tin cậy của bên có lỗi: NO_REFUND → mentee (tính là không đúng giờ), kết luận khác → mentor (một strike). */
+  recordReliability?: boolean;
 }
 
 export interface BookSessionInput {

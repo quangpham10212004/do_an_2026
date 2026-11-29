@@ -64,6 +64,47 @@ public class MentoringClient {
         return internalGet("/internal/mentors/{id}/classmates", mentorId);
     }
 
+    /** Số phiên đã hoàn thành và đánh giá trung bình của một lĩnh vực; domain = null: phiên cũ chưa gắn lĩnh vực. */
+    public record DomainStat(String domain, long sessions, Double rating, long ratingCount) {
+    }
+
+    /** Thống kê theo lĩnh vực (GET /internal/mentors/{id}/domain-stats); lỗi → null để trang vẫn hiện, chỉ thiếu số liệu. */
+    @SuppressWarnings("unchecked")
+    public java.util.List<DomainStat> domainStats(UUID mentorId) {
+        Map<String, Object> body = internalGet("/internal/mentors/{id}/domain-stats", mentorId);
+        if (body == null || !(body.get("domains") instanceof java.util.List<?> rows)) return null;
+        java.util.List<DomainStat> out = new java.util.ArrayList<>();
+        for (Object row : rows) {
+            if (!(row instanceof Map<?, ?> m)) continue;
+            Object domain = m.get("domain");
+            Object sessions = m.get("sessions");
+            Object rating = m.get("rating");
+            Object ratingCount = m.get("ratingCount");
+            out.add(new DomainStat(domain == null ? null : domain.toString(),
+                    sessions instanceof Number n ? n.longValue() : 0,
+                    rating instanceof Number n ? n.doubleValue() : null,
+                    ratingCount instanceof Number n ? n.longValue() : 0));
+        }
+        return out;
+    }
+
+    /** Mentor có đang vướng mentee / phiên sắp diễn ra không. */
+    public record DeletionCheck(long activeMentees, long upcomingSessions) {
+    }
+
+    /**
+     * Điều kiện xoá hồ sơ mentor (GET /internal/mentors/{id}/deletion-check). Trả null khi mentoring-service không
+     * trả lời: người gọi phải CHẶN xoá (fail-closed) vì không biết mentor có còn phiên đang giữ tiền hay không.
+     */
+    public DeletionCheck deletionCheck(UUID mentorId) {
+        Map<String, Object> body = internalGet("/internal/mentors/{id}/deletion-check", mentorId);
+        if (body == null || !(body.get("activeMentees") instanceof Number mentees)
+                || !(body.get("upcomingSessions") instanceof Number sessions)) {
+            return null;
+        }
+        return new DeletionCheck(mentees.longValue(), sessions.longValue());
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> internalGet(String path, UUID id) {
         try {

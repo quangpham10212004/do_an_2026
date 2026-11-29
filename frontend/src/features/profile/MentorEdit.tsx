@@ -16,11 +16,11 @@ import { DomainsSummaryCard } from "@/features/domains/DomainManager";
 import MentorStatusControl from "@/features/profile/MentorStatusControl";
 import BookingSettings, { bookingErrors, bookingFromProfile } from "@/features/profile/BookingSettings";
 import {
-  AvatarRow, ChipEditor, CompletenessBar, ConfirmModal, DangerZone, DomainSelect, EditSection, EmbeddingInfo, LinkEditor, MOCK_PROFILE_DELETE,
-  SaveBar, SectionRail, jumpToSection, mockDeleteProfile, useActiveSection, useLeaveGuard, useToast, type RailItem,
+  AvatarRow, ChipEditor, CompletenessBar, ConfirmModal, DangerZone, DomainSelect, EditSection, EmbeddingInfo, LinkEditor,
+  SaveBar, SectionRail, jumpToSection, useActiveSection, useLeaveGuard, useToast, type RailItem,
 } from "@/features/profile/editKit";
 import { DAY_NAMES, setDisplayTimeZone } from "@/lib/format";
-import { errorMessage } from "@/lib/api";
+import { ApiError, errorMessage } from "@/lib/api";
 import type { AvailabilitySlot, BookingSettingsInput, CvSummary, MentorProfile, SessionUser } from "@/types";
 
 /** Giá trị form: ô số giữ nguyên chuỗi người dùng nhập, chỉ đổi sang number khi lưu. */
@@ -83,6 +83,8 @@ export default function MentorEdit({ user }: { user: SessionUser }) {
   const [delSlot, setDelSlot] = useState<number | null>(null);
   const [delProfile, setDelProfile] = useState<"blocked" | "confirm" | null>(null);
   const [confirmText, setConfirmText] = useState("");
+  /** Lý do backend chặn xoá hồ sơ (409), hiện trong hộp "Chưa thể xoá hồ sơ". */
+  const [blockedReason, setBlockedReason] = useState("");
   const [delBusy, setDelBusy] = useState(false);
   const [toast, showToast] = useToast();
 
@@ -260,17 +262,32 @@ export default function MentorEdit({ user }: { user: SessionUser }) {
   /* ---- xoá hồ sơ ---- */
   function askDeleteProfile() {
     setConfirmText("");
+    setBlockedReason("");
     setDelProfile(profile && profile.activeMenteeCount > 0 ? "blocked" : "confirm");
   }
   async function doDeleteProfile() {
     setDelBusy(true);
     try {
-      if (MOCK_PROFILE_DELETE) await mockDeleteProfile(); // TODO backend: DELETE /api/profile/mentor/{id}
+      await profileApi.deleteMentor(user.userId);
+      const empty = emptyForm(user.fullName || "");
+      setProfile(null);
+      setForm(empty);
+      setSlots([]);
+      setBooking(null);
+      setBase({ form: empty, slots: [], booking: null });
+      setErrors({});
       setDelProfile(null);
-      showToast({ text: "Chức năng xoá hồ sơ đang chờ backend (chế độ mô phỏng), chưa có dữ liệu nào bị xoá." });
+      showToast({ text: "Đã xoá hồ sơ mentor. Số dư ví của bạn vẫn được giữ." });
     } catch (err) {
-      setMsg({ error: errorMessage(err) });
-      setDelProfile(null);
+      // Backend chặn khi còn mentee/phiên (409): hiện hộp "Chưa thể xoá hồ sơ" với số liệu mới nhất.
+      if (err instanceof ApiError && err.status === 409) {
+        profileApi.getMentor(user.userId).then(setProfile).catch(() => {});
+        setBlockedReason(err.message);
+        setDelProfile("blocked");
+      } else {
+        setMsg({ error: errorMessage(err) });
+        setDelProfile(null);
+      }
     } finally {
       setDelBusy(false);
     }
@@ -469,7 +486,7 @@ export default function MentorEdit({ user }: { user: SessionUser }) {
 
       {delProfile === "blocked" && profile && (
         <ConfirmModal title="Chưa thể xoá hồ sơ" confirmText="Đã hiểu" hideCancel tone="warning" onClose={() => setDelProfile(null)} onConfirm={() => setDelProfile(null)}>
-          <p className="text-ink-muted">Bạn còn {profile.activeMenteeCount} mentee đang học. Hoàn tất hoặc kết thúc các mối quan hệ này trước, và kiểm tra các phiên sắp diễn ra.</p>
+          <p className="text-ink-muted">{blockedReason || `Bạn còn ${profile.activeMenteeCount} mentee đang học. Hoàn tất hoặc kết thúc các mối quan hệ này trước, và kiểm tra các phiên sắp diễn ra.`}</p>
           <div className="flex flex-col gap-2">
             <Link href="/mentoring/relationships" className="pe-linkrow">{profile.activeMenteeCount} mentee đang học <span className="ml-auto text-accent-ink">Xem →</span></Link>
             <Link href="/mentoring/sessions" className="pe-linkrow">Các phiên sắp diễn ra <span className="ml-auto text-accent-ink">Xem →</span></Link>
@@ -487,7 +504,6 @@ export default function MentorEdit({ user }: { user: SessionUser }) {
           <Field label="Gõ XOA HO SO để xác nhận" id="m-del-confirm">
             <Input id="m-del-confirm" autoFocus autoComplete="off" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} />
           </Field>
-          {MOCK_PROFILE_DELETE && <p className="text-small text-ink-subtle">Chế độ mô phỏng: backend chưa có API xoá hồ sơ nên chưa có dữ liệu nào bị xoá.</p>}
         </ConfirmModal>
       )}
     </div>

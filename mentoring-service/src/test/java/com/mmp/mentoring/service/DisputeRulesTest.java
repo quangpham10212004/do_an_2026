@@ -112,4 +112,28 @@ class DisputeRulesTest {
         assertThat(DisputeRules.canOpen(session(MentoringSession.Status.COMPLETED, now.minusHours(71)), window, now)).isEmpty();
         assertThat(DisputeRules.canOpen(session(MentoringSession.Status.COMPLETED, now.minusHours(73)), window, now)).contains("DISPUTE_WINDOW_CLOSED");
     }
+
+    // ---- Bên có lỗi + nhận định từ nhật ký vào phòng ----
+
+    @Test
+    void noRefundBlamesTheMenteeEverythingElseBlamesTheMentor() {
+        assertThat(DisputeRules.faultyParty(Dispute.Outcome.NO_REFUND)).isEqualTo("MENTEE");
+        for (Dispute.Outcome o : new Dispute.Outcome[]{Dispute.Outcome.FULL_REFUND, Dispute.Outcome.PARTIAL_REFUND,
+                Dispute.Outcome.WARNING, Dispute.Outcome.SUSPEND}) {
+            assertThat(DisputeRules.faultyParty(o)).isEqualTo("MENTOR");
+        }
+    }
+
+    @Test
+    void timelineNoteDescribesWhoJoinedWhenAndHowLongTheyOverlapped() {
+        OffsetDateTime start = OffsetDateTime.parse("2026-11-24T19:30:00+07:00");
+        OffsetDateTime end = start.plusMinutes(60);
+
+        assertThat(DisputeRules.timelineNote(start, end, start.minusMinutes(2), start.plusMinutes(12)))
+                .isEqualTo("Mentee vào phòng đúng giờ. Mentor vào phòng trễ 12 phút. Hai bên chỉ có mặt cùng nhau khoảng 48 phút trên 60 phút của phiên.");
+        assertThat(DisputeRules.timelineNote(start, end, start.plusMinutes(5), null))
+                .isEqualTo("Mentee vào phòng trễ 5 phút. Mentor không vào phòng.");
+        assertThat(DisputeRules.timelineNote(start, end, null, null))
+                .isEqualTo("Nhật ký phòng học không ghi nhận bên nào vào phòng.");
+    }
 }

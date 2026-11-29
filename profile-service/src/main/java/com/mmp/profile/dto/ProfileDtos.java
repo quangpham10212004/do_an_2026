@@ -151,12 +151,21 @@ public final class ProfileDtos {
             @Size(max = 10) List<@Size(max = 300) String> portfolioLinks,
             @Size(max = 500) String cvFileUrl,
             /** Lĩnh vực phụ (tối đa 2). null = giữ nguyên; danh sách rỗng = xoá hết. */
-            @Size(max = 2) @Valid List<MenteeExtraDomain> extraDomains) {
+            @Size(max = 2) @Valid List<MenteeExtraDomain> extraDomains,
+            /** Kỹ năng muốn học. null = giữ nguyên; danh sách rỗng = xoá hết. */
+            @Size(max = 30) List<@NotBlank @Size(max = 50) String> learningSkills) {
+
+        /** Tương thích lời gọi cũ (không có kỹ năng muốn học): giữ nguyên kỹ năng muốn học hiện có. */
+        public MenteeProfileInput(String displayName, String goal, String domain, String currentLevel,
+                                  List<String> skills, List<String> portfolioLinks, String cvFileUrl,
+                                  List<MenteeExtraDomain> extraDomains) {
+            this(displayName, goal, domain, currentLevel, skills, portfolioLinks, cvFileUrl, extraDomains, null);
+        }
 
         /** Tương thích lời gọi cũ (không có lĩnh vực phụ): giữ nguyên các lĩnh vực phụ hiện có. */
         public MenteeProfileInput(String displayName, String goal, String domain, String currentLevel,
                                   List<String> skills, List<String> portfolioLinks, String cvFileUrl) {
-            this(displayName, goal, domain, currentLevel, skills, portfolioLinks, cvFileUrl, null);
+            this(displayName, goal, domain, currentLevel, skills, portfolioLinks, cvFileUrl, null, null);
         }
     }
 
@@ -174,6 +183,8 @@ public final class ProfileDtos {
             String domain,
             String currentLevel,
             List<String> skills,
+            /** Kỹ năng muốn học (khác `skills` = đã có). */
+            List<String> learningSkills,
             List<String> portfolioLinks,
             String cvFileUrl,
             List<Integer> preferredDays,
@@ -202,7 +213,8 @@ public final class ProfileDtos {
                     p.getCurrentLevel() == null ? null : p.getCurrentLevel().name(), p.getSkills().length, p.getGoal(),
                     p.getCvFileUrl(), p.getPortfolioLinks().length, p.getPreferredDays().length, timeOfDay);
             return new MenteeProfileResponse(p.getUserId(), p.getDisplayName(), p.getGoal(), p.getDomain(),
-                    p.getCurrentLevel().name(), Arrays.asList(p.getSkills()), Arrays.asList(p.getPortfolioLinks()),
+                    p.getCurrentLevel().name(), Arrays.asList(p.getSkills()), Arrays.asList(p.getLearningSkills()),
+                    Arrays.asList(p.getPortfolioLinks()),
                     p.getCvFileUrl(), Arrays.asList(p.getPreferredDays()), timeOfDay,
                     p.getBudgetMaxPerHour(), Arrays.asList(p.getLanguages()), p.getTimezone(), avatarUrl, completeness,
                     completeness.score() >= CompletenessRules.MENTEE_MATCHING_MIN, extraDomains);
@@ -257,6 +269,10 @@ public final class ProfileDtos {
 
     /** US-45 — kỹ năng cần gỡ khỏi hồ sơ mentee. */
     public record RemoveSkillsInput(@NotNull @Size(max = 30) List<@Size(max = 50) String> skills) {
+    }
+
+    /** ai-service: người dùng chọn một CV làm "CV đang dùng" — hồ sơ trỏ cvFileUrl tới CV đó. */
+    public record CvFileInput(@NotBlank @Size(max = 500) @Pattern(regexp = "^/api/ai/cv/[0-9a-fA-F-]{36}/file$") String cvFileUrl) {
     }
 
     public record EnrichmentInput(

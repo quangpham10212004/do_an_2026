@@ -106,12 +106,12 @@ export const referralApi = {
       reward: me.reward, pendingDays: me.pendingDays, monthlyCap: me.monthlyCap, qualifiedThisMonth: me.qualifiedThisMonth,
       activeVouchers: vouchers.filter((v) => v.status === "ACTIVE").length,
       totalVoucherValue: vouchers.filter((v) => v.status !== "EXPIRED").reduce((sum, v) => sum + v.amount, 0),
-      codes: me.codes.map((c) => ({ mentorId: c.mentorId, mentorName: c.mentorName, headline: "", rating: null, sessionsLearned: 0, code: c.code, shareUrl: c.shareUrl, usedCount: used(c.mentorId) })),
-      locked: [],
+      codes: me.codes.map((c) => ({ mentorId: c.mentorId, mentorName: c.mentorName, headline: c.headline ?? "", rating: c.rating, sessionsLearned: c.sessionsLearned, code: c.code, shareUrl: c.shareUrl, usedCount: used(c.mentorId) })),
+      locked: me.locked.map((l) => ({ mentorId: l.mentorId, mentorName: l.mentorName })),
       friends: me.referrals.map((r) => ({
         id: r.id, shortId: r.refereeId.slice(0, 4), mentorName: me.codes.find((c) => c.mentorId === r.mentorId)?.mentorName ?? "",
         status: r.status === "QUALIFIED" ? "QUALIFIED" : r.status === "REJECTED" || r.status === "CAPPED" ? "REJECTED" : r.status === "UNDER_REVIEW" ? "UNDER_REVIEW" : "WAITING",
-        at: r.createdAt, daysLeft: null, note: r.rejectReason,
+        at: r.createdAt, daysLeft: r.daysLeft, note: r.rejectReason,
       })),
     };
   },
