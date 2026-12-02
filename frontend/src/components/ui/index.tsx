@@ -12,6 +12,7 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
   type ButtonHTMLAttributes,
   type CSSProperties,
   type FormEvent,
@@ -21,6 +22,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Info, Inbox, Star, XCircle, type LucideIcon } from "lucide-react";
+import { avatarVersion } from "@/lib/avatarVersion";
 import { STATUS_LABELS, statusTone, type StatusTone } from "@/lib/format";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -365,11 +367,19 @@ export function initials(name: string | null | undefined): string {
   return ((parts.length > 1 ? parts[parts.length - 2][0] : "") + parts[parts.length - 1][0]).toUpperCase();
 }
 
-export function Avatar({ name, src, size = "md" }: { name: string | null | undefined; src?: string | null; size?: "sm" | "md" | "lg" | "xl" }) {
+/**
+ * Ảnh đại diện. Truyền `userId` để tự tải /api/profile/avatars/{userId} (kèm ?v= đổi khi ai đó đổi ảnh); chưa có ảnh hoặc tải lỗi
+ * thì lùi về chữ cái đầu. `src` (nếu có) được ưu tiên — dùng khi API đã trả sẵn avatarUrl.
+ */
+export function Avatar({ name, src, userId, size = "md" }: { name: string | null | undefined; src?: string | null; userId?: string | null; size?: "sm" | "md" | "lg" | "xl" }) {
+  const version = useSyncExternalStore(avatarVersion.subscribe, avatarVersion.get, avatarVersion.getServer);
+  const url = src || (userId ? `/api/profile/avatars/${userId}?v=${version}` : null);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const show = url && failedUrl !== url ? url : null;
   return (
     <span className={cx("avatar", size !== "md" && `avatar-${size}`)} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện từ API (URL động, không qua next/image) */}
-      {src ? <img src={src} alt="" /> : initials(name)}
+      {show ? <img src={show} alt="" onError={() => setFailedUrl(show)} /> : initials(name)}
     </span>
   );
 }

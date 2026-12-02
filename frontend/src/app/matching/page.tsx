@@ -158,7 +158,7 @@ function TopMatchCard({ m, reasons, requested, onNotRelevant, tag, best }: Match
         </div>
       </div>
       <div className="flex items-start gap-3">
-        <Avatar name={m.displayName} size="lg" />
+        <Avatar name={m.displayName} userId={m.mentorId} size="lg" />
         <div className="min-w-0 flex-1">
           <Link href={`/mentors/${m.mentorId}`} className="text-title-3 font-semibold text-ink">{m.displayName}</Link>
           {m.headline && <div className="line-clamp-2 text-small text-ink-muted">{m.headline}</div>}
@@ -189,7 +189,7 @@ function TopMatchCard({ m, reasons, requested, onNotRelevant, tag, best }: Match
 function MatchRow({ m, reasons, requested, onNotRelevant }: MatchItemProps) {
   return (
     <div className="match-row">
-      <Avatar name={m.displayName} />
+      <Avatar name={m.displayName} userId={m.mentorId} />
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-baseline gap-x-3">
           <Link href={`/mentors/${m.mentorId}`} className="font-semibold text-ink">{m.displayName}</Link>
@@ -215,7 +215,7 @@ function MatchGridCard({ m, reasons, requested, onNotRelevant }: MatchItemProps)
   return (
     <Card as="article" className="match-gcard">
       <div className="flex items-start gap-3">
-        <Avatar name={m.displayName} size="lg" />
+        <Avatar name={m.displayName} userId={m.mentorId} size="lg" />
         <div className="min-w-0 flex-1">
           <Link href={`/mentors/${m.mentorId}`} className="font-semibold text-ink">{m.displayName}</Link>
           {m.headline && <div className="line-clamp-2 text-small text-ink-muted">{m.headline}</div>}
@@ -247,7 +247,7 @@ function activeFilters(f: MatchFilterValues): [MatchFilterName, string][] {
 function OverBudgetCard({ m, requested }: { m: RankedMentor; requested: boolean }) {
   return (
     <article className="match-over-card">
-      <Avatar name={m.displayName} size="lg" />
+      <Avatar name={m.displayName} userId={m.mentorId} size="lg" />
       <div className="min-w-0 flex-1" style={{ flexBasis: 160 }}>
         <Link href={`/mentors/${m.mentorId}`} className="font-semibold text-ink">{m.displayName}</Link>
         {m.headline && <div className="line-clamp-2 text-small text-ink-muted">{m.headline}</div>}

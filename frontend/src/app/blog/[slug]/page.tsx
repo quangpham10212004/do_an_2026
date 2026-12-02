@@ -1,5 +1,6 @@
 "use client";
 
+import { isSubmitKey } from "@/lib/keys";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import RequireAuth from "@/components/RequireAuth";
@@ -165,7 +166,8 @@ function Post({ slug, me }: { slug: string; me: SessionUser }) {
                   <AuthorAvatar userId={me.userId} name={me.fullName ?? "Bạn"} size="sm" />
                   <div className="grow">
                     {replyTo && <div className="text-small text-ink-muted">Đang trả lời {replyTo.authorName} · <button type="button" className="min-h-11 underline" onClick={() => setReplyTo(null)}>Huỷ</button></div>}
-                    <Textarea aria-label="Viết bình luận" rows={3} maxLength={2000} placeholder="Chia sẻ suy nghĩ của bạn…" value={text} onChange={(e) => setText(e.target.value)} />
+                    <Textarea aria-label="Viết bình luận" rows={3} maxLength={2000} placeholder="Chia sẻ suy nghĩ của bạn… (Enter để gửi, Shift+Enter xuống dòng)" value={text} onChange={(e) => setText(e.target.value)}
+                      onKeyDown={(e) => { if (isSubmitKey(e)) { e.preventDefault(); if (text.trim()) submitComment(); } }} />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-small text-ink-subtle">Hãy bình luận lịch sự và đúng chủ đề</span>
                       <Button type="submit" variant="primary" disabled={!text.trim()}>Gửi</Button>

@@ -310,7 +310,7 @@ export default function MenteeProgress({ sessions, goal, name }: { sessions: Men
           <div className="ses-sec">
             <div className="ses-sec-head"><h2><span className="ses-ico" aria-hidden="true"><CalendarDays /></span>Phiên tiếp theo</h2></div>
             <div className="ses-sec-body flex items-center gap-3">
-              <Avatar name={upcoming.mentorName} />
+              <Avatar name={upcoming.mentorName} userId={upcoming.mentorId} />
               <div className="min-w-0 flex-1">
                 <div className="font-semibold">{upcoming.mentorName}</div>
                 <div className="text-small text-ink-muted">{formatDateTime(upcoming.scheduledAt)}</div>

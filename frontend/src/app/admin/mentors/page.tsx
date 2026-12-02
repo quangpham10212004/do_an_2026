@@ -125,7 +125,7 @@ function AdminMentors() {
               <tbody>
                 {data.items.map((m) => (
                   <tr key={m.userId}>
-                    <td><div className="adm-person"><Avatar name={m.displayName} size="sm" /><Link href={`/mentors/${m.userId}`} className="font-semibold">{m.displayName}</Link></div></td>
+                    <td><div className="adm-person"><Avatar name={m.displayName} userId={m.userId} size="sm" /><Link href={`/mentors/${m.userId}`} className="font-semibold">{m.displayName}</Link></div></td>
                     <td>{domainLabel(m.domain)}</td>
                     <td><StatusBadge status={m.verificationStatus} /></td>
                     <td>

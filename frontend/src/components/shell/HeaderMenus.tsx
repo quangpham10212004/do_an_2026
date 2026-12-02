@@ -217,13 +217,13 @@ export function AccountMenu({ user }: { user: SessionUser }) {
   return (
     <div className="pop-anchor" ref={ref}>
       <button type="button" className="avatar-btn" aria-haspopup="menu" aria-expanded={open} aria-label={`Tài khoản của ${name}`} onClick={() => setOpen((v) => !v)}>
-        <Avatar name={name} size="sm" />
+        <Avatar name={name} userId={user.userId} size="sm" />
         <ChevronDown aria-hidden="true" />
       </button>
       {open && (
         <div className="popover acct" role="menu" aria-label="Tài khoản">
           <Link href={selfHref} role="menuitem" className="acct-head" onClick={close}>
-            <Avatar name={name} size="lg" />
+            <Avatar name={name} userId={user.userId} size="lg" />
             <span className="min-w-0 flex-1">
               <b className="block truncate">{name}</b>
               <span className="block truncate text-small text-ink-muted">{user.email}</span>
@@ -313,7 +313,7 @@ export function DrawerBody({ user, nav, current, onClose }: { user: SessionUser;
         <button type="button" className="icon-btn" aria-label="Đóng menu" onClick={onClose}><X aria-hidden="true" /></button>
       </div>
       <Link href={selfHref} className="drawer-profile" onClick={onClose}>
-        <Avatar name={name} size="lg" />
+        <Avatar name={name} userId={user.userId} size="lg" />
         <span className="min-w-0 flex-1">
           <b className="block truncate">{name}</b>
           <span className="block text-small font-semibold text-accent-ink">Xem trang cá nhân &rarr;</span>

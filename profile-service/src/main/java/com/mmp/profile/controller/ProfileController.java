@@ -151,7 +151,7 @@ public class ProfileController {
         ProfileAvatar a = profileService.avatar(userId);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(a.getContentType()))
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePublic())
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(1)).cachePublic().mustRevalidate())
                 .header("X-Content-Type-Options", "nosniff")
                 .body(profileService.avatarBytes(a));
     }

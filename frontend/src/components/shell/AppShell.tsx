@@ -98,7 +98,7 @@ function TopShell({ user, children }: { user: SessionUser; children: ReactNode }
             <NotificationBell unread={unread.notifications} onChanged={unread.refresh} />
             <span className="app-desk"><AccountMenu user={user} /></span>
             <button type="button" className="app-menu-btn" aria-label="Mở menu" aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}>
-              <Avatar name={user.fullName || user.email} size="sm" />
+              <Avatar name={user.fullName || user.email} userId={user.userId} size="sm" />
             </button>
           </div>
         </div>

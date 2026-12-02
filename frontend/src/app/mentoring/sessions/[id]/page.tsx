@@ -279,7 +279,7 @@ function Detail({ user }: { user: SessionUser }) {
         <aside className="ses-side" aria-label="Thông tin thêm">
           <section className="ses-sec"><div className="ses-sec-body">
             <div className="flex items-center gap-3">
-              <Avatar name={other} size="lg" />
+              <Avatar name={other} size="lg" userId={isMentor ? s.menteeId : s.mentorId} />
               <div className="min-w-0">
                 <b className="text-title-3 [overflow-wrap:anywhere]">{other}</b>
                 <div className="text-small text-ink-muted">{isMentor ? "Mentee" : "Mentor"}</div>

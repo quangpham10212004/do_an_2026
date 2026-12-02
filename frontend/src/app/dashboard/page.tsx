@@ -153,7 +153,7 @@ function Dashboard({ user }: { user: SessionUser }) {
                       <ListRow
                         key={s.id}
                         href="/mentoring/sessions"
-                        leading={<Avatar name={other} />}
+                        leading={<Avatar name={other} userId={isMentor ? s.menteeId : s.mentorId} />}
                         title={other}
                         meta={`${formatDateTime(s.scheduledAt)} · ${s.durationMinutes} phút`}
                         trailing={<StatusBadge status={s.status} labels={SESSION_STATUS_LABELS} tone={mentoringTone} />}

@@ -1,5 +1,6 @@
 "use client";
 
+import { isSubmitKey } from "@/lib/keys";
 import { useCallback, useEffect, useRef, useState } from "react";
 import RequireAuth from "@/components/RequireAuth";
 import { Bell, BellOff, CalendarClock, FileText, Flag, Paperclip, Send, TriangleAlert } from "lucide-react";
@@ -193,7 +194,7 @@ function Thread({ id }: { id: string }) {
     <div className="flex flex-col gap-4">
       <PageHeader
         back={{ href: "/messages", label: "Tin nhắn" }}
-        title={<span className="inline-flex items-center gap-3"><Avatar name={name} />{name}</span>}
+        title={<span className="inline-flex items-center gap-3"><Avatar name={name} userId={c.counterpartId} />{name}</span>}
         description={<span className="inline-flex flex-wrap items-center gap-2">{c.counterpartRole === "MENTOR" ? "Mentor" : "Mentee"} · Yêu cầu mentoring <MentoringStatusBadge status={c.requestStatus} />
           {presence && <span className="sc-presence" data-online={presence.online}><span className="dot" aria-hidden="true" />{presence.online ? "Đang hoạt động" : "Ngoại tuyến"}</span>}
           {muted && <Badge plain>Đã tắt thông báo</Badge>}</span>}
@@ -290,11 +291,11 @@ function Thread({ id }: { id: string }) {
                   placeholder={blocked ? "Bạn đã dùng hết lượt nhắn trước khi được chấp nhận" : "Nhập tin nhắn…"}
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send();
+                    if (isSubmitKey(e)) { e.preventDefault(); if (!sending && draft.trim()) send(); }
                   }} />
                 <Button variant="primary" iconOnly icon={Send} label="Gửi" loading={sending} disabled={blocked || !draft.trim()} onClick={send} />
               </div>
-              <span className="text-small text-ink-subtle tabular">{draft.length}/{MESSAGE_MAX} · Ctrl/⌘ + Enter để gửi · Tệp tối đa 10 MB</span>
+              <span className="text-small text-ink-subtle tabular">{draft.length}/{MESSAGE_MAX} · Enter để gửi, Shift + Enter xuống dòng · Tệp tối đa 10 MB</span>
             </>
           )}
         </div>
@@ -302,7 +303,7 @@ function Thread({ id }: { id: string }) {
       <aside className="sc-thread-side" aria-label="Thông tin hội thoại">
         <section className="sc-side-card">
           <div className="flex items-center gap-3">
-            <Avatar name={name} size="lg" />
+            <Avatar name={name} userId={c.counterpartId} size="lg" />
             <div className="min-w-0">
               <b className="block truncate">{name}</b>
               <span className="text-small text-ink-muted">{c.counterpartRole === "MENTOR" ? "Mentor" : "Mentee"}</span>

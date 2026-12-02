@@ -66,7 +66,7 @@ function MenteeDetail({ user, id }: { user: SessionUser; id: string }) {
         </>}
         social={extras && extras.mentors.length > 0 ? (
           <>
-            <span className="pf-avatars" aria-hidden="true">{extras.mentors.slice(0, 3).map((m) => <Avatar key={m.mentorId} name={m.name} size="sm" />)}</span>
+            <span className="pf-avatars" aria-hidden="true">{extras.mentors.slice(0, 3).map((m) => <Avatar key={m.mentorId} name={m.name} userId={m.mentorId} size="sm" />)}</span>
             <span>Đã học với {extras.mentors.length} mentor</span>
           </>
         ) : undefined}

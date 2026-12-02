@@ -4,6 +4,7 @@ import com.mmp.learning.client.ProfileClient;
 import com.mmp.learning.dto.BlogDtos.*;
 import com.mmp.learning.exception.ApiException;
 import com.mmp.learning.repository.BlogJdbcRepository;
+import com.mmp.learning.client.NotificationClient;
 import com.mmp.learning.repository.BlogJdbcRepository.CommentRow;
 import com.mmp.learning.repository.BlogJdbcRepository.PostPage;
 import com.mmp.learning.repository.BlogJdbcRepository.PostRow;
@@ -34,15 +35,17 @@ public class BlogService {
 
     private final BlogJdbcRepository repo;
     private final ProfileClient profiles;
+    private final NotificationClient notifier;
     private final TransactionTemplate tx;
     private final int postsPerHour;
     private final int commentsPerHour;
 
-    public BlogService(BlogJdbcRepository repo, ProfileClient profiles, TransactionTemplate tx,
+    public BlogService(BlogJdbcRepository repo, ProfileClient profiles, NotificationClient notifier, TransactionTemplate tx,
                        @Value("${app.blog.posts-per-hour:10}") int postsPerHour,
                        @Value("${app.blog.comments-per-hour:30}") int commentsPerHour) {
         this.repo = repo;
         this.profiles = profiles;
+        this.notifier = notifier;
         this.tx = tx;
         this.postsPerHour = postsPerHour;
         this.commentsPerHour = commentsPerHour;
@@ -195,11 +198,16 @@ public class BlogService {
     // ---------------- Like / bookmark ----------------
 
     public LikeState like(AuthUser user, UUID postId, boolean liked) {
-        requirePublished(postId);
+        PostRow post = requirePublished(postId);
+        boolean[] added = {false};
         tx.executeWithoutResult(s -> {
-            if (liked) repo.addLike(postId, user.userId());
+            if (liked) added[0] = repo.addLike(postId, user.userId());
             else repo.removeLike(postId, user.userId());
         });
+        if (added[0] && !user.userId().equals(post.authorId())) {
+            notifier.notifyUser(post.authorId(), "BLOG_LIKE", "Có người thích bài viết của bạn",
+                    authorName(user) + " đã thích bài \"" + post.title() + "\"", "/blog/" + post.slug());
+        }
         return new LikeState(liked, repo.likeCount(postId));
     }
 
@@ -221,16 +229,18 @@ public class BlogService {
 
     public BlogComment addComment(AuthUser user, UUID postId, CommentInput in) {
         requireWriter(user);
-        requirePublished(postId);
+        PostRow post = requirePublished(postId);
         BlogRules.validateComment(in.body()).ifPresent(m -> {
             throw ApiException.badRequest("BLOG_INVALID", m);
         });
+        CommentRow parentRow = null;
         if (in.parentId() != null) {
             CommentRow parent = repo.findComment(in.parentId()).filter(c -> c.postId().equals(postId))
                     .orElseThrow(() -> ApiException.notFound("BLOG_COMMENT_NOT_FOUND", "Không tìm thấy bình luận để trả lời"));
             if (parent.parentId() != null || !"VISIBLE".equals(parent.status())) {
                 throw ApiException.badRequest("BLOG_INVALID", "Chỉ trả lời được bình luận gốc đang hiển thị");
             }
+            parentRow = parent;
         }
         if (repo.countCommentsSince(user.userId(), OffsetDateTime.now().minusHours(1)) >= commentsPerHour) {
             throw rateLimited("Bạn bình luận quá nhanh, hãy thử lại sau");
@@ -238,7 +248,23 @@ public class BlogService {
         String name = authorName(user);
         UUID id = UUID.randomUUID();
         tx.executeWithoutResult(s -> repo.insertComment(id, postId, in.parentId(), user.userId(), name, in.body().trim()));
+        notifyComment(user, post, parentRow, name, in.body().trim());
         return repo.findComment(id).orElseThrow().toView(false);
+    }
+
+    /** Báo tác giả bài (và người được trả lời) có bình luận mới; không tự báo chính mình. */
+    private void notifyComment(AuthUser actor, PostRow post, CommentRow parent, String actorName, String body) {
+        String link = "/blog/" + post.slug();
+        String snippet = body.length() > 120 ? body.substring(0, 120) + "…" : body;
+        UUID replied = parent == null ? null : parent.authorId();
+        if (replied != null && !replied.equals(actor.userId())) {
+            notifier.notifyUser(replied, "BLOG_COMMENT_REPLY", "Có người trả lời bình luận của bạn",
+                    actorName + " đã trả lời bạn trong bài \"" + post.title() + "\": " + snippet, link);
+        }
+        if (!post.authorId().equals(actor.userId()) && !post.authorId().equals(replied)) {
+            notifier.notifyUser(post.authorId(), "BLOG_COMMENT", "Có bình luận mới trên bài viết của bạn",
+                    actorName + " đã bình luận trong bài \"" + post.title() + "\": " + snippet, link);
+        }
     }
 
     /** Người viết, tác giả bài hoặc admin gỡ được bình luận. */

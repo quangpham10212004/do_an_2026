@@ -117,7 +117,7 @@ function Users() {
                     onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedId(u.id); } }}>
                     <td>
                       <div className="adm-person">
-                        <Avatar name={u.fullName || u.email} size="sm" />
+                        <Avatar name={u.fullName || u.email} userId={u.id} size="sm" />
                         <div className="min-w-0">
                           <div className="font-semibold">{u.fullName || "—"}</div>
                           <div className="adm-sub">{u.email}</div>
@@ -141,7 +141,7 @@ function Users() {
               <div className="adm-detail-backdrop" onClick={() => setSelectedId(null)} />
               <aside className="adm-detail" aria-label="Chi tiết người dùng">
                 <div className="adm-detail-head">
-                  <Avatar name={selected.fullName || selected.email} size="lg" />
+                  <Avatar name={selected.fullName || selected.email} userId={selected.id} size="lg" />
                   <div className="grow">
                     <div className="font-semibold">{selected.fullName || "—"}</div>
                     <div className="text-small text-ink-muted">{ROLE_LABELS[selected.role]} · {selected.email}</div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { isSubmitKey } from "@/lib/keys";
 import Link from "next/link";
 import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -318,7 +319,8 @@ function Enrichment({ user }: { user: SessionUser }) {
                   </div>
                 )}
                 <Textarea ref={answerBox} value={answer} onChange={(e) => setAnswer(e.target.value)} aria-label="Câu trả lời"
-                  placeholder="Nhập câu trả lời…" maxLength={5000} disabled={busy} className="min-h-[88px]" />
+                  placeholder="Nhập câu trả lời… (Enter để gửi, Shift+Enter xuống dòng)" maxLength={5000} disabled={busy} className="min-h-[88px]"
+                  onKeyDown={(e) => { if (isSubmitKey(e)) { e.preventDefault(); if (!busy && answer.trim()) send(null); } }} />
                 <div className="flex flex-wrap justify-end gap-2">
                   <Link href="/onboarding/manual" className="btn btn-ghost" aria-label="Điền thủ công thay vì trò chuyện"><Pencil aria-hidden="true" />Điền thủ công thay vì trò chuyện</Link>
                   <Button variant="ghost" icon={SkipForward} disabled={busy} onClick={() => send(null, true)}>Bỏ qua câu này</Button>

@@ -71,7 +71,7 @@ function Inbox() {
               {shown.map((c) => (
                 <li key={c.id}>
                   <Link href={`/messages/${c.id}`} className="sc-conv" data-unread={c.unread > 0}>
-                    <Avatar name={c.counterpartName} />
+                    <Avatar name={c.counterpartName} userId={c.counterpartId} />
                     <div className="grow">
                       <div className="top">
                         <span className="inline-flex min-w-0 flex-wrap items-center gap-2">

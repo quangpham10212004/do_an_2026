@@ -1,3 +1,4 @@
+import { avatarVersion } from "@/lib/avatarVersion";
 import { api } from "@/lib/api";
 import { setDisplayTimeZone } from "@/lib/format";
 import type {
@@ -78,9 +79,9 @@ export const profileApi = {
   uploadAvatar: (id: Uuid, file: File) => {
     const form = new FormData();
     form.append("file", file);
-    return api<{ avatarUrl: string }>(`/api/profile/${id}/avatar`, { method: "PUT", form });
+    return api<{ avatarUrl: string }>(`/api/profile/${id}/avatar`, { method: "PUT", form }).then((r) => { avatarVersion.bump(); return r; });
   },
-  deleteAvatar: (id: Uuid) => api<null>(`/api/profile/${id}/avatar`, { method: "DELETE" }),
+  deleteAvatar: (id: Uuid) => api<null>(`/api/profile/${id}/avatar`, { method: "DELETE" }).then((r) => { avatarVersion.bump(); return r; }),
   searchMentors: ({ domain = "", q = "", page = 0, size = 12, includeUnverified = false }: MentorSearchParams = {}) =>
     api<PageResponse<MentorCard>>(
       `/api/profile/mentors?domain=${encodeURIComponent(domain)}&q=${encodeURIComponent(q)}&page=${page}&size=${size}&includeUnverified=${includeUnverified}`,

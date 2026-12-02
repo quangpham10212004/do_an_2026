@@ -42,6 +42,8 @@ app:
     public-paths: "/api/learning/blog/covers/*"
   profile-service:
     url: ${PROFILE_SERVICE_URL:http://localhost:8082}   # lấy tên hiển thị tác giả blog
+  mentoring-service:
+    url: ${MENTORING_SERVICE_URL:http://localhost:8083}  # gửi thông báo like / bình luận blog
   blog:
     posts-per-hour: ${BLOG_POSTS_PER_HOUR:10}           # giới hạn tạo bài / người / giờ
     comments-per-hour: ${BLOG_COMMENTS_PER_HOUR:30}     # giới hạn bình luận / người / giờ

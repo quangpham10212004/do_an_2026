@@ -79,7 +79,7 @@ function Complete({ user }: { user: SessionUser }) {
 
   const header = (
     <div className="flex items-center gap-3">
-      <Avatar name={other} />
+      <Avatar name={other} userId={isMentor ? s.menteeId : s.mentorId} />
       <div className="min-w-0">
         <b className="[overflow-wrap:anywhere]">{s.topic || "Phiên học"} · {other}</b>
         <div className="text-small text-ink-muted">{formatDateTime(s.scheduledAt)} · {s.durationMinutes} phút</div>

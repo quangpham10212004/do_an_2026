@@ -52,7 +52,7 @@ function ReviewPage({ user }: { user: SessionUser }) {
           <div className="ses-sec-head"><h2>{isMentor ? "Mentor đánh giá mentee" : "Mentee đánh giá mentor"}</h2></div>
           <div className="ses-sec-body flex flex-col gap-3">
             <div className="flex items-center gap-3">
-              <Avatar name={other} />
+              <Avatar name={other} userId={isMentor ? s.menteeId : s.mentorId} />
               <div className="min-w-0">
                 <b className="[overflow-wrap:anywhere]">{s.topic || "Phiên học"} với {other}</b>
                 <div className="text-small text-ink-muted">{formatDate(s.scheduledAt)} · {s.durationMinutes} phút</div>
