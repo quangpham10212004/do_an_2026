@@ -65,7 +65,7 @@ def admin_token():
     return login("admin@mmp.local", "Admin@123")["accessToken"]
 
 
-def approved_mentor(name, rate=0, bio="Backend Java mentor, Spring Boot, microservices va REST API"):
+def approved_mentor(name, rate=100000, bio="Backend Java mentor, Spring Boot, microservices va REST API"):
     auth = register("MENTOR", name)
     mid, token = auth["userId"], auth["accessToken"]
     call("PUT", f"{PROFILE}/api/profile/mentor/{mid}", {

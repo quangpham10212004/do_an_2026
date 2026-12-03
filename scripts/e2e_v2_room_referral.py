@@ -106,6 +106,12 @@ def wallet(user):
     return call("GET", f"{PAYMENT}/api/payment/wallet", token=user["accessToken"])
 
 
+def active_vouchers(user, referral_id):
+    """Thưởng giới thiệu là voucher (cùng id với referral), không cộng vào số dư khuyến mãi của ví."""
+    vs = call("GET", f"{PAYMENT}/api/payment/vouchers/me", token=user["accessToken"])
+    return [v for v in vs if v["id"] == referral_id and v["status"] == "ACTIVE"]
+
+
 def jwt_claims(token):
     payload = token.split(".")[1]
     payload += "=" * (-len(payload) % 4)
@@ -237,18 +243,20 @@ def main():
     call("POST", f"{MENTORING}/api/mentoring/sessions/{sr['id']}/confirm", token=mentor["accessToken"])
     complete(referee, mentor, sr["id"])
     time.sleep(3)
-    promo_before = float(wallet(owner)["promo"])
     paydev("jobs/referral-eval")
     ov = call("GET", f"{PAYMENT}/api/payment/referrals/me", token=owner["accessToken"])
-    check("Chưa đủ 7 ngày → vẫn REGISTERED, chưa thưởng", any(r["sessionId"] == sr["id"] and r["status"] == "REGISTERED" for r in ov["referrals"]) and float(wallet(owner)["promo"]) == promo_before)
+    pending = next((r for r in ov["referrals"] if r["sessionId"] == sr["id"]), None)
+    check("Chưa đủ 7 ngày → vẫn REGISTERED, chưa thưởng", pending is not None and pending["status"] == "REGISTERED"
+          and not active_vouchers(owner, pending["id"]), pending)
     paydev(f"earnings/{sr['id']}/age", {"days": 8})
     paydev("jobs/referral-eval")
     ov = call("GET", f"{PAYMENT}/api/payment/referrals/me", token=owner["accessToken"])
     row = next(r for r in ov["referrals"] if r["sessionId"] == sr["id"])
-    check("Sau 7 ngày không hoàn tiền → QUALIFIED, +30.000 khuyến mãi", row["status"] == "QUALIFIED" and float(row["rewardAmount"]) == 30000
-          and float(wallet(owner)["promo"]) == promo_before + 30000, (row["status"], wallet(owner)["promo"]))
+    rewarded = active_vouchers(owner, row["id"])
+    check("Sau 7 ngày không hoàn tiền → QUALIFIED, voucher 30.000", row["status"] == "QUALIFIED" and float(row["rewardAmount"]) == 30000
+          and len(rewarded) == 1 and float(rewarded[0]["amount"]) == 30000, (row["status"], rewarded))
     paydev("jobs/referral-eval")
-    check("Chạy lại job không thưởng hai lần", float(wallet(owner)["promo"]) == promo_before + 30000)
+    check("Chạy lại job không thưởng hai lần", len(active_vouchers(owner, row["id"])) == 1)
 
     # buổi bị hoàn tiền trong 7 ngày → huỷ thưởng
     owner2 = mentee_with_request(mentor, "owner2")
@@ -262,13 +270,12 @@ def main():
     complete(ref2, mentor, sr2["id"])
     time.sleep(3)
     call("POST", f"{PAYMENT}/internal/payments/refund", {"sessionId": sr2["id"], "percent": 100, "reason": "TEST"}, internal=True)
-    promo2 = float(wallet(owner2)["promo"])
     paydev(f"earnings/{sr2['id']}/age", {"days": 8})
     paydev("jobs/referral-eval")
     ov2 = call("GET", f"{PAYMENT}/api/payment/referrals/me", token=owner2["accessToken"])
     row2 = next(r for r in ov2["referrals"] if r["sessionId"] == sr2["id"])
     check("Buổi bị hoàn tiền → thưởng bị huỷ (REJECTED SESSION_REFUNDED)", row2["status"] == "REJECTED" and row2["rejectReason"] == "SESSION_REFUNDED"
-          and float(wallet(owner2)["promo"]) == promo2, row2)
+          and not active_vouchers(owner2, row2["id"]), row2)
 
     print("\n4. Admin khoá mentee: huỷ buổi chưa diễn ra + hoàn 100% + đóng băng ví")
     victim = mentee_with_request(mentor, "victim")

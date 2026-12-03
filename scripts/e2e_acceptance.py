@@ -352,14 +352,16 @@ def main():
     call("POST", f"{MENTORING}/api/mentoring/sessions/{rs['id']}/complete", token=mentor_token)
     call("POST", f"{MENTORING}/api/mentoring/sessions/{rs['id']}/attendance", {"answer": "HELD"}, token=mentee_token)
     time.sleep(3)   # final-state COMPLETED tới payment-service qua outbox
-    promo_before = float(call("GET", f"{PAYMENT}/api/payment/wallet", token=referred_token)["promo"])
     call("POST", f"{PAYMENT}/internal/dev/earnings/{rs['id']}/age", {"days": 8}, internal=True)
     call("POST", f"{PAYMENT}/internal/dev/jobs/referral-eval", {}, internal=True)
     ov = call("GET", f"{PAYMENT}/api/payment/referrals/me", token=referred_token)
     row = next((r for r in ov["referrals"] if r["sessionId"] == rs["id"]), None)
-    promo_after = float(call("GET", f"{PAYMENT}/api/payment/wallet", token=referred_token)["promo"])
-    check(10, "Buổi hợp lệ qua 7 ngày không hoàn tiền → referral QUALIFIED, người giới thiệu +30.000đ khuyến mãi",
-          row is not None and row["status"] == "QUALIFIED" and promo_after == promo_before + 30000, (row, promo_before, promo_after))
+    # Thưởng là voucher 30.000đ (cùng id với referral), không cộng vào số dư khuyến mãi của ví
+    vouchers = call("GET", f"{PAYMENT}/api/payment/vouchers/me", token=referred_token)
+    voucher = next((v for v in vouchers if row and v["id"] == row["id"]), None)
+    check(10, "Buổi hợp lệ qua 7 ngày không hoàn tiền → referral QUALIFIED, người giới thiệu nhận voucher 30.000đ",
+          row is not None and row["status"] == "QUALIFIED" and voucher is not None
+          and voucher["status"] == "ACTIVE" and float(voucher["amount"]) == 30000, (row, voucher))
     call("PUT", f"{PROFILE}/api/profile/mentee/{referrer['userId']}", {
         "displayName": "E2E Referrer", "domain": "backend", "goal": "Hoc Java Spring Boot backend", "skills": ["Java"], "portfolioLinks": []},
         token=referrer["accessToken"])
