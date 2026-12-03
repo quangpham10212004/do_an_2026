@@ -118,5 +118,6 @@ frontend/                 Next.js 14 + TypeScript (src/app = trang, src/features
 - Thanh toán là sandbox (MoMo test, VNPay sandbox), chưa thử cổng thật; học phí chỉ trả từ ví.
 - Nhận dạng giọng nói trong xác thực mentor phụ thuộc trình duyệt (Chrome, Edge ổn); thiếu văn bản thì câu đó chuyển admin xem video.
 - File (CV, video xác thực, ảnh đại diện, ảnh bìa blog, file đính kèm) lưu ở MinIO (API chuẩn S3) trong docker compose; muốn dùng AWS S3 / Cloudflare R2 chỉ đổi biến `S3_*`. Tin nhắn vẫn nằm trong Postgres. Chưa mã hoá phía server và chưa có dọn dẹp file mồ côi khi xoá hội thoại.
+- MinIO bản cộng đồng đã ngừng bảo trì (repo archive, image Docker Hub bị gỡ): compose tự build server + `mc` từ mã nguồn bản RELEASE.2024-10-13 (`infra/minio/Dockerfile`, lần đầu thêm ~2 phút) và không còn nhận bản vá bảo mật — chỉ dùng cho dev/demo, triển khai thật nên dùng AWS S3 / Cloudflare R2.
 - Không có API Gateway riêng; `.env.example` và code có bí mật mặc định cho dev (`JWT_SECRET`, `INTERNAL_API_KEY`, mật khẩu CSDL) — bắt buộc thay khi triển khai thật.
 - CV xoá được nhưng chưa có thời hạn lưu tự động và mã hoá khi lưu.

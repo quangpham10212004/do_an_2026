@@ -56,10 +56,13 @@ def us41(ctx):
     dev(f"sessions/{s3['id']}/shift", {"resolvedDaysAgo": 15})
     status, code = error_code(lambda: review(mentee, s3["id"], 5))
     check("US-41", "Đánh giá ngày thứ 15 → 409 REVIEW_WINDOW_CLOSED", status == 409 and code == "REVIEW_WINDOW_CLOSED", (status, code))
-    review(mentee, s4["id"], 3)
+    review(mentee, s4["id"], 5)
     summary = call("GET", f"{MENTORING}/api/mentoring/mentors/{mentor['userId']}/review-summary", token=mentee["accessToken"])
-    check("US-41", "3 đánh giá → có điểm Bayes (khác trung bình thô 4.33)", not summary["newMentor"] and summary["rating"]
-          and summary["rating"] != round(13 / 3, 2), summary.get("rating"))
+    # Ba đánh giá 5 sao (thô 5.0): Bayes kéo về trung bình nền tảng nên < 5 khi nền tảng có đánh giá dưới 5 sao
+    # (e2e_acceptance chạy trước để lại đánh giá 4 sao). So với trung bình thô 4.33 như trước thì trượt ngẫu nhiên
+    # mỗi khi trung bình nền tảng cũng đúng bằng 4.33.
+    check("US-41", "3 đánh giá → có điểm Bayes (thấp hơn trung bình thô 5.0)", not summary["newMentor"] and summary["rating"]
+          and summary["rating"] < 5.0, summary.get("rating"))
 
     reply = call("POST", f"{MENTORING}/api/mentoring/reviews/{r1['id']}/reply", {"reply": "Cam on em!"}, token=mentor["accessToken"])
     check("US-41", "Mentor phản hồi công khai", reply["mentorReply"] == "Cam on em!")

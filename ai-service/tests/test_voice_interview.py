@@ -142,7 +142,7 @@ def test_without_openai_key_outside_prod_the_interview_is_created_with_voice_nul
     iv = body["interview"]
     assert iv["mode"] == "VOICE" and iv["status"] == "IN_PROGRESS" and iv["consentExternalAi"] is True
     assert iv["maxTurns"] == config.VOICE_INTERVIEW_TOPICS and iv["turns"] == [] and iv["resumeDeadline"]
-    assert client.get("/api/ai/verification/status", headers=auth(mentor_id, "MENTOR")).json()["voiceAvailable"] is False
+    assert client.get("/api/ai/verification/legacy-status", headers=auth(mentor_id, "MENTOR")).json()["voiceAvailable"] is False
 
 
 def test_without_openai_key_in_prod_returns_503_and_creates_nothing(client, db, fake_profile, mentor_id, monkeypatch):
@@ -182,7 +182,7 @@ def test_calling_again_within_30_minutes_reconnects_to_the_same_interview(client
 def test_voice_after_30_minutes_without_transcript_is_abandoned_and_counts(client, db, fake_profile, fake_audit, mentor_id):
     first = start_voice(client, mentor_id).json()["interview"]
     asyncio.run(_age(first["id"], config.VOICE_SESSION_MINUTES + 1))
-    e = client.get("/api/ai/verification/status", headers=auth(mentor_id, "MENTOR")).json()
+    e = client.get("/api/ai/verification/legacy-status", headers=auth(mentor_id, "MENTOR")).json()
     assert e["attemptsUsed"] == 1 and e["attemptsLeft"] == 1
     assert fake_audit.records[-1]["action"] == "INTERVIEW_ABANDONED"
     res = post_transcript(client, mentor_id, first["id"])

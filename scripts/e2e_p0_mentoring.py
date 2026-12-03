@@ -187,6 +187,7 @@ def main():
     print("\nUS-02 — Strike mentor")
     for i, day in enumerate((10, 11)):
         s = book(mentee, mentor, at(day, 8))
+        pay(mentee, s)   # e5157e0: chỉ huỷ phiên CONFIRMED (đã trả + mentor xác nhận) mới bị strike
         call("POST", f"{MENTORING}/api/mentoring/sessions/{s['id']}/cancel", token=mentor["accessToken"])
     notes = call("GET", f"{MENTORING}/api/mentoring/notifications?limit=50", token=mentor["accessToken"])["items"]
     strikes = [n for n in notes if n["type"] == "MENTOR_STRIKE"]

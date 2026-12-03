@@ -171,7 +171,7 @@ def test_request_retake_allows_immediate_restart_without_using_attempt(client, d
     assert fake_audit.records[-1]["action"] == "VERIFICATION_ROUND1_RETAKE_REQUESTED"
     assert (str(mentor_id), "INTERVIEW_RETAKE_REQUESTED") in fake_mentoring.notifications
 
-    e = client.get("/api/ai/verification/status", headers=auth(mentor_id, "MENTOR")).json()
+    e = client.get("/api/ai/verification/legacy-status", headers=auth(mentor_id, "MENTOR")).json()
     assert e["attemptsUsed"] == 0 and e["canStart"] and e["retryAfter"] is None and e["retakeCount"] == 1
     again = start(client, mentor_id)
     assert again.status_code == 200 and again.json()["interview"]["id"] != interview["id"]
