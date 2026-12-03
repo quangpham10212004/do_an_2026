@@ -115,8 +115,11 @@ services:
   # ---------- Object storage ----------
   # Console quản trị: http://localhost:9001 (minioadmin / minioadmin). Một bucket, tách theo prefix:
   # cv/ · verification/ (video phỏng vấn, tự xoá sau 61 ngày) · avatars/ · attachments/ · blog-covers/
+  # MinIO bản cộng đồng chỉ còn mã nguồn (image Docker Hub/quay.io đã bị gỡ) => tự build server + mc từ
+  # infra/minio/Dockerfile; một image dùng chung cho minio và minio-init.
   minio:
-    image: minio/minio:RELEASE.2024-10-13T13-34-11Z
+    build: ./infra/minio
+    image: mmp-minio:RELEASE.2024-10-13T13-34-11Z
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
@@ -131,7 +134,8 @@ services:
       retries: 20
 
   minio-init:
-    image: minio/mc:RELEASE.2024-10-08T09-37-26Z
+    build: ./infra/minio
+    image: mmp-minio:RELEASE.2024-10-13T13-34-11Z
     depends_on:
       minio: { condition: service_healthy }
     environment:
