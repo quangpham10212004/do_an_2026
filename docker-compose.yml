@@ -359,11 +359,53 @@ services:
       timeout: 5s
       retries: 30
 
+  # ---------- API Gateway ----------
+  gateway-service:
+    build: ./gateway-service
+    ports: ["8080:8080"]
+    environment:
+      <<: *common-env
+      AUTH_SERVICE_URL: http://auth-service:8081
+      PROFILE_SERVICE_URL: http://profile-service:8082
+      MENTORING_SERVICE_URL: http://mentoring-service:8083
+      PAYMENT_SERVICE_URL: http://payment-service:8084
+      LEARNING_SERVICE_URL: http://learning-service:8085
+      MATCHING_SERVICE_URL: http://matching-service:8090
+      AI_SERVICE_URL: http://ai-service:8091
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # Rate limit: request/phút mỗi IP và mỗi user (authenticated)
+      RATE_LIMIT_IP_RPS: ${RATE_LIMIT_IP_RPS:-60}
+      RATE_LIMIT_IP_WINDOW: ${RATE_LIMIT_IP_WINDOW:-60}
+      RATE_LIMIT_USER_RPS: ${RATE_LIMIT_USER_RPS:-120}
+      RATE_LIMIT_USER_WINDOW: ${RATE_LIMIT_USER_WINDOW:-60}
+      # Circuit breaker
+      CB_FAILURE_THRESHOLD: ${CB_FAILURE_THRESHOLD:-5}
+      CB_RECOVERY_SECONDS: ${CB_RECOVERY_SECONDS:-30}
+      PROXY_TIMEOUT: ${PROXY_TIMEOUT:-30.0}
+    depends_on:
+      auth-service: { condition: service_healthy }
+      profile-service: { condition: service_healthy }
+      learning-service: { condition: service_healthy }
+      matching-service: { condition: service_healthy }
+      mentoring-service: { condition: service_healthy }
+      payment-service: { condition: service_healthy }
+      ai-service: { condition: service_healthy }
+      redis: { condition: service_started }
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8080/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+
   # ---------- Frontend ----------
   frontend:
     build: ./frontend
     ports: ["${FRONTEND_PORT:-3000}:3000"]
     environment:
+      # Frontend gọi gateway thay vì gọi thẳng từng service
+      GATEWAY_URL: http://gateway-service:8080
+      # Giữ lại các biến cũ cho backward compat — route.ts ưu tiên GATEWAY_URL nếu có
       AUTH_SERVICE_URL: http://auth-service:8081
       PROFILE_SERVICE_URL: http://profile-service:8082
       LEARNING_SERVICE_URL: http://learning-service:8085
@@ -372,13 +414,7 @@ services:
       PAYMENT_SERVICE_URL: http://payment-service:8084
       AI_SERVICE_URL: http://ai-service:8091
     depends_on:
-      - auth-service
-      - profile-service
-      - learning-service
-      - matching-service
-      - mentoring-service
-      - payment-service
-      - ai-service
+      gateway-service: { condition: service_healthy }
 
   # ---------------------------------------------------------------------------------------------------------------
   # Bản chốt v2.0 §6 — phòng học video + chat tự host (Jitsi Meet), xác thực bằng JWT do mentoring-service cấp

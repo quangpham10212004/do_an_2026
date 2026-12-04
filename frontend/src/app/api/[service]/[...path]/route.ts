@@ -1,9 +1,13 @@
 /**
- * API proxy (Backend-for-Frontend đơn giản): trình duyệt chỉ gọi cùng origin
- * /api/<service>/..., server Next.js chuyển tiếp tới microservice tương ứng.
- * - Không cần cấu hình CORS ở từng service.
+ * API proxy (Backend-for-Frontend):
+ * - Khi GATEWAY_URL có (production/docker): forward toàn bộ /api/<service>/... tới
+ *   gateway-service — rate limit, JWT validation, circuit breaker đều xử lý ở đó.
+ * - Khi không có GATEWAY_URL (dev local chạy từng service riêng): forward thẳng tới
+ *   từng service (hành vi cũ, backward compat).
  * - Endpoint /internal/* của các service KHÔNG bao giờ được expose qua đây.
  */
+const GATEWAY_URL = process.env.GATEWAY_URL || "";
+
 const SERVICES: Record<string, string> = {
   auth: process.env.AUTH_SERVICE_URL || "http://localhost:8081",
   profile: process.env.PROFILE_SERVICE_URL || "http://localhost:8082",
@@ -21,12 +25,22 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: { service: string; path: string[] } };
 
 async function proxy(request: Request, { params }: RouteContext): Promise<Response> {
-  const base = SERVICES[params.service];
-  if (!base) {
-    return Response.json({ error: { code: "NOT_FOUND", message: "Unknown service" } }, { status: 404 });
-  }
   const url = new URL(request.url);
-  const target = `${base}/api/${params.service}/${params.path.map(encodeURIComponent).join("/")}${url.search}`;
+  const pathStr = params.path.map(encodeURIComponent).join("/");
+  const qs = url.search;
+
+  // Khi có GATEWAY_URL: forward toàn bộ qua gateway; gateway tự lo routing + bảo mật.
+  // Khi không có: forward thẳng tới từng service (dev local).
+  let target: string;
+  if (GATEWAY_URL) {
+    target = `${GATEWAY_URL}/api/${params.service}/${pathStr}${qs}`;
+  } else {
+    const base = SERVICES[params.service];
+    if (!base) {
+      return Response.json({ error: { code: "NOT_FOUND", message: "Unknown service" } }, { status: 404 });
+    }
+    target = `${base}/api/${params.service}/${pathStr}${qs}`;
+  }
 
   const headers = new Headers();
   // idempotency-key: US-13 — POST /api/payment/charge bắt buộc header này
@@ -35,11 +49,13 @@ async function proxy(request: Request, { params }: RouteContext): Promise<Respon
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
-  // US-46 (NFR-17): một X-Request-Id cho cả chuỗi frontend → service → service; NFR-10: IP người dùng cho giới hạn đăng nhập
+  // US-46 (NFR-17): một X-Request-Id cho cả chuỗi browser → frontend → gateway → service
   const requestId = request.headers.get("x-request-id") || crypto.randomUUID();
   headers.set("x-request-id", requestId);
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  if (forwardedFor) headers.set("x-forwarded-for", forwardedFor);
+  // NFR-10: truyền IP thật của browser xuống gateway để rate limit theo IP
+  const clientIp = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip");
+  if (clientIp) headers.set("x-forwarded-for", clientIp);
+
   const hasBody = !["GET", "HEAD"].includes(request.method);
   try {
     const upstream = await fetch(target, {
@@ -49,7 +65,11 @@ async function proxy(request: Request, { params }: RouteContext): Promise<Respon
       cache: "no-store",
     });
     const responseHeaders = new Headers();
-    for (const name of ["content-type", "content-disposition", "cache-control", "retry-after", "x-request-id"]) {
+    for (const name of [
+      "content-type", "content-disposition", "cache-control",
+      "retry-after", "x-request-id",
+      "x-ratelimit-limit", "x-ratelimit-remaining",   // gateway rate-limit info
+    ]) {
       const value = upstream.headers.get(name);
       if (value) responseHeaders.set(name, value);
     }
