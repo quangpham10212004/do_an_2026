@@ -33,13 +33,14 @@ Engine AI: **DeepSeek** (khi có `DEEPSEEK_API_KEY`) hoặc **rule-based** chạ
 ```mermaid
 flowchart LR
     B[Trình duyệt] --> FE[frontend<br/>Next.js 14 :3000<br/>proxy /api/service/**]
-    FE --> AUTH[auth-service :8081<br/>tài khoản, JWT, RBAC, nhật ký kiểm toán]
-    FE --> PROFILE[profile-service :8082<br/>hồ sơ, lịch rảnh, lĩnh vực xác thực]
-    FE --> MENTORING[mentoring-service :8083<br/>yêu cầu, lịch, đánh giá, tranh chấp,<br/>thông báo, tin nhắn]
-    FE --> PAYMENT[payment-service :8084<br/>ví VND, nạp ví, thu nhập, referral, voucher]
-    FE --> LEARNING[learning-service :8085<br/>blog]
-    FE --> MATCHING[matching-service :8090<br/>AI Matching + chỉ mục embedding]
-    FE --> AI[ai-service :8091<br/>xác thực mentor, CV, chatbot]
+    FE --> GW[gateway-service :8080<br/>rate limit · circuit breaker · JWT verify]
+    GW --> AUTH[auth-service :8081<br/>tài khoản, JWT, RBAC, nhật ký kiểm toán]
+    GW --> PROFILE[profile-service :8082<br/>hồ sơ, lịch rảnh, lĩnh vực xác thực]
+    GW --> MENTORING[mentoring-service :8083<br/>yêu cầu, lịch, đánh giá, tranh chấp,<br/>thông báo, tin nhắn]
+    GW --> PAYMENT[payment-service :8084<br/>ví VND, nạp ví, thu nhập, referral, voucher]
+    GW --> LEARNING[learning-service :8085<br/>blog]
+    GW --> MATCHING[matching-service :8090<br/>AI Matching + chỉ mục embedding]
+    GW --> AI[ai-service :8091<br/>xác thực mentor, CV, chatbot]
     PROFILE -. "báo hồ sơ đổi" .-> MATCHING
     MATCHING -. "đọc read-only" .-> PDB[(profile_db)]
     AI -. "trạng thái xác thực,<br/>mục tiêu sau enrichment" .-> PROFILE
@@ -49,7 +50,7 @@ flowchart LR
 ```
 
 - Mỗi service Java (Spring Boot 3.3, Java 21) hoặc Python (FastAPI 3.11) có **CSDL PostgreSQL 16 riêng** (7 CSDL; `matching_db` dùng pgvector). Không service nào ghi vào CSDL của service khác; liên kết chéo chỉ là UUID.
-- Frontend không gọi thẳng service: Next.js proxy `/api/<service>/**` tới service tương ứng (không có API Gateway riêng). `/internal/**` chỉ giữa các service, xác thực bằng header `X-Internal-Token`.
+- Frontend không gọi thẳng service: Next.js proxy `/api/<service>/**` tới **gateway-service** (cổng 8080); gateway thực hiện xác thực JWT, rate limit và circuit breaker trước khi chuyển tiếp tới service tương ứng. `/internal/**` chỉ giữa các service, xác thực bằng header `X-Internal-Token`.
 - Xác thực bằng JWT HS256 (`JWT_SECRET` dùng chung), phân quyền `MENTEE` / `MENTOR` / `ADMIN`. Lỗi trả thống nhất `{ "error": { "code", "message" } }`.
 - Hạ tầng: Docker Compose, Redis, MinIO (object storage S3), Mailpit (email dev), Jitsi tự host (profile `jitsi`) cho phòng học video, GitHub Actions.
 - Contract-first: mọi endpoint được khai báo trong `contracts/<service>.yaml` (OpenAPI 3) trước khi code.
@@ -75,7 +76,7 @@ python3 scripts/seed_verification_demo.py   # 5 mentor ở các bước xác th�
 Mở <http://localhost:3000> (hoặc cổng `FRONTEND_PORT` trong `.env`). Health check:
 
 ```bash
-for p in 8081 8082 8083 8084 8085 8090 8091; do curl -s localhost:$p/health; echo; done
+for p in 8080 8081 8082 8083 8084 8085 8090 8091; do curl -s localhost:$p/health; echo; done
 ```
 
 Tài khoản demo (mật khẩu `Demo@123`): mentee `mentee@demo.local`, `mentee.frontend@demo.local`; mentor đã duyệt `mentor.java@demo.local`, `mentor.node@demo.local`,
@@ -118,5 +119,5 @@ frontend/                 Next.js 14 + TypeScript (src/app = trang, src/features
 - Thanh toán là sandbox (MoMo test, VNPay sandbox), chưa thử cổng thật; học phí chỉ trả từ ví.
 - Nhận dạng giọng nói trong xác thực mentor phụ thuộc trình duyệt (Chrome, Edge ổn); thiếu văn bản thì câu đó chuyển admin xem video.
 - File (CV, video xác thực, ảnh đại diện, ảnh bìa blog, file đính kèm) lưu ở MinIO (API chuẩn S3) trong docker compose; muốn dùng AWS S3 / Cloudflare R2 chỉ đổi biến `S3_*`. Tin nhắn vẫn nằm trong Postgres. Chưa mã hoá phía server và chưa có dọn dẹp file mồ côi khi xoá hội thoại.
-- Không có API Gateway riêng; `.env.example` và code có bí mật mặc định cho dev (`JWT_SECRET`, `INTERNAL_API_KEY`, mật khẩu CSDL) — bắt buộc thay khi triển khai thật.
+- API Gateway (`gateway-service`) chỉ lưu trạng thái circuit breaker in-memory — nhiều instance không đồng bộ trạng thái với nhau; đủ cho môi trường single-instance hiện tại. `.env.example` và code có bí mật mặc định cho dev (`JWT_SECRET`, `INTERNAL_API_KEY`, mật khẩu CSDL) — bắt buộc thay khi triển khai thật.
 - CV xoá được nhưng chưa có thời hạn lưu tự động và mã hoá khi lưu.
