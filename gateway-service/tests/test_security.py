@@ -13,10 +13,12 @@ _SECRET = "dev-only-secret-change-me-0123456789-abcdefghijklmnopqrstuvwxyz"
 _ALG = "HS256"
 
 
-def _make_token(sub="user-123", roles=None, exp_delta=3600, secret=_SECRET) -> str:
+def _make_token(sub="user-123", role="MENTEE", exp_delta=3600, secret=_SECRET, typ="access") -> str:
+    """Giống access token auth-service phát (TokenService): claim `role` đơn và `typ=access`."""
     payload = {
         "sub": sub,
-        "roles": roles or ["ROLE_MENTEE"],
+        "role": role,
+        "typ": typ,
         "email": "test@example.com",
         "iat": int(time.time()),
         "exp": int(time.time()) + exp_delta,
@@ -40,6 +42,19 @@ def test_refresh_is_public():
 def test_profile_is_not_public():
     assert not is_public("/api/profile/me")
 
+def test_media_loaded_by_browser_tags_is_public():
+    assert is_public("/api/profile/avatars/b052e84a-a848-474e-a74d-6fbb1819dfe7")
+    assert is_public("/api/learning/blog/covers/abc.jpg")
+    assert is_public("/api/ai/verification/videos/123/stream")
+    assert is_public("/api/ai/verification/answer-videos/123/stream")
+    assert is_public("/api/profile/mentor/123/domains/public")
+
+def test_neighbours_of_public_media_stay_protected():
+    assert not is_public("/api/profile/123/avatar")
+    assert not is_public("/api/ai/verification/videos/123/play-token")
+    assert not is_public("/api/ai/verification/videos/123/stream/extra")
+    assert not is_public("/api/profile/mentor/123/domains")
+
 def test_internal_path_detected():
     assert is_internal("/api/auth/internal/users")
 
@@ -57,7 +72,7 @@ def test_valid_token_returns_claims(monkeypatch):
     claims = decode_token(f"Bearer {token}")
     assert isinstance(claims, TokenClaims)
     assert claims.user_id == "user-123"
-    assert "ROLE_MENTEE" in claims.roles
+    assert claims.roles == ["MENTEE"]
 
 
 def test_no_authorization_returns_none():
@@ -91,15 +106,24 @@ def test_malformed_token_raises(monkeypatch):
         decode_token("Bearer notavalidjwt")
 
 
-def test_roles_as_string_converted_to_list(monkeypatch):
-    """Nếu payload roles là string đơn, phải wrap thành list."""
+def test_legacy_roles_list_still_accepted(monkeypatch):
+    """Token mang `roles` dạng list (định dạng cũ) vẫn đọc được."""
     monkeypatch.setattr(security.settings, "jwt_secret", _SECRET)
-    payload = {
-        "sub": "u1",
-        "roles": "ROLE_MENTOR",   # string, không phải list
-        "exp": int(time.time()) + 3600,
-    }
-    token = jwt.encode(payload, _SECRET, algorithm=_ALG)
-    claims = decode_token(f"Bearer {token}")
-    assert isinstance(claims.roles, list)
-    assert "ROLE_MENTOR" in claims.roles
+    payload = {"sub": "u1", "typ": "access", "roles": ["MENTOR", "ADMIN"], "exp": int(time.time()) + 3600}
+    claims = decode_token(f"Bearer {jwt.encode(payload, _SECRET, algorithm=_ALG)}")
+    assert claims.roles == ["MENTOR", "ADMIN"]
+
+
+@pytest.mark.parametrize("typ", ["live-answer-video", "refresh", None])
+def test_non_access_token_rejected(monkeypatch, typ):
+    """Token khác ký cùng JWT_SECRET (vd. token xem video) không được dùng làm Bearer."""
+    monkeypatch.setattr(security.settings, "jwt_secret", _SECRET)
+    with pytest.raises(AuthError, match="access token"):
+        decode_token(f"Bearer {_make_token(typ=typ)}")
+
+
+def test_token_without_exp_rejected(monkeypatch):
+    monkeypatch.setattr(security.settings, "jwt_secret", _SECRET)
+    token = jwt.encode({"sub": "u1", "typ": "access", "role": "MENTEE"}, _SECRET, algorithm=_ALG)
+    with pytest.raises(AuthError, match="không hợp lệ"):
+        decode_token(f"Bearer {token}")

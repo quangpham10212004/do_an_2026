@@ -147,3 +147,51 @@ async def test_redis_error_falls_back_to_inmemory():
     # Phải trả kết quả hợp lệ, không raise exception
     assert isinstance(result, RateLimitResult)
     assert result.allowed
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Test: request bị từ chối không bị đếm, reset_after đúng thời gian thật
+# ─────────────────────────────────────────────────────────────────────────────
+
+async def _bucket_total(r, key):
+    keys = [k async for k in r.scan_iter(f"gateway:rl:{key}:*")]
+    return sum(int(v) for v in await r.mget(*keys)) if keys else 0
+
+
+@pytest.mark.asyncio
+async def test_rejected_requests_are_not_counted(fake_redis):
+    """Client thử lại khi bị chặn không tự kéo dài thời gian bị khoá."""
+    for _ in range(5):
+        await check_rate_limit(fake_redis, "ip:retry", limit=5, window=60)
+    for _ in range(10):
+        assert not (await check_rate_limit(fake_redis, "ip:retry", limit=5, window=60)).allowed
+    assert await _bucket_total(fake_redis, "ip:retry") == 5
+
+
+@pytest.mark.asyncio
+async def test_reset_after_reports_real_wait(fake_redis):
+    """Bị chặn ngay sau khi dùng hết quota → phải chờ gần hết cửa sổ, không phải 1 giây."""
+    for _ in range(5):
+        await check_rate_limit(fake_redis, "ip:wait", limit=5, window=60)
+    blocked = await check_rate_limit(fake_redis, "ip:wait", limit=5, window=60)
+    assert 59 <= blocked.reset_after <= 60
+
+
+def test_inmemory_rejected_not_counted_and_reset_after():
+    w = InMemoryWindow()
+    for _ in range(3):
+        w.check_and_increment("mem-wait", limit=3, window=30)
+    for _ in range(5):
+        blocked = w.check_and_increment("mem-wait", limit=3, window=30)
+    assert not blocked.allowed
+    assert 29 <= blocked.reset_after <= 30
+    assert sum(w._buckets["mem-wait"].values()) == 3
+
+
+def test_decide_frees_only_as_many_old_buckets_as_needed():
+    """Cửa sổ 10s, giới hạn 3: 2 request ở giây 100, 1 ở giây 105, bây giờ là giây 106.
+    Cần bớt 1 request → bucket giây 100 rời cửa sổ ở giây 110 → chờ 4 giây."""
+    from app.rate_limiter import _decide
+    result = _decide({100: 2, 105: 1}, now=106, limit=3, window=10)
+    assert not result.allowed
+    assert result.reset_after == 4

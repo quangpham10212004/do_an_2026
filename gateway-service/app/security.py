@@ -6,6 +6,7 @@ Public paths (không cần JWT): /api/auth/login, /api/auth/register, ...
 Internal paths (/internal/**): được chặn hoàn toàn, không bao giờ forward.
 """
 import logging
+import re
 from dataclasses import dataclass
 
 import jwt
@@ -27,6 +28,21 @@ PUBLIC_PREFIXES: tuple[str, ...] = (
     "/api/auth/forgot-password",
     "/api/auth/reset-password",
     "/health",
+    # Khớp app.security.public-paths của từng service: thẻ <img>, link giới thiệu
+    # và callback cổng thanh toán không gửi Authorization header.
+    "/api/profile/avatars/",
+    "/api/learning/blog/covers/",
+    "/api/payment/referrals/codes/",
+    "/api/payment/momo/ipn",
+    "/api/payment/vnpay/ipn",
+)
+
+# Path có tham số ở giữa. Video stream được ai-service bảo vệ bằng token ký trong
+# query (?token=), vì thẻ <video> không gửi Authorization header.
+PUBLIC_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"^/api/profile/mentor/[^/]+/domains/public$"),
+    re.compile(r"^/api/ai/verification/videos/[^/]+/stream$"),
+    re.compile(r"^/api/ai/verification/answer-videos/[^/]+/stream$"),
 )
 
 
@@ -44,7 +60,7 @@ class AuthError(Exception):
 
 
 def is_public(path: str) -> bool:
-    return any(path.startswith(p) for p in PUBLIC_PREFIXES)
+    return any(path.startswith(p) for p in PUBLIC_PREFIXES) or any(p.match(path) for p in PUBLIC_PATTERNS)
 
 
 def is_internal(path: str) -> bool:
@@ -69,16 +85,22 @@ def decode_token(authorization: str | None) -> TokenClaims | None:
             token,
             settings.jwt_secret,
             algorithms=[_ALGORITHM],
-        )
-        roles = payload.get("roles", [])
-        if isinstance(roles, str):
-            roles = [roles]
-        return TokenClaims(
-            user_id=str(payload.get("sub", "")),
-            roles=roles,
-            email=payload.get("email", ""),
+            options={"require": ["exp", "sub"]},
         )
     except jwt.ExpiredSignatureError:
         raise AuthError("Token đã hết hạn")
     except jwt.InvalidTokenError as e:
         raise AuthError(f"Token không hợp lệ: {e}")
+    # Cùng JWT_SECRET còn ký token khác (vd. token xem video `live-answer-video`);
+    # chỉ access token của auth-service mới được dùng làm Bearer.
+    if payload.get("typ") != "access":
+        raise AuthError("Token không phải access token")
+    # auth-service ghi một vai trò ở claim `role`; vẫn nhận `roles` (list) cho tương thích.
+    roles = payload.get("role") or payload.get("roles") or []
+    if isinstance(roles, str):
+        roles = [roles]
+    return TokenClaims(
+        user_id=str(payload["sub"]),
+        roles=list(roles),
+        email=payload.get("email", ""),
+    )

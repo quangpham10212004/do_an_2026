@@ -43,6 +43,9 @@ class Settings(BaseSettings):
 
     # --- Proxy ---
     proxy_timeout: float = 30.0          # giây timeout gọi upstream
+    # ai-service gọi DeepSeek (tối đa 60 giây) và chép lời (tối đa 90 giây) ngay trong request,
+    # nên cần lâu hơn mặc định; cắt sớm thì client nhận 504 dù ai-service vẫn đang xử lý.
+    ai_proxy_timeout: float = 120.0
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 
@@ -54,11 +57,18 @@ UPSTREAM: dict[str, str] = {
     "auth":      settings.auth_service_url,
     "profile":   settings.profile_service_url,
     "mentoring": settings.mentoring_service_url,
+    # /api/notifications/** do mentoring-service phục vụ (sở hữu thông báo)
+    "notifications": settings.mentoring_service_url,
     "payment":   settings.payment_service_url,
     "learning":  settings.learning_service_url,
     "matching":  settings.matching_service_url,
     "ai":        settings.ai_service_url,
 }
+
+
+def timeout_for(service: str) -> float:
+    """Timeout gọi upstream theo service."""
+    return settings.ai_proxy_timeout if service == "ai" else settings.proxy_timeout
 
 # Cảnh báo khi dùng bí mật dev trong production
 if settings.app_env == "prod":

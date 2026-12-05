@@ -383,6 +383,7 @@ services:
       CB_FAILURE_THRESHOLD: ${CB_FAILURE_THRESHOLD:-5}
       CB_RECOVERY_SECONDS: ${CB_RECOVERY_SECONDS:-30}
       PROXY_TIMEOUT: ${PROXY_TIMEOUT:-30.0}
+      AI_PROXY_TIMEOUT: ${AI_PROXY_TIMEOUT:-120.0}   # ai-service gọi DeepSeek/chép lời ngay trong request
     depends_on:
       auth-service: { condition: service_healthy }
       profile-service: { condition: service_healthy }

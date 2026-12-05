@@ -90,3 +90,27 @@ def test_status_returns_all_services(registry):
     s = registry.status()
     assert "matching" in s
     assert s["matching"] == State.CLOSED.value  # chưa đủ 3 lỗi
+
+
+def test_half_open_lets_only_one_probe_through(registry):
+    """HALF_OPEN chỉ cho 1 request thử; các request khác vẫn bị chặn tới khi có kết quả."""
+    for _ in range(3):
+        registry.record_failure("ai")
+    time.sleep(0.15)
+    assert not registry.is_open("ai")   # request thử
+    assert registry.is_open("ai")       # request thứ hai bị chặn
+    assert registry.is_open("ai")
+    registry.record_success("ai")
+    assert not registry.is_open("ai")
+    assert not registry.is_open("ai")   # CLOSED: cho qua bình thường
+
+
+def test_stuck_probe_allows_another_after_recovery(registry):
+    """Request thử không bao giờ ghi nhận kết quả (vd. client ngắt) thì không khoá service mãi."""
+    for _ in range(3):
+        registry.record_failure("ai")
+    time.sleep(0.15)
+    assert not registry.is_open("ai")   # request thử bị treo
+    assert registry.is_open("ai")
+    time.sleep(0.15)
+    assert not registry.is_open("ai")   # quá recovery → cho request thử khác
