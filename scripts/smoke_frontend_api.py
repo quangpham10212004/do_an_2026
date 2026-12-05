@@ -99,7 +99,7 @@ def main():
     if convs:
         cid = convs[0]["id"] if isinstance(convs, list) else None
         if cid:
-            other = convs[0].get("otherUserId") or mentor["userId"]
+            other = convs[0].get("counterpartId") or mentor["userId"]
             check("hiện diện", "GET", f"/api/mentoring/conversations/{cid}/presence/{other}", mt, shape=lambda d: "online" in d)
             check("đính kèm", "GET", f"/api/mentoring/conversations/{cid}/attachments", mt, shape=lambda d: isinstance(d, list))
             check("trạng thái tắt thông báo", "GET", f"/api/mentoring/conversations/{cid}/mute", mt, shape=lambda d: "muted" in d)

@@ -435,7 +435,7 @@ FOLLOWS = [
     ("mentor.java@demo.local", ["mentor.react@demo.local", "mentor.devops@demo.local", "mentee@demo.local"]),
     ("mentor.react@demo.local", ["mentor.java@demo.local", "mentee.frontend@demo.local"]),
     ("mentor.devops@demo.local", ["mentor.java@demo.local", "mentor.data@demo.local"]),
-    ("mentor.data@demo.local", ["mentor.java@demo.local", "mentor.python@demo.local"]),
+    ("mentor.data@demo.local", ["mentor.java@demo.local"]),
     ("mentor.python@demo.local", ["mentor.java@demo.local", "mentor.data@demo.local", "mentor.node@demo.local"]),
     ("mentor.node@demo.local", ["mentor.react@demo.local", "mentor.java@demo.local"]),
 ]
