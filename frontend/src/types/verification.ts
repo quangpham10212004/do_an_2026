@@ -106,7 +106,7 @@ export interface VerifyInterview {
 
 export interface VerifyAnswerInput {
   questionId: string;
-  /** Văn bản nhận dạng từ giọng nói (có thể rỗng nếu trình duyệt không hỗ trợ). */
+  /** Bản chép lời ứng viên từ phiên GPT-Live. */
   transcript: string;
   durationSeconds: number;
   /** Đoạn video+âm thanh của câu trả lời. */

@@ -10,10 +10,10 @@ from fastapi import UploadFile
 from app import config, errors
 from app.clients import mentoring, profile
 from app.db import get_pool
-from app.interview import engine
+from app.interview import engine, voice
 from app.interview.models import InterviewContext, TurnRecord
 from app.security import AuthUser
-from app.verification import live, media_storage
+from app.verification import live, live_voice, media_storage
 
 log = logging.getLogger(__name__)
 TRACK_QUERY = "SELECT * FROM mentor_assessment_tracks WHERE id=$1 AND cancelled_at IS NULL"
@@ -267,6 +267,23 @@ async def get_interview(user: AuthUser, interview_id: UUID) -> dict:
     if expired:
         await try_sync(interview["track_id"])
     return live.interview_view(interview, json.loads(interview["details"]))
+
+
+async def connect_voice(user: AuthUser, interview_id: UUID, question_id: UUID, sdp: str, consent: bool) -> dict:
+    voice.require_consent(consent)
+    pool = await get_pool()
+    interview = await _owned_interview(pool, interview_id, user.user_id)
+    await find_track(pool, interview["track_id"], user.user_id)
+    if interview["status"] != "IN_PROGRESS" or interview["resume_deadline"] <= live.now():
+        raise conflict("Buổi phỏng vấn đã kết thúc hoặc quá hạn.", "INTERVIEW_CLOSED")
+    details = json.loads(interview["details"])
+    question = live.question_view(details["plan"], details["index"])
+    if details["remaining"] <= 0:
+        raise conflict("Buổi phỏng vấn đã hết giờ.", "INTERVIEW_CLOSED")
+    if question is None or question["id"] != str(question_id):
+        raise conflict("Câu hỏi này không còn là câu hiện tại.", "QUESTION_MISMATCH")
+    opening = details["turns"][-1]["text"] if details["index"] == 0 else question["text"]
+    return {"answerSdp": await live_voice.connect(user.user_id, sdp, opening)}
 
 
 async def _read_media(media: UploadFile | None) -> tuple[bytes, str] | None:

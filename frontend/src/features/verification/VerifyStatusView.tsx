@@ -47,7 +47,7 @@ function StartCard({ track, rules, note }: { track: VerifyTrack; rules: VerifyRu
       <h2>Phỏng vấn AI trực tiếp · {track.domain}</h2>
       {note}
       <p className="mt-2 text-small leading-relaxed text-ink-muted">
-        AI hỏi theo từng chủ đề của lĩnh vực, bạn trả lời trực tiếp bằng giọng nói và hệ thống quay video cả buổi. AI nghe xong sẽ nhận xét và hỏi tiếp câu phù hợp.
+        AI hỏi theo từng chủ đề của lĩnh vực. Bạn trả lời trực tiếp bằng giọng nói và hệ thống ghi hình câu trả lời. Sau khi bạn xác nhận đã trả lời xong, AI sẽ nhận xét và hỏi tiếp.
       </p>
       <div className="vf-tiles">
         <div className="vf-tile"><b>~{rules.maxMinutes}</b><span>phút tối đa</span></div>
@@ -64,7 +64,7 @@ function StartCard({ track, rules, note }: { track: VerifyTrack; rules: VerifyRu
       )}
       <ul className="vf-list">
         <li>Nói tự nhiên, rõ ràng. Có thể nhờ AI nhắc lại câu hỏi nhưng không được dùng người khác trả lời thay</li>
-        <li>Hệ thống ghi hình và ghi âm cả buổi để chấm điểm; video được lưu cho quản trị viên xem lại khi cần</li>
+        <li>Âm thanh cuộc trò chuyện do OpenAI xử lý. Video câu trả lời được lưu cho quản trị viên xem lại khi cần</li>
         <li>Bị gián đoạn giữa chừng: tiếp tục được trong {rules.resumeHours} giờ, quá hạn thì lượt này tính là không hoàn thành</li>
         <li>Không đạt: được phỏng vấn lại sau {rules.retakeDays} ngày. Kết quả chưa rõ ràng sẽ chuyển quản trị viên xem xét</li>
       </ul>

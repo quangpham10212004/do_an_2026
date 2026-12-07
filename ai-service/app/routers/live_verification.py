@@ -34,6 +34,14 @@ class HeartbeatInput(Input):
     remainingSeconds: float = Field(ge=0)
 
 
+class VoiceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    questionId: UUID
+    sdp: str = Field(min_length=1, max_length=65536, pattern=r"^v=0\r?\n")
+    consentExternalAi: bool
+
+
 class DecisionInput(Input):
     decision: Literal["APPROVE", "REJECT"]
     note: str = Field(default="", max_length=4000)
@@ -58,6 +66,11 @@ async def start(body: StartInput, user: AuthUser = Mentor):
 @router.get(M + "/interviews/{interview_id}")
 async def interview(interview_id: UUID, user: AuthUser = Mentor):
     return await service.get_interview(user, interview_id)
+
+
+@router.post(M + "/interviews/{interview_id}/voice-session")
+async def connect_voice(interview_id: UUID, body: VoiceInput, user: AuthUser = Mentor) -> dict:
+    return await service.connect_voice(user, interview_id, body.questionId, body.sdp, body.consentExternalAi)
 
 
 @router.post(M + "/interviews/{interview_id}/answers")
