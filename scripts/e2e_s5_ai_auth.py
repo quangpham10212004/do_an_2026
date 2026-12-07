@@ -86,7 +86,7 @@ def us43(ctx):
     status, code = error_code(lambda: call("POST", f"{AI}/api/ai/interviews/{iv2['id']}/voice-transcript",
                                            voice_transcript(iv2["maxTurns"], STRONG), token=idle["accessToken"]))
     check("US-43", "Quá thời lượng phiên → 409 INTERVIEW_ABANDONED", status == 409 and code == "INTERVIEW_ABANDONED", (status, code))
-    e = call("GET", f"{AI}/api/ai/verification/status", token=idle["accessToken"])
+    e = call("GET", f"{AI}/api/ai/verification/legacy-status", token=idle["accessToken"])
     check("US-43", "Buổi bỏ dở tính là 1 lần thất bại (còn 1 lần)", e["attemptsUsed"] == 1 and e["attemptsLeft"] == 1, e)
     iv3 = start(idle)
     check("US-43", "Bắt đầu được buổi mới ngay (không thời gian chờ)", iv3["id"] != iv2["id"] and iv3["status"] == "IN_PROGRESS")

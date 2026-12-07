@@ -21,7 +21,7 @@ def mentor_id():
 
 
 def status_of(client, mentor_id):
-    return client.get("/api/ai/verification/status", headers=auth(mentor_id, "MENTOR")).json()
+    return client.get("/api/ai/verification/legacy-status", headers=auth(mentor_id, "MENTOR")).json()
 
 
 def post_transcript(client, mentor_id, interview, text=STRONG_ANSWER):

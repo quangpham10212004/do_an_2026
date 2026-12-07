@@ -57,7 +57,7 @@ def finish(token, answer=WEAK):
 
 
 def eligibility(token):
-    return call("GET", f"{AI}/api/ai/verification/status", token=token)
+    return call("GET", f"{AI}/api/ai/verification/legacy-status", token=token)
 
 
 def review(admin, interview, decision, note=None):
