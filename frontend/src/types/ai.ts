@@ -288,6 +288,8 @@ export interface Cv {
   /** US-20: null = chưa duyệt kết quả parse (chatbot chưa bắt đầu). */
   confirmedFields: ConfirmedCvFields | null;
   confirmedAt: IsoDateTime | null;
+  /** Cảnh báo an toàn: PROMPT_INJECTION = CV có câu lệnh nhắm vào AI (đã bị bỏ qua, chỉ dùng rule-based). */
+  warnings?: string[];
   createdAt: IsoDateTime;
 }
 

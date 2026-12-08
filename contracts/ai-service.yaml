@@ -356,6 +356,12 @@ components:
           nullable: true
           description: US-20 — null = người dùng chưa duyệt kết quả parse (chatbot chưa bắt đầu)
         confirmedAt: { type: string, format: date-time, nullable: true }
+        warnings:
+          type: array
+          items: { type: string, enum: [PROMPT_INJECTION] }
+          description: >-
+            Cảnh báo an toàn của CV. PROMPT_INJECTION = CV có câu lệnh nhắm vào AI (kể cả chữ ẩn): CV này chỉ được parse
+            bằng RULE_BASED và các chuỗi đáng ngờ đã bị loại khỏi kết quả. Rỗng sau khi văn bản gốc bị xoá (US-45).
         createdAt: { type: string, format: date-time }
     ConfirmedFields:
       type: object

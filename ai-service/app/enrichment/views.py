@@ -7,6 +7,7 @@ import asyncpg
 from pydantic import Field, StringConstraints
 
 from app.cv.models import ConfirmedFields, ParsedCv
+from app.cv import safety
 from app.cv.repository import confirmed_of, parsed_of
 from app.enrichment.models import SLOT_LABELS
 from app.schemas import CamelModel
@@ -21,6 +22,8 @@ class CvView(CamelModel):
     # US-20: null = người dùng chưa duyệt kết quả parse (chatbot chưa bắt đầu)
     confirmed_fields: ConfirmedFields | None = None
     confirmed_at: datetime | None = None
+    # Cảnh báo an toàn của CV, ví dụ PROMPT_INJECTION (CV có câu lệnh nhắm vào AI; đã bị bỏ qua, chỉ dùng rule-based)
+    warnings: list[str] = []
     created_at: datetime
 
 
@@ -98,7 +101,8 @@ class GoalInput(CamelModel):
 def cv_view(cv: asyncpg.Record) -> CvView:
     return CvView(id=cv["id"], file_name=cv["file_name"], engine=cv["engine"], parsed=parsed_of(cv),
                   consent_external_ai=cv["consent_external_ai"], confirmed_fields=confirmed_of(cv),
-                  confirmed_at=cv["confirmed_at"], created_at=cv["created_at"])
+                  confirmed_at=cv["confirmed_at"], warnings=safety.scan(cv["raw_text"]),
+                  created_at=cv["created_at"])
 
 
 def conversation_view(conversation: asyncpg.Record, messages: list[asyncpg.Record],

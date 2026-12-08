@@ -103,6 +103,12 @@ export default function CvReview({ cv, busy, onConfirm, submitLabel, footerExtra
         />
         <CardBody className="flex flex-col gap-5">
           <Alert>{error}</Alert>
+          {cv.warnings?.includes("PROMPT_INJECTION") && (
+            <Alert tone="info">
+              CV có đoạn văn bản giống câu lệnh gửi cho AI (có thể là chữ ẩn). Chúng tôi đã bỏ qua đoạn đó và chỉ dùng bộ trích xuất
+              không gửi ra ngoài. Hãy kiểm tra kỹ các mục bên dưới.
+            </Alert>
+          )}
           <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
             <Field label="Vai trò hiện tại" id="cvr-role">
               <Input id="cvr-role" value={role} maxLength={120} onChange={(e) => setRole(e.target.value)} placeholder="Ví dụ: Junior Backend Developer" />
