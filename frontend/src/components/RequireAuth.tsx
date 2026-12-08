@@ -9,17 +9,18 @@ import { Alert, Loading } from "./ui";
 /** Bảo vệ trang: yêu cầu đăng nhập và (tuỳ chọn) đúng vai trò. */
 interface RequireAuthProps {
   roles?: Role[];
+  loginHref?: string;
   /** Nội dung trang, hoặc hàm nhận người dùng đã đăng nhập (chắc chắn khác null). */
   children: ReactNode | ((user: SessionUser) => ReactNode);
 }
 
-export default function RequireAuth({ roles, children }: RequireAuthProps) {
+export default function RequireAuth({ roles, loginHref = "/login", children }: RequireAuthProps) {
   const { ready, user } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (ready && !user) router.replace("/login");
-  }, [ready, user, router]);
+    if (ready && !user) router.replace(loginHref);
+  }, [ready, user, router, loginHref]);
 
   if (!ready || !user) return <Loading />;
   if (roles && !roles.includes(user.role)) {

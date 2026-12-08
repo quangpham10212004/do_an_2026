@@ -22,7 +22,9 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const res = await login(email, password);
-      router.push(homePathFor(res.role));
+      const next = new URLSearchParams(window.location.search).get("next");
+      const isBlogLink = next && /^\/blog(?:\/[a-z0-9-]+)?$/.test(next);
+      router.push(isBlogLink ? next : homePathFor(res.role));
     } catch (err) {
       setError(errorMessage(err));
     } finally {

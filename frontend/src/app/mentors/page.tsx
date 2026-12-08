@@ -4,8 +4,9 @@ import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import RequireAuth from "@/components/RequireAuth";
+import WorkspaceHeading from "@/components/shell/WorkspaceHeading";
 import { BadgeCheck, ChevronLeft, ChevronRight, Search, SlidersHorizontal, Sparkles, Star, Users, X } from "lucide-react";
-import { Alert, Avatar, Badge, Button, ButtonLink, Checkbox, Chip, Chips, EmptyState, Input, Loading, PageHeader, Select, StatusBadge } from "@/components/ui";
+import { Alert, Avatar, Badge, Button, ButtonLink, Checkbox, Chip, Chips, EmptyState, Input, Loading, Select, StatusBadge } from "@/components/ui";
 import FilterSheet from "@/features/matching/FilterSheet";
 import FindMentorTabs from "@/features/matching/FindMentorTabs";
 import { findxApi, type MentorExtra } from "@/features/findx/api";
@@ -221,127 +222,123 @@ function MentorBrowser({ user }: { user: SessionUser }) {
 
   return (
     <>
-      <PageHeader
+      <WorkspaceHeading
         title={user.role === "MENTEE" ? "Tìm mentor" : "Danh sách mentor"}
-        description={isAdmin ? "Tra cứu toàn bộ hồ sơ mentor trên hệ thống." : "Mentor đã qua phỏng vấn AI xác thực năng lực. Lọc theo lĩnh vực, ngân sách, lịch học hoặc tìm theo tên."}
-      />
-      {user.role === "MENTEE" && <FindMentorTabs current="mentors" />}
+        description={isAdmin ? "Tra cứu toàn bộ hồ sơ mentor trên hệ thống." : "Tìm mentor đã xác thực theo lĩnh vực, ngân sách hoặc lịch học của bạn."}
+      >
+        <form className="workspace-search" role="search" onSubmit={submit}>
+          <Input type="search" aria-label="Tìm mentor" placeholder="Tên hoặc giới thiệu" value={keyword} maxLength={100} onChange={(e) => setKeyword(e.target.value)} />
+          <Button type="submit" className="workspace-directory-submit" icon={Search} aria-label="Tìm">
+            <span>Tìm</span>
+          </Button>
+          <Button type="button" className="workspace-mobile-filter" icon={SlidersHorizontal} aria-expanded={sheet} onClick={() => setSheet((open) => !open)}>
+            Lọc{chips.length > 0 && ` · ${chips.length}`}
+          </Button>
+        </form>
+      </WorkspaceHeading>
+      <div className="workspace-container workspace-content workspace-directory">
+        {user.role === "MENTEE" && <FindMentorTabs current="mentors" />}
 
-      <form className="mb-bar" role="search" onSubmit={submit}>
-        <div className="mb-search">
-          <Search aria-hidden="true" />
-          <input type="search" aria-label="Tìm mentor" placeholder="Tên hoặc giới thiệu" value={keyword} maxLength={100} onChange={(e) => setKeyword(e.target.value)} />
-        </div>
-        <button type="button" className="mb-filter-btn" aria-haspopup="dialog" aria-expanded={sheet} onClick={() => setSheet(true)}>
-          <SlidersHorizontal aria-hidden="true" />Lọc{chips.length > 0 && ` · ${chips.length}`}
-        </button>
-      </form>
-
-      <div className="pf-grid" style={{ marginTop: 0 }}>
-        <aside className="pf-side" aria-label="Bộ lọc" style={{ flexBasis: 240, maxWidth: 280 }}>
-          <FilterSheet open={sheet} onClose={closeSheet} onClear={filtered ? clearAll : undefined} always className="mb-sheet">
-            <form className="flex flex-col gap-5" onSubmit={(e) => { submit(e); closeSheet(); }}>
-              <div className="mb-desk relative">
-                <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-subtle" />
-                <Input type="search" placeholder="Tìm theo tên hoặc giới thiệu" aria-label="Từ khoá" value={keyword} maxLength={100}
-                  onChange={(e) => setKeyword(e.target.value)} className="pl-9" />
-              </div>
-              <fieldset className="flex flex-col gap-1">
-                <legend className="eyebrow mb-1">Lĩnh vực</legend>
-                <Chips>
-                  <Chip selected={!domain} onClick={() => update({ q: kw, domain: "" })}>Mọi lĩnh vực</Chip>
-                  {DOMAINS.map(([v, l]) => <Chip key={v} selected={domain === v} onClick={() => update({ q: kw, domain: v })}>{l}</Chip>)}
-                </Chips>
-              </fieldset>
-              <div className="flex flex-col gap-1">
-                <label className="eyebrow mb-1" htmlFor="mb-budget">Ngân sách tối đa (đ / giờ)</label>
-                <Input id="mb-budget" type="number" min={0} step={10000} inputMode="numeric" placeholder="Để trống nếu không giới hạn" value={budgetText}
-                  onChange={(e) => setBudgetText(e.target.value)} onBlur={() => update({ q: kw, budget: String(Math.max(0, Number(budgetText) || 0) || "") })} />
-              </div>
-              <fieldset className="flex flex-col gap-1">
-                <legend className="eyebrow mb-1">Buổi học</legend>
-                <Chips>{TOD.map(([v, l]) => <Chip key={v} selected={tod === v} onClick={() => update({ q: kw, tod: tod === v ? "" : v })}>{l}</Chip>)}</Chips>
-              </fieldset>
-              <fieldset className="flex flex-col gap-1">
-                <legend className="eyebrow mb-1">Ngày học</legend>
-                <Chips>{[1, 2, 3, 4, 5, 6, 7].map((d) => <Chip key={d} selected={days.includes(d)} onClick={() => toggleDay(d)}>{DAYS[d]}</Chip>)}</Chips>
-              </fieldset>
-              <fieldset className="flex flex-col gap-1">
-                <legend className="eyebrow mb-1">Loại phiên</legend>
-                <Chips>
-                  {(Object.keys(SESSION_TYPE_LABELS) as SessionType[]).map((t) => (
-                    <Chip key={t} selected={type === t} onClick={() => update({ q: kw, type: type === t ? "" : t })}>{SESSION_TYPE_LABELS[t]}</Chip>
-                  ))}
-                </Chips>
-              </fieldset>
-              <fieldset className="flex flex-col gap-1">
-                <legend className="eyebrow mb-1">Đánh giá tối thiểu</legend>
-                <Chips>{RATINGS.map((r) => <Chip key={r} selected={minRating === r} onClick={() => update({ q: kw, rating: minRating === r ? "" : String(r) })}>★ {String(r).replace(".", ",")}+</Chip>)}</Chips>
-              </fieldset>
-              <fieldset className="flex flex-col gap-1">
-                <legend className="eyebrow mb-1">Ngôn ngữ</legend>
-                <Chips>
-                  {(Object.keys(LANGUAGE_LABELS) as LanguageCode[]).map((l) => (
-                    <Chip key={l} selected={lang === l} onClick={() => update({ q: kw, lang: lang === l ? "" : l })}>{LANGUAGE_LABELS[l]}</Chip>
-                  ))}
-                </Chips>
-              </fieldset>
-              <Checkbox label="Chỉ mentor còn chỗ" checked={openOnly} onChange={(e) => update({ q: kw, open: e.target.checked ? "1" : "" })} />
-              {isAdmin && (
-                <Checkbox label="Gồm cả mentor chưa xác thực" checked={includeUnverified} onChange={(e) => update({ all: e.target.checked ? "1" : "" })} />
-              )}
-              <Button type="submit" variant="primary" block className="mb-desk-only">Tìm</Button>
-              <div className="mb-sheet-foot">
-                <Button variant="primary" block onClick={closeSheet}>{all ? `Xem ${result.length} mentor` : "Xem kết quả"}</Button>
-              </div>
-            </form>
-          </FilterSheet>
-        </aside>
-        <div className="pf-main" style={{ flexBasis: 560 }}>
-          {all === undefined && <Loading text="Đang tải danh sách mentor…" />}
-          {error && (
-            <Alert action={<Button size="sm" variant="ghost" onClick={() => setReloadKey((k) => k + 1)}>Thử lại</Button>}>
-              {error || "Không tải được danh sách mentor."}
-            </Alert>
-          )}
-          {all && (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="mb-count"><b>{result.length} mentor</b>{filtered ? " phù hợp bộ lọc" : ""}</div>
-                <label className="flex items-center gap-2 text-small text-ink-muted">
-                  Sắp xếp
-                  <Select aria-label="Sắp xếp" value={sort} onChange={(e) => update({ q: kw, sort: e.target.value === "rating" ? "" : e.target.value })} style={{ minHeight: 44 }}>
-                    {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </Select>
-                </label>
-              </div>
-              {filtered && (
-                <div className="mb-chips" aria-label="Bộ lọc đang bật">
-                  {chips.map(([label, text, clear]) => (
-                    <button key={label} type="button" className="find-fchip" aria-label={`Bỏ bộ lọc ${label}: ${text}`}
-                      onClick={() => { if ("q" in clear) setKeyword(""); update({ q: kw, ...clear }); }}>{text}<X aria-hidden="true" /></button>
-                  ))}
+        <div className="pf-grid workspace-directory-grid">
+          <aside className="pf-side" aria-label="Bộ lọc">
+            <FilterSheet open={sheet} onClose={closeSheet} onClear={filtered ? clearAll : undefined} always className="mb-sheet">
+              <form className="flex flex-col gap-5" onSubmit={(e) => { submit(e); closeSheet(); }}>
+                <fieldset className="flex flex-col gap-1">
+                  <legend className="eyebrow mb-1">Lĩnh vực</legend>
+                  <Chips>
+                    <Chip selected={!domain} onClick={() => update({ q: kw, domain: "" })}>Mọi lĩnh vực</Chip>
+                    {DOMAINS.map(([v, l]) => <Chip key={v} selected={domain === v} onClick={() => update({ q: kw, domain: v })}>{l}</Chip>)}
+                  </Chips>
+                </fieldset>
+                <div className="flex flex-col gap-1">
+                  <label className="eyebrow mb-1" htmlFor="mb-budget">Ngân sách tối đa (đ / giờ)</label>
+                  <Input id="mb-budget" type="number" min={0} step={10000} inputMode="numeric" placeholder="Để trống nếu không giới hạn" value={budgetText}
+                    onChange={(e) => setBudgetText(e.target.value)} onBlur={() => update({ q: kw, budget: String(Math.max(0, Number(budgetText) || 0) || "") })} />
                 </div>
-              )}
-              {shown.length === 0 ? (
-                <div className="card mb-empty">
-                  <EmptyState icon={Users} title={filtered ? "Không có mentor nào khớp bộ lọc" : "Chưa có mentor nào được xác thực"}
-                    action={filtered
-                      ? <Button size="sm" variant="primary" onClick={clearAll}>Xoá bộ lọc</Button>
-                      : user.role === "MENTEE" && <ButtonLink href="/matching" icon={Sparkles} size="sm">Thử AI Matching</ButtonLink>}>
-                    {filtered ? "Thử bỏ bớt ngày học hoặc tăng ngân sách tối đa." : "Mentor xuất hiện ở đây sau khi được quản trị viên duyệt."}
-                  </EmptyState>
+                <fieldset className="flex flex-col gap-1">
+                  <legend className="eyebrow mb-1">Buổi học</legend>
+                  <Chips>{TOD.map(([v, l]) => <Chip key={v} selected={tod === v} onClick={() => update({ q: kw, tod: tod === v ? "" : v })}>{l}</Chip>)}</Chips>
+                </fieldset>
+                <fieldset className="flex flex-col gap-1">
+                  <legend className="eyebrow mb-1">Ngày học</legend>
+                  <Chips>{[1, 2, 3, 4, 5, 6, 7].map((d) => <Chip key={d} selected={days.includes(d)} onClick={() => toggleDay(d)}>{DAYS[d]}</Chip>)}</Chips>
+                </fieldset>
+                <fieldset className="flex flex-col gap-1">
+                  <legend className="eyebrow mb-1">Loại phiên</legend>
+                  <Chips>
+                    {(Object.keys(SESSION_TYPE_LABELS) as SessionType[]).map((t) => (
+                      <Chip key={t} selected={type === t} onClick={() => update({ q: kw, type: type === t ? "" : t })}>{SESSION_TYPE_LABELS[t]}</Chip>
+                    ))}
+                  </Chips>
+                </fieldset>
+                <fieldset className="flex flex-col gap-1">
+                  <legend className="eyebrow mb-1">Đánh giá tối thiểu</legend>
+                  <Chips>{RATINGS.map((r) => <Chip key={r} selected={minRating === r} onClick={() => update({ q: kw, rating: minRating === r ? "" : String(r) })}>★ {String(r).replace(".", ",")}+</Chip>)}</Chips>
+                </fieldset>
+                <fieldset className="flex flex-col gap-1">
+                  <legend className="eyebrow mb-1">Ngôn ngữ</legend>
+                  <Chips>
+                    {(Object.keys(LANGUAGE_LABELS) as LanguageCode[]).map((l) => (
+                      <Chip key={l} selected={lang === l} onClick={() => update({ q: kw, lang: lang === l ? "" : l })}>{LANGUAGE_LABELS[l]}</Chip>
+                    ))}
+                  </Chips>
+                </fieldset>
+                <Checkbox label="Chỉ mentor còn chỗ" checked={openOnly} onChange={(e) => update({ q: kw, open: e.target.checked ? "1" : "" })} />
+                {isAdmin && (
+                  <Checkbox label="Gồm cả mentor chưa xác thực" checked={includeUnverified} onChange={(e) => update({ all: e.target.checked ? "1" : "" })} />
+                )}
+                <div className="mb-sheet-foot">
+                  <Button variant="primary" block onClick={closeSheet}>{all ? `Xem ${result.length} mentor` : "Xem kết quả"}</Button>
                 </div>
-              ) : (
-                <div className="mb-grid">
-                  {shown.map((m) => <MentorCardView key={m.userId} m={m} x={extras[m.userId]} showStatus={isAdmin} canRequest={user.role === "MENTEE"} />)}
+              </form>
+            </FilterSheet>
+          </aside>
+          <div className="pf-main">
+            {all === undefined && <Loading text="Đang tải danh sách mentor…" />}
+            {error && (
+              <Alert action={<Button size="sm" variant="ghost" onClick={() => setReloadKey((k) => k + 1)}>Thử lại</Button>}>
+                {error || "Không tải được danh sách mentor."}
+              </Alert>
+            )}
+            {all && (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="mb-count"><b>{result.length} mentor</b>{filtered ? " phù hợp bộ lọc" : ""}</div>
+                  <label className="flex items-center gap-2 text-small text-ink-muted">
+                    Sắp xếp
+                    <Select aria-label="Sắp xếp" value={sort} onChange={(e) => update({ q: kw, sort: e.target.value === "rating" ? "" : e.target.value })} style={{ minHeight: 44 }}>
+                      {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </Select>
+                  </label>
                 </div>
-              )}
-              {totalPages > 1 && (
-                <PageNav page={Math.min(page, totalPages - 1)} totalPages={totalPages} onChange={(p) => { update({ q: kw, page: p }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
-              )}
-            </>
-          )}
+                {filtered && (
+                  <div className="mb-chips" aria-label="Bộ lọc đang bật">
+                    {chips.map(([label, text, clear]) => (
+                      <button key={label} type="button" className="find-fchip" aria-label={`Bỏ bộ lọc ${label}: ${text}`}
+                        onClick={() => { if ("q" in clear) setKeyword(""); update({ q: kw, ...clear }); }}>{text}<X aria-hidden="true" /></button>
+                    ))}
+                  </div>
+                )}
+                {shown.length === 0 ? (
+                  <div className="card mb-empty">
+                    <EmptyState icon={Users} title={filtered ? "Không có mentor nào khớp bộ lọc" : "Chưa có mentor nào được xác thực"}
+                      action={filtered
+                        ? <Button size="sm" variant="primary" onClick={clearAll}>Xoá bộ lọc</Button>
+                        : user.role === "MENTEE" && <ButtonLink href="/matching" icon={Sparkles} size="sm">Thử AI Matching</ButtonLink>}>
+                      {filtered ? "Thử bỏ bớt ngày học hoặc tăng ngân sách tối đa." : "Mentor xuất hiện ở đây sau khi được quản trị viên duyệt."}
+                    </EmptyState>
+                  </div>
+                ) : (
+                  <div className="mb-grid">
+                    {shown.map((m) => <MentorCardView key={m.userId} m={m} x={extras[m.userId]} showStatus={isAdmin} canRequest={user.role === "MENTEE"} />)}
+                  </div>
+                )}
+                {totalPages > 1 && (
+                  <PageNav page={Math.min(page, totalPages - 1)} totalPages={totalPages} onChange={(p) => { update({ q: kw, page: p }); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
     </>

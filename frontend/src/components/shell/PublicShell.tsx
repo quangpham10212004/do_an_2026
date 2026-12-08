@@ -1,62 +1,97 @@
-"use client";
-
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import { Menu, X } from "lucide-react";
-import { ButtonLink } from "@/components/ui";
-import { Brand } from "./AppShell";
+import type { ReactNode } from "react";
+import BrandMark from "./BrandMark";
 
 const NAV = [
   { href: "/#tinh-nang", label: "Tính năng" },
   { href: "/#cach-hoat-dong", label: "Cách hoạt động" },
   { href: "/#vai-tro", label: "Vai trò" },
-  { href: "/blog", label: "Blog" },
+  { href: "/#blog", label: "Blog" },
+  { href: "/login", label: "Đăng nhập" },
 ];
 
-/** Khung trang công khai (giới thiệu, đăng nhập, đăng ký, khôi phục mật khẩu, điều khoản). */
-export default function PublicShell({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+const FOOTER_GROUPS = [
+  {
+    title: "Mentee",
+    links: [
+      { href: "/#mentee", label: "Lợi ích" },
+      { href: "/#cach-hoat-dong", label: "Cách hoạt động" },
+      { href: "/register?role=mentee", label: "Đăng ký" },
+    ],
+  },
+  {
+    title: "Mentor",
+    links: [
+      { href: "/#mentor", label: "Lợi ích" },
+      { href: "/#tinh-nang", label: "Xác thực mentor" },
+      { href: "/register?role=mentor", label: "Đăng ký" },
+    ],
+  },
+  {
+    title: "Khác",
+    links: [
+      { href: "/#ket-qua", label: "Về chúng tôi" },
+      { href: "/blog", label: "Blog" },
+      { href: "/terms", label: "Điều khoản" },
+      { href: "/privacy", label: "Chính sách bảo mật" },
+    ],
+  },
+];
+
+export function SiteNav() {
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="public-header">
-        <div className="public-header-inner">
-          <Brand href="/" />
-          <nav className="public-nav" aria-label="Điều hướng chính">
-            {NAV.map((n) => <Link key={n.href} href={n.href}>{n.label}</Link>)}
-          </nav>
-          <div className="flex-1" />
-          <ButtonLink href="/login" variant="ghost" className="hide-mobile">Đăng nhập</ButtonLink>
-          <ButtonLink href="/register" className="btn-highlight">Bắt đầu</ButtonLink>
-          <button
-            type="button"
-            className="btn btn-secondary btn-icon public-menu-btn"
-            aria-label={open ? "Đóng menu" : "Mở menu"}
-            aria-expanded={open}
-            aria-controls="public-menu"
-            onClick={() => setOpen((v) => !v)}
-          >
-            {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
-          </button>
+    <nav className="site-header" aria-label="Điều hướng chính">
+      <Link href="/" className="brand-link" aria-label="MentorHub Trang chủ">
+        <BrandMark />
+      </Link>
+      <div className="nav-menu">
+        {NAV.map(({ href, label }) => <Link key={href} href={href} className="nav-link">{label}</Link>)}
+        <Link href="/register" className="nav-cta">Đăng ký</Link>
+      </div>
+    </nav>
+  );
+}
+
+export function SiteFooter() {
+  return (
+    <footer className="site-footer">
+      <div className="container">
+        <div className="footer-grid">
+          <div className="footer-brand-col">
+            <Link href="/" className="brand-link" aria-label="MentorHub Trang chủ">
+              <BrandMark width={48} height={40} />
+            </Link>
+            <p className="footer-desc">
+              MentorHub là cầu nối giữa Mentee và Mentor, giúp trao đổi kiến thức, kỹ năng, và kinh nghiệm.
+            </p>
+          </div>
+          {FOOTER_GROUPS.map(({ title, links }) => (
+            <div key={title}>
+              <h3 className="footer-col-title">{title}</h3>
+              <ul className="footer-links">
+                {links.map(({ href, label }) => <li key={href}><Link href={href}>{label}</Link></li>)}
+              </ul>
+            </div>
+          ))}
         </div>
-        <nav id="public-menu" className={open ? "public-menu open" : "public-menu"} aria-label="Menu di động">
-          {NAV.map((n) => <Link key={n.href} href={n.href} onClick={() => setOpen(false)}>{n.label}</Link>)}
-          <Link href="/login" onClick={() => setOpen(false)}>Đăng nhập</Link>
-        </nav>
-      </header>
-      <main className="flex-1">{children}</main>
-      <footer className="public-footer">
-        <div className="public-footer-inner">
+
+        <div className="footer-bottom">
           <span>© 2026 MentorHub</span>
-          <span className="public-footer-links">
-            <Link href="/blog">Blog</Link>
-            <Link href="/login">Đăng nhập</Link>
-            <Link href="/register">Đăng ký</Link>
-            <Link href="/terms">Điều khoản</Link>
-            <Link href="/privacy">Chính sách bảo mật</Link>
-          </span>
+          <span>Đồ án lớp E22CNPM03 · Phạm Ngọc Quang, Đinh Quyết Thắng, Phạm Ninh Phương Thảo · GVHD Đào Ngọc Phong</span>
         </div>
-        <div className="public-footer-credit">Đồ án tốt nghiệp lớp E22CNPM03 · Phạm Ngọc Quang, Đinh Quyết Thắng, Phạm Ninh Phương Thảo · GVHD: Đào Ngọc Phong</div>
-      </footer>
+      </div>
+    </footer>
+  );
+}
+
+export default function PublicShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="juice-site public-frame">
+      <header className="public-banner">
+        <div className="container"><SiteNav /></div>
+      </header>
+      <main className="public-content">{children}</main>
+      <SiteFooter />
     </div>
   );
 }

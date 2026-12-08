@@ -218,6 +218,7 @@ export function AccountMenu({ user }: { user: SessionUser }) {
     <div className="pop-anchor" ref={ref}>
       <button type="button" className="avatar-btn" aria-haspopup="menu" aria-expanded={open} aria-label={`Tài khoản của ${name}`} onClick={() => setOpen((v) => !v)}>
         <Avatar name={name} userId={user.userId} size="sm" />
+        {user.role !== "ADMIN" && <span className="app-account-name">{name}</span>}
         <ChevronDown aria-hidden="true" />
       </button>
       {open && (

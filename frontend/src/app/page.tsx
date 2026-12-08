@@ -13,5 +13,5 @@ export default function Home() {
     if (ready && user) router.replace(homePathFor(user.role));
   }, [ready, user, router]);
 
-  return <Landing />;
+  return user ? <div className="min-h-screen bg-bg" /> : <Landing />;
 }

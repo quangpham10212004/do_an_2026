@@ -1,0 +1,64 @@
+/* Dùng cùng màu sắc, chữ và góc bo với trang giới thiệu. */
+
+.page-header h1 {
+  font-size: clamp(28px, 3.4vw, 34px);
+  line-height: 1.18;
+  font-weight: 600;
+  letter-spacing: -0.7px;
+}
+
+.card-title { font-size: 18px; line-height: 26px; font-weight: 600; }
+.stat-value { font-size: 28px; line-height: 1.1; font-weight: 600; }
+
+.btn { height: 40px; padding: 0 20px; }
+.btn-sm { height: 36px; padding: 0 16px; }
+.btn-lg { height: 48px; padding: 0 24px; }
+.btn-icon { padding: 0; width: 40px; }
+.btn-sm.btn-icon { width: 36px; }
+
+.card { border-radius: var(--radius-lg); }
+.badge { border-radius: var(--radius-sm); padding: 0 10px; }
+.chip { border-radius: var(--radius-sm); }
+.input, .select, .textarea { border-radius: var(--radius-md); height: 44px; }
+.textarea { height: auto; }
+.table-wrap { border-radius: var(--radius-lg); overflow-x: auto; }
+
+.brand-mark { background: transparent; color: var(--accent); }
+.sidebar { background: var(--navy); }
+.sidebar .brand-mark { color: #22b896; }
+.nav-item { height: 44px; border-radius: var(--radius-md); }
+.nav-item[aria-current="page"] {
+  background: var(--on-navy);
+  color: var(--navy);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.public-frame { display: flex; flex-direction: column; min-height: 100vh; }
+.public-banner { background: #06352d; }
+.public-content { flex: 1; }
+
+.auth {
+  background: var(--bg);
+  min-height: 0;
+  padding-block: 64px;
+}
+
+.auth-card { width: min(500px, 100%); }
+.auth-title { font-size: 30px; line-height: 38px; font-weight: 600; letter-spacing: -0.7px; }
+.auth-card .card-foot { align-items: center; border-top: 1px solid var(--border); min-height: 44px; }
+.auth-card .card-foot a { color: var(--accent-ink); font-weight: 600; }
+
+.legal { max-width: 820px; margin: 0 auto; padding: var(--space-12) var(--space-6) 96px; }
+.legal h1 { font-size: clamp(28px, 4vw, 36px); line-height: 1.2; font-weight: 600; letter-spacing: -0.7px; }
+.legal .legal-meta { margin-top: 8px; color: var(--ink-subtle); font-size: 13px; }
+.legal .legal-draft { margin-top: var(--space-5); }
+.legal h2 { margin-top: var(--space-8); font-size: 20px; line-height: 28px; font-weight: 600; }
+.legal p, .legal li { margin-top: var(--space-3); line-height: 26px; color: var(--ink-muted); }
+.legal ul { margin: 0; padding-left: 22px; list-style: disc; }
+.legal a { color: var(--accent-ink); font-weight: 500; text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .auth { padding-block: 40px; }
+  .legal { padding: var(--space-8) var(--space-4) 64px; }
+}

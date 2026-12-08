@@ -150,7 +150,7 @@ export function activeItem(role: Role, pathname: string): NavItem | undefined {
 /** Điều hướng ngang trên cùng cho mentee và mentor (quản trị viên dùng thanh bên NAV.ADMIN). */
 export const TOP_NAV: Record<"MENTEE" | "MENTOR", { href: string; label: string; also?: string[] }[]> = {
   MENTEE: [
-    { href: "/dashboard", label: "Tiến độ" },
+    { href: "/dashboard", label: "Tổng quan" },
     { href: "/matching", label: "Tìm mentor", also: ["/mentors"] },
     { href: "/mentoring/requests", label: "Yêu cầu" },
     { href: "/mentoring/sessions", label: "Phiên học", also: ["/mentoring/relationships", "/payment"] },

@@ -20,7 +20,7 @@
 .ses-count svg { width: 14px; height: 14px; }
 
 /* phòng học */
-.ses-room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 18px; border-radius: 14px; background: #14532d; color: #fff; }
+.ses-room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 18px; border-radius: 14px; background: var(--navy); color: var(--on-navy); }
 .ses-room-bar a { color: #fff; display: inline-flex; align-items: center; min-height: 44px; gap: 6px; }
 .ses-room-title { flex: 1 1 240px; min-width: 0; }
 .ses-room-title b { display: block; font-size: 16px; }
@@ -29,7 +29,7 @@
 .ses-timer svg { width: 16px; height: 16px; }
 .ses-end { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border-radius: 999px; border: 0; background: #fff; color: #b3261e; font-weight: 700; cursor: pointer; }
 .ses-end:focus-visible, .ses-room-bar a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.ses-room-stage { border-radius: 14px; overflow: hidden; background: #0f2a17; padding: 8px; }
+.ses-room-stage { border-radius: 14px; overflow: hidden; background: var(--navy-deep); padding: 8px; }
 .ses-presence { display: flex; flex-wrap: wrap; gap: 8px; }
 .ses-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--surface-sunken); font-size: 13px; color: var(--ink-muted); }
 .ses-pill[data-on="true"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
@@ -57,7 +57,7 @@
 .ses-todo[data-done="true"] span { text-decoration: line-through; color: var(--ink-muted); }
 
 /* chi tiết phiên, xác nhận, đánh giá, tiền của phiên */
-.ses-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 24px; padding: 28px 32px; border-radius: 16px; background: linear-gradient(135deg, var(--accent), #14532d); color: #fff; }
+.ses-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 24px; padding: 28px 32px; border-radius: 16px; background: var(--navy); color: var(--on-navy); }
 .ses-hero-main { flex: 1 1 320px; min-width: 0; }
 .ses-hero h1 { margin-top: 12px; font-size: 28px; line-height: 1.2; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
 .ses-hero p { margin-top: 8px; font-size: 15px; color: rgb(255 255 255 / .92); }

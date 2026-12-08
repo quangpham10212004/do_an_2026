@@ -932,41 +932,6 @@ a.list-row:hover {
   transform: rotate(90deg);
 }
 
-/* ---------- Bước tiếp theo (tổng quan) ---------- */
-.next-step {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-  flex-wrap: wrap;
-  padding: var(--space-6);
-  border-radius: var(--radius-lg);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-.next-step-icon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--accent);
-  flex: none;
-}
-.next-step-icon svg {
-  width: 24px;
-  height: 24px;
-}
-.next-step h2 {
-  color: var(--ink);
-  font-size: 18px;
-  line-height: 26px;
-  font-weight: 600;
-}
-.next-step p {
-  color: var(--ink-muted);
-}
-
 /* ---------- Onboarding (wizard) ---------- */
 .wizard {
   width: min(640px, 100%);
@@ -1495,41 +1460,7 @@ a.list-row:hover {
   }
 }
 
-/* ---------- Public layout (landing, đăng nhập) ---------- */
-.public-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  border-bottom: 1px solid var(--navy-line);
-  background: var(--navy);
-  color: var(--on-navy);
-}
-.public-header-inner {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  max-width: 1160px;
-  height: 64px;
-  margin: 0 auto;
-  padding: 0 var(--space-6);
-}
-.public-header-inner .sidebar-brand {
-  padding: 0;
-}
-.public-footer {
-  border-top: 1px solid var(--border);
-  color: var(--ink-muted);
-  font-size: 13px;
-}
-.public-footer-inner {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--space-4);
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: var(--space-6);
-}
+/* ---------- Authentication layout ---------- */
 .auth {
   display: grid;
   place-items: center;
@@ -1551,7 +1482,6 @@ a.list-row:hover {
   font-weight: 600;
 }
 @media (max-width: 640px) {
-  .public-header-inner { padding: 0 var(--space-4); }
   .auth-card .card-body { padding: var(--space-6) var(--space-5); }
 }
 .banner {

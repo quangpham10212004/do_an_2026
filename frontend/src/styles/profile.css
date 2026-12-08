@@ -68,14 +68,14 @@
 @media (max-width: 640px) { .flow-label { display: none; } .flow-steps li[data-state="current"] .flow-label { display: inline; } .flow-steps li { flex: 0 1 auto; } .flow-steps li:not(:last-child)::after { width: 16px; flex: none; margin: 0 6px; } }
 
 /* ---- Tìm mentor (Matching, MentorBrowse): khớp bản thiết kế ---- */
-.intent-bar { padding: 24px; border-radius: 16px; background: linear-gradient(135deg, var(--accent), var(--navy)); color: #fff; }
+.intent-bar { padding: 24px; border-radius: var(--radius-lg); background: var(--navy); color: var(--on-navy); }
 .intent-title { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; color: #fff; }
 .intent-title svg { width: 22px; height: 22px; }
 .intent-pills { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .intent-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid #ffffff80; border-radius: 999px; background: transparent; color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
 .intent-pill svg { width: 16px; height: 16px; }
 .intent-pill:hover:not(:disabled) { background: #ffffff1f; }
-.intent-pill[aria-pressed="true"] { background: #fff; border-color: #fff; color: #15803d; font-weight: 700; }
+.intent-pill[aria-pressed="true"] { background: #fff; border-color: #fff; color: var(--navy); font-weight: 700; }
 .intent-pill:disabled { opacity: 0.7; cursor: default; }
 .intent-panel { margin-top: 14px; padding: 16px; border-radius: 12px; background: var(--surface); color: var(--ink); }
 .intent-note { margin-top: 12px; font-size: 13px; line-height: 1.6; color: #ffffffe6; }
@@ -97,7 +97,7 @@
 .find-h-ico svg { width: 18px; height: 18px; }
 .find-note { padding: 16px 20px; border-radius: 12px; background: var(--accent-soft); font-size: 13px; line-height: 1.6; color: var(--ink); }
 .find-note a { color: var(--accent-ink); }
-.match-card-best { border: 2px solid var(--accent); box-shadow: 0 8px 30px #16a34a22; border-radius: 16px; }
+.match-card-best { border: 2px solid var(--accent); box-shadow: var(--shadow-md); border-radius: var(--radius-lg); }
 .match-over { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
 .match-over-card { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 18px 20px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
 
@@ -137,7 +137,6 @@
 .mb-gap { color: var(--ink-subtle); }
 .mb-sheet-foot { display: none; }
 .mb-empty { border-style: dashed; }
-.mb-bar { display: none; }
 .mb-sheet.fsheet { padding: 20px; border: 1px solid var(--border); border-radius: 12px; }
 
 /* Tiến độ: nhận định và từng phiên (điện thoại) */
@@ -290,7 +289,7 @@ a.pe-linkrow:hover { background: var(--surface-hover); text-decoration: none; }
 
 /* ===== Find / Matching / Menu / Progress bổ sung ===== */
 .intent-free { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-.intent-free input { flex: 1 1 240px; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid #ffffff55; background: #fff; color: var(--ink); font-size: 15px; }
+.intent-free input { flex: 1 1 240px; min-height: 44px; padding: 0 14px; border-radius: var(--radius-md); border: 1px solid #ffffff55; background: var(--surface); color: var(--ink); font-size: 15px; }
 .intent-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: #ffffffe6; }
 .match-why { padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 14px; line-height: 1.55; color: var(--ink); }
 .match-why b { color: var(--accent-ink); }
@@ -309,7 +308,7 @@ a.pe-linkrow:hover { background: var(--surface-hover); text-decoration: none; }
 .prog-filters { display: flex; flex-wrap: wrap; gap: 10px; }
 .prog-filters label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ink-muted); }
 .prog-filters select { min-height: 44px; }
-.prog-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 20px; border-radius: 16px; background: linear-gradient(135deg, #15803d, #16a34a); color: #fff; }
+.prog-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 20px; border-radius: 16px; background: var(--navy); color: var(--on-navy); }
 .prog-hero-l { font-size: 13px; opacity: 0.9; }
 .prog-hero-v { font-size: 36px; font-weight: 800; line-height: 1.1; }
 .prog-hero-v span { font-size: 16px; font-weight: 500; opacity: 0.85; }

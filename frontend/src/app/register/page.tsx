@@ -24,7 +24,7 @@ function RegisterForm() {
     fullName: "",
     email: "",
     password: "",
-    role: "MENTEE",
+    role: params.get("role") === "mentor" ? "MENTOR" : "MENTEE",
     referralCode: params.get("ref") || "",
   });
   const [error, setError] = useState("");

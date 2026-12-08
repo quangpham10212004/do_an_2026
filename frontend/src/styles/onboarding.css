@@ -16,7 +16,7 @@
 .ob-drop-ico { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--accent-soft); color: var(--accent-ink); }
 .ob-drop-ico svg { width: 26px; height: 26px; }
 
-.ob-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-5); padding: var(--space-6); border-radius: 14px; background: linear-gradient(135deg, var(--accent), var(--navy)); color: #fff; }
+.ob-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-5); padding: var(--space-6); border-radius: 14px; background: var(--navy); color: var(--on-navy); }
 .ob-hero h2 { font-size: 24px; line-height: 1.25; font-weight: 700; color: #fff; }
 .ob-hero p { margin-top: var(--space-2); max-width: 62ch; color: #ffffffe6; }
 .ob-hero-stat { min-width: 160px; padding: var(--space-4); border-radius: 12px; background: #ffffff26; text-align: center; }

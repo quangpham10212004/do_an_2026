@@ -8,8 +8,7 @@
 @import "../styles/tokens.css";
 @import "../styles/components.css" layer(components);
 @import "../styles/blog.css" layer(components);
-@import "../styles/landing.css" layer(components);
-@import "../styles/theme-green.css" layer(components);
+@import "../styles/website.css" layer(components);
 @import "../styles/app-shell.css" layer(components);
 @import "../styles/profile.css" layer(components);
 @import "../styles/flow.css" layer(components);
@@ -20,6 +19,8 @@
 @import "../styles/sessions.css" layer(components);
 @import "../styles/admin.css" layer(components);
 @import "../styles/onboarding.css" layer(components);
+@import "../styles/workspace.css" layer(components);
+@import "../styles/landing.css";
 
 @theme inline {
   --color-*: initial;
