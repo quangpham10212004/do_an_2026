@@ -6,13 +6,13 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Menu, X } from "lucide-react";
 import { api } from "@/lib/api";
 import type { NotificationList, SessionUser } from "@/types";
-import { Avatar, Button } from "@/components/ui";
+import { Button } from "@/components/ui";
 import VerifyEmailBanner from "@/components/VerifyEmailBanner";
-import { NAV, TAB_ICONS, TOP_NAV, activeItem, activeTop, mobileTabs } from "./nav";
+import { ACCOUNT_LINKS, NAV, activeItem } from "./nav";
 import { mentoringApi } from "@/features/mentoring/api";
 import { paymentApi } from "@/features/payment/api";
 import { verifyAdminApi } from "@/features/verification/api";
-import { AccountMenu, DrawerBody, MessagesButton, NotificationBell } from "./HeaderMenus";
+import { AccountMenu, NotificationBell } from "./HeaderMenus";
 import BrandMark from "./BrandMark";
 
 function Brand({ href, className }: { href: string; className: string }) {
@@ -71,95 +71,27 @@ function useAdminCounts(enabled: boolean, pathname: string): Record<string, numb
   return c;
 }
 
-/** Khung dành cho mentee và mentor: thanh trên cùng (logo, điều hướng ngang, tin nhắn, chuông, menu tài khoản). */
-function TopShell({ user, children }: { user: SessionUser; children: ReactNode }) {
-  const role = user.role as "MENTEE" | "MENTOR";
-  const pathname = usePathname();
-  const [drawer, setDrawer] = useState(false);
-  const unread = useUnread(user, pathname);
-  const current = activeTop(role, pathname);
-  const filledHeader = ["/dashboard", "/mentors", "/matching", "/blog"].includes(pathname);
-
-  useEffect(() => setDrawer(false), [pathname]);
-
-  return (
-    <div className="min-h-screen">
-      <header className="app-top">
-        <div className="app-top-inner">
-          <Link href="/dashboard" className="app-brand" aria-label="MentorHub Trang chủ">
-            <BrandMark />
-          </Link>
-          <nav className="app-nav" aria-label="Điều hướng chính">
-            {TOP_NAV[role].map((item) => (
-              <Link key={item.href} href={item.href} aria-current={current === item.href ? "page" : undefined}>{item.label}</Link>
-            ))}
-          </nav>
-          <div className="app-actions">
-            <span className="app-desk"><MessagesButton unread={unread.messages} /></span>
-            <NotificationBell unread={unread.notifications} onChanged={unread.refresh} />
-            <span className="app-desk"><AccountMenu user={user} /></span>
-            <button type="button" className="app-menu-btn" aria-label="Mở menu" aria-haspopup="dialog" aria-expanded={drawer} onClick={() => setDrawer(true)}>
-              <Avatar name={user.fullName || user.email} userId={user.userId} size="sm" />
-            </button>
-          </div>
-        </div>
-      </header>
-      <div className="app-drawer-backdrop" data-open={drawer} onClick={() => setDrawer(false)} />
-      <aside className="app-drawer" data-open={drawer} role="dialog" aria-label="Menu" aria-hidden={!drawer}>
-        <DrawerBody user={user} nav={TOP_NAV[role]} current={current} onClose={() => setDrawer(false)} />
-      </aside>
-      <VerifyEmailBanner />
-      <main className={filledHeader ? "app-main app-main-workspace" : "app-main"}>{children}</main>
-      {pathname === "/dashboard" && (
-        <footer className="workspace-footer">
-          <div className="workspace-container workspace-footer-inner">
-            <span>© 2026 MentorHub</span>
-            <nav aria-label="Liên kết cuối trang">
-              <Link href="/blog">Blog</Link>
-              <Link href="/terms">Điều khoản</Link>
-              <Link href="/privacy">Chính sách bảo mật</Link>
-            </nav>
-          </div>
-        </footer>
-      )}
-      <nav className="app-tabbar" aria-label="Thanh tab">
-        {mobileTabs(role).map((item) => {
-          const Icon = TAB_ICONS[item.href] ?? Menu;
-          const count = item.badge === "messages" ? unread.messages : 0;
-          const here = item.href === "/messages" ? pathname === "/messages" || pathname.startsWith("/messages/") : current === item.href;
-          return (
-            <Link key={item.href} href={item.href} aria-current={here ? "page" : undefined}
-              aria-label={count ? `${item.label}, ${count} chưa đọc` : undefined}>
-              <span className="tab-ico"><Icon aria-hidden="true" />{count > 0 && <span className="icon-badge is-accent">{count > 99 ? "99+" : count}</span>}</span>
-              <span className="tab-label">{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
-    </div>
-  );
-}
-
-/** Khung quản trị: thanh bên nhóm theo chủ đề + thanh trên nhỏ có chuông và menu tài khoản. */
-function AdminShell({ user, children }: { user: SessionUser; children: ReactNode }) {
+/** Khung có thanh bên (V3) cho mọi vai trò: nhóm điều hướng theo chủ đề + thanh trên nhỏ có chuông và menu tài khoản. */
+function SideShell({ user, children }: { user: SessionUser; children: ReactNode }) {
   const pathname = usePathname();
   const [drawer, setDrawer] = useState(false);
   const unread = useUnread(user, pathname);
   const current = activeItem(user.role, pathname);
-  const counts = useAdminCounts(true, pathname);
+  const counts = useAdminCounts(user.role === "ADMIN", pathname);
+  const groups = user.role === "ADMIN" ? NAV.ADMIN : [...NAV[user.role], { label: "Tài khoản", items: ACCOUNT_LINKS[user.role] }].filter((g) => g.items.length);
 
   useEffect(() => setDrawer(false), [pathname]);
 
   return (
     <div className="shell">
       <div className="drawer-backdrop" data-open={drawer} onClick={() => setDrawer(false)} />
-      <aside className="sidebar" data-open={drawer} aria-label="Điều hướng quản trị">
+      <aside className="sidebar" data-open={drawer} aria-label="Điều hướng chính">
         <div className="flex items-center justify-between pr-3">
-          <Brand href="/admin" className="sidebar-brand" />
+          <Brand href={user.role === "ADMIN" ? "/admin" : "/dashboard"} className="sidebar-brand" />
           <Button variant="ghost" iconOnly icon={X} label="Đóng menu" className="topbar-menu" onClick={() => setDrawer(false)} />
         </div>
         <nav className="nav">
-          {NAV.ADMIN.map((group, i) => (
+          {groups.map((group, i) => (
             <div key={group.label ?? i} className="nav-group">
               {group.label && <div className="nav-group-label">{group.label}</div>}
               {group.items.map((item) => {
@@ -168,6 +100,9 @@ function AdminShell({ user, children }: { user: SessionUser; children: ReactNode
                   <Link key={item.href} href={item.href} className="nav-item" aria-current={current?.href === item.href ? "page" : undefined}>
                     <Icon aria-hidden="true" />
                     {item.label}
+                    {item.badge === "messages" && unread.messages > 0 && (
+                      <span className="count" aria-label={`${unread.messages} tin nhắn chưa đọc`}>{unread.messages > 99 ? "99+" : unread.messages}</span>
+                    )}
                     {item.badge && item.badge !== "messages" && (counts[item.badge] ?? 0) > 0 && (
                       <span className="count" aria-label={`${counts[item.badge]} mục chờ xử lý`}>{counts[item.badge]}</span>
                     )}
@@ -194,5 +129,5 @@ function AdminShell({ user, children }: { user: SessionUser; children: ReactNode
 }
 
 export default function AppShell({ user, children }: { user: SessionUser; children: ReactNode }) {
-  return user.role === "ADMIN" ? <AdminShell user={user}>{children}</AdminShell> : <TopShell user={user}>{children}</TopShell>;
+  return <SideShell user={user}>{children}</SideShell>;
 }
