@@ -1,0 +1,133 @@
+/* Landing V3: dựng theo artboard V3Landing (xanh lá tươi, nền trắng). Mọi lớp bắt đầu bằng .lv3 để không đụng trang khác. */
+.lv3 { --g: #128740; --gb: #1baa4e; --gs: #e8f7ee; --ink: #111a15; --mut: #5f6b65; --mut2: #3a4640; --line: #e6eae8; font-family: var(--font-sans); color: var(--ink); background: #fff; min-height: 100vh; overflow: hidden; }
+.lv3 a { text-decoration: none; }
+.lv3-wrap { max-width: 1240px; margin: 0 auto; padding-inline: 24px; box-sizing: border-box; }
+
+.lv3-nav { border-bottom: 1px solid var(--line); background: #fff; position: sticky; top: 0; z-index: 30; }
+.lv3-nav-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding-block: 14px; }
+.lv3-brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 800; font-size: 18px; }
+.lv3-brand b { color: var(--g); font-weight: 800; }
+.lv3-logo { width: 32px; height: 32px; border-radius: 9px; background: var(--g); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 14px; font-weight: 500; }
+.lv3-links { display: flex; flex-wrap: wrap; gap: 4px; margin-left: 12px; font-size: 14px; }
+.lv3-links a { color: var(--mut2); padding: 8px 12px; border-radius: 8px; }
+.lv3-links a:hover { background: var(--gs); color: var(--g); }
+.lv3-nav-cta { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.lv3-login { color: var(--ink); font-size: 14px; font-weight: 600; padding: 9px 14px; }
+
+.lv3-btn { display: inline-flex; align-items: center; gap: 10px; background: var(--g); color: #fff; font-weight: 700; border-radius: 12px; box-shadow: 0 4px 14px #0f2a1a14; transition: background-color 120ms; }
+.lv3-btn:hover { background: #0d6a32; color: #fff; }
+.lv3-btn svg { width: 18px; height: 18px; }
+.lv3-btn-sm { font-size: 14px; padding: 9px 16px; border-radius: 10px; }
+.lv3-btn-lg { font-size: 16px; padding: 15px 24px; }
+.lv3-btn-ghost { color: var(--ink); font-weight: 600; font-size: 16px; padding: 14px 22px; border-radius: 12px; border: 1px solid var(--ink); }
+.lv3-btn-ghost:hover { background: var(--ink); color: #fff; }
+
+.lv3-hero { position: relative; padding-block: 72px 80px; }
+.lv3-deco { position: absolute; font-family: var(--font-mono); color: #d3d9d6; font-size: 28px; pointer-events: none; }
+.lv3-deco-a { left: 8px; top: 64px; }
+.lv3-deco-b { right: 24px; top: 40px; }
+.lv3-deco-c { left: 46%; bottom: 24px; font-size: 22px; }
+.lv3-hero-grid { position: relative; display: flex; flex-wrap: wrap; gap: 56px; align-items: center; }
+.lv3-hero-copy { flex: 1 1 500px; min-width: 0; }
+.lv3-eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 600; color: var(--g); }
+.lv3-eyebrow svg { width: 16px; height: 16px; color: var(--gb); }
+.lv3 h1 { margin: 20px 0 0; font-size: clamp(42px, 5.4vw, 66px); line-height: 1.08; font-weight: 800; letter-spacing: -0.035em; color: var(--ink); }
+.lv3-underline { position: relative; display: inline-block; white-space: nowrap; }
+.lv3-underline svg { position: absolute; left: -2%; bottom: -10px; width: 104%; height: 18px; }
+.lv3-underline path { stroke: var(--gb); stroke-width: 5; fill: none; stroke-linecap: round; }
+.lv3-lead { margin: 28px 0 0; font-size: 18px; line-height: 30px; color: var(--mut); max-width: 540px; }
+.lv3-actions { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.lv3-center { justify-content: center; }
+.lv3-note { margin-top: 22px; font-size: 13px; color: var(--mut); }
+
+.lv3-editor-wrap { flex: 1 1 440px; min-width: 0; position: relative; }
+.lv3-editor { background: #fff; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 30px 80px #0f2a1a1f; }
+.lv3-editor-bar { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.lv3-editor-bar i { width: 11px; height: 11px; border-radius: 99px; background: #d3d9d6; }
+.lv3-editor-bar i.on { background: var(--g); }
+.lv3-file { margin-left: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--mut); background: #f1f3f2; padding: 4px 10px; border-radius: 6px; }
+.lv3-editor-bar button { margin-left: auto; font: inherit; font-size: 13px; font-weight: 700; background: var(--g); color: #fff; border: 0; padding: 7px 12px; border-radius: 8px; cursor: pointer; }
+.lv3-code { padding: 18px 18px 16px; font-family: var(--font-mono); font-size: 14px; line-height: 26px; display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; }
+.lv3-code > span:nth-child(odd) { color: #9aa59f; }
+.lv3-code b { font-weight: 400; color: var(--ink); }
+.lv3-code em { font-style: normal; color: var(--g); }
+.lv3-code u { text-decoration: none; color: #9aa59f; }
+.lv3-result { border-top: 1px solid var(--line); padding: 14px 18px 18px; background: #f5f7f6; }
+.lv3-result-title { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: #7a857f; }
+.lv3-result p { margin: 8px 0 0; font-size: 14px; color: var(--mut); }
+.lv3-result p b { color: var(--g); }
+.lv3-result-list { margin-top: 10px; display: grid; gap: 8px; }
+.lv3-result-row { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.lv3-result-row > div { flex: 1; min-width: 0; }
+.lv3-result-row b { display: block; font-size: 14px; }
+.lv3-result-row small { font-size: 12px; color: var(--mut); }
+.lv3-av { width: 34px; height: 34px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; background: var(--gs); color: var(--g); flex: none; }
+.lv3-score { font-family: var(--font-mono); font-weight: 600; font-size: 15px; color: var(--mut); }
+.lv3-score.is-strong { color: var(--g); }
+.lv3-tip { position: absolute; right: -8px; bottom: -34px; max-width: 260px; background: var(--gs); border: 1px dashed var(--g); color: var(--mut2); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 20px; transform: rotate(1.5deg); }
+
+.lv3-stats { border-block: 1px solid var(--line); background: #fff; }
+.lv3-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); padding-inline: 0; }
+.lv3-stats-grid > div { padding: 28px 24px; text-align: center; border-right: 1px solid var(--line); }
+.lv3-stats-grid > div:last-child { border-right: 0; }
+.lv3-stats-grid b { display: block; font-size: 40px; font-weight: 800; }
+.lv3-stats-grid b.is-green { color: var(--g); }
+.lv3-stats-grid span { font-size: 14px; color: var(--mut); }
+
+.lv3-kicker { font-size: 14px; font-weight: 600; color: var(--g); }
+.lv3 h2 { margin: 12px 0 0; font-size: clamp(32px, 3.6vw, 46px); line-height: 1.12; font-weight: 800; letter-spacing: -0.03em; color: var(--ink); }
+.lv3-steps { padding-block: 96px 0; display: flex; flex-wrap: wrap; gap: 48px; }
+.lv3-steps-intro { flex: 1 1 340px; min-width: 0; }
+.lv3-steps-intro p { margin: 16px 0 0; font-size: 16px; line-height: 27px; color: var(--mut); }
+.lv3-callout { margin-top: 28px; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; gap: 14px; align-items: center; font-size: 14px; line-height: 21px; color: var(--mut2); }
+.lv3-callout span { width: 48px; height: 48px; border-radius: 14px; background: var(--gb); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.lv3-callout svg { width: 24px; height: 24px; color: #fff; }
+.lv3-steps-list { flex: 1.4 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 14px; list-style: none; margin: 0; padding: 0; }
+.lv3-steps-list li { display: flex; gap: 16px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; }
+.lv3-steps-list li.is-first { border: 2px solid var(--ink); box-shadow: 0 4px 14px #0f2a1a14; }
+.lv3-num { width: 34px; height: 34px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex: none; background: var(--gs); color: var(--ink); border: 1px solid #bfe6cc; }
+.is-first .lv3-num { background: var(--g); color: #fff; border-color: var(--g); }
+.lv3-steps-list h3 { margin: 0; font-size: 18px; font-weight: 700; }
+.lv3-steps-list p { margin: 6px 0 0; font-size: 15px; line-height: 24px; color: var(--mut); }
+.lv3-steps-list li a { display: inline-block; margin-top: 10px; font-size: 14px; font-weight: 700; color: var(--g); }
+
+.lv3-block { padding-block: 112px 0; }
+.lv3-h2 { max-width: 760px; }
+.lv3-cards { margin-top: 40px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
+.lv3-cards article { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 26px; box-shadow: 0 4px 14px #0f2a1a14; }
+.lv3-tag { font-family: var(--font-mono); font-size: 13px; color: var(--g); }
+.lv3-cards h3 { margin: 14px 0 0; font-size: 24px; font-weight: 800; }
+.lv3-cards p { margin: 10px 0 0; font-size: 15px; line-height: 25px; color: var(--mut); }
+.lv3-chips { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-mono); font-size: 12px; }
+.lv3-chips span { background: var(--line); padding: 5px 9px; border-radius: 6px; color: var(--mut2); }
+.lv3-wave { margin-top: 18px; display: flex; gap: 5px; align-items: flex-end; height: 34px; }
+.lv3-wave i { width: 5px; background: var(--gb); border-radius: 4px; }
+.lv3-code-chip { margin-top: 18px; font-family: var(--font-mono); font-size: 12px; color: var(--mut2); background: var(--line); border-radius: 8px; padding: 10px 12px; }
+
+.lv3-mentor { border: 1px solid var(--line); border-radius: 24px; padding: clamp(28px, 4vw, 52px); display: flex; flex-wrap: wrap; gap: 40px; align-items: center; background: var(--gs); box-shadow: 0 4px 14px #0f2a1a14; }
+.lv3-mentor > div:first-child { flex: 1 1 420px; min-width: 0; }
+.lv3-mentor h2 { font-size: clamp(30px, 3.2vw, 42px); }
+.lv3-mentor p { margin: 14px 0 26px; font-size: 16px; line-height: 26px; color: var(--mut); }
+.lv3-rubric { flex: 1 1 340px; min-width: 0; display: grid; gap: 14px; }
+.lv3-rubric-row { display: flex; justify-content: space-between; font-size: 14px; }
+.lv3-rubric-row b { font-family: var(--font-mono); font-weight: 500; color: var(--g); }
+.lv3-bar { margin-top: 6px; height: 10px; background: #fff; border: 1px solid #bfe6cc; box-sizing: border-box; border-radius: 4px; }
+.lv3-bar i { display: block; height: 100%; border-radius: 3px; background: var(--gb); }
+.lv3-rubric small { font-size: 13px; color: var(--mut); }
+
+.lv3-final { padding-block: 112px 0; text-align: center; }
+.lv3-final h2 { margin: 0; font-size: clamp(32px, 4vw, 52px); line-height: 1.1; }
+.lv3-final h2 span { color: var(--g); }
+.lv3-final .lv3-actions { margin-top: 30px; }
+
+.lv3-footer { margin-top: 96px; padding-block: 28px 40px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between; font-size: 14px; color: var(--mut); }
+.lv3-footer-brand { font-weight: 800; color: var(--ink); }
+.lv3-footer-brand b { color: var(--g); font-weight: 800; }
+.lv3-footer-links { display: flex; gap: 20px; flex-wrap: wrap; }
+.lv3-footer-links a { color: var(--mut); }
+.lv3-footer-links a:hover { color: var(--g); }
+@media (max-width: 760px) {
+  .lv3-tip { position: static; transform: none; margin-top: 16px; max-width: none; }
+  .lv3-stats-grid > div { border-right: 0; border-bottom: 1px solid var(--line); }
+  .lv3-deco { display: none; }
+}
