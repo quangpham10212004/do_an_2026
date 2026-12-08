@@ -300,7 +300,8 @@ html:has(.juice-home) {
 }
 
 .juice-site .feature-card {
-  height: 438px;
+  min-height: 300px;
+  gap: 48px;
   border-radius: 20px;
   border: 1px solid var(--line-card);
   padding: 32px;
@@ -312,7 +313,7 @@ html:has(.juice-home) {
 
 .juice-site .feature-card--blue {
   background-color: var(--card-blue);
-  margin-top: 132px;
+  margin-top: 72px;
 }
 
 .juice-site .feature-card--peach {
@@ -325,7 +326,7 @@ html:has(.juice-home) {
 
 .juice-site .feature-card--lavender {
   background-color: var(--card-lavender);
-  margin-top: -132px;
+  margin-top: -72px;
 }
 
 .juice-site .feature-card--butter {
@@ -1078,7 +1079,8 @@ html:has(.juice-home) {
   }
 
   .juice-site .feature-card {
-    height: 330px;
+    min-height: 0;
+    gap: 32px;
   }
 
   .juice-site .feature-card--blue,
