@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Check, Copy, Facebook, Gift, Lock, Mail, MessageCircle, Send, Share2, Star } from "lucide-react";
 import RequireAuth from "@/components/RequireAuth";
-import { Alert, Button, ButtonLink, Card, CardBody, CardHeader, EmptyState, Field, Input, Loading, PageHeader, Textarea, initials } from "@/components/ui";
+import { Alert, Button, ButtonLink, Card, CardBody, CardHeader, EmptyState, Field, Input, Loading, PageHeader, Textarea, avatarTone, initials } from "@/components/ui";
 import { formatMoney } from "@/lib/format";
 import { referralApi, type ReferralOverview, type ReferralMentor } from "@/features/referral/api";
 
@@ -44,7 +44,7 @@ function SharePanel({ mentor, ov }: { mentor: ReferralMentor; ov: ReferralOvervi
       <CardHeader title={`Giới thiệu ${mentor.mentorName}`} />
       <CardBody className="flex flex-col gap-5">
         <div className="flex items-center gap-3">
-          <span className="ob-avatar" aria-hidden="true">{initials(mentor.mentorName)}</span>
+          <span className="ob-avatar" data-tone={avatarTone(mentor.mentorName)} aria-hidden="true">{initials(mentor.mentorName)}</span>
           <div className="min-w-0">
             <strong>{mentor.mentorName}</strong>
             <div className="flex flex-wrap items-center gap-2 text-small text-ink-muted">
@@ -114,7 +114,7 @@ function Share() {
                 {ov.codes.map((c) => (
                   <label key={c.mentorId} className="rf-opt" data-checked={picked === c.mentorId}>
                     <input type="radio" name="rf-mentor" checked={picked === c.mentorId} onChange={() => setPicked(c.mentorId)} />
-                    <span className="ob-avatar" aria-hidden="true">{initials(c.mentorName)}</span>
+                    <span className="ob-avatar" data-tone={avatarTone(c.mentorName)} aria-hidden="true">{initials(c.mentorName)}</span>
                     <span className="min-w-0 flex-1">
                       <b>{c.mentorName}</b>
                       <span className="block text-small text-ink-muted">

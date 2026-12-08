@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Heart, MessageSquare, PenLine, UserPlus, UserCheck } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button, avatarTone } from "@/components/ui";
 import { blogApi } from "@/features/learning/blogApi";
 import { formatDateTime } from "@/lib/format";
 import type { BlogAuthor, BlogPostSummary } from "@/types";
@@ -21,7 +21,7 @@ export function ProfileHero({ name, avatarUrl, badges, headline, meta, social, a
     <div className="pf-card">
       <div className="pf-cover" aria-hidden="true" />
       <div className="pf-body">
-        <div className="pf-avatar" aria-hidden="true">
+        <div className="pf-avatar" data-tone={avatarTone(name)} aria-hidden="true">
           {/* eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện từ API (URL động) */}
           {avatarUrl ? <img src={avatarUrl} alt="" /> : initials}
         </div>

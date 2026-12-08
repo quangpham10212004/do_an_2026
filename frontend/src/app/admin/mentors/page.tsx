@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import RequireAuth from "@/components/RequireAuth";
 import { Search } from "lucide-react";
 import { Avatar, Badge, Button, Card, EmptyState, FlashAlerts, Input, Loading, PageHeader, Pagination, Select, StatusBadge, Table, useDialog, type Flash } from "@/components/ui";
+import { DomainTag } from "@/components/ui/ColorIcon";
 import { MENTOR_STATUS_LABELS, domainLabel, mentorStatusText, profileApi } from "@/features/profile/api";
 import { errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -126,7 +127,7 @@ function AdminMentors() {
                 {data.items.map((m) => (
                   <tr key={m.userId}>
                     <td><div className="adm-person"><Avatar name={m.displayName} userId={m.userId} size="sm" /><Link href={`/mentors/${m.userId}`} className="font-semibold">{m.displayName}</Link></div></td>
-                    <td>{domainLabel(m.domain)}</td>
+                    <td><DomainTag domain={m.domain} label={domainLabel(m.domain)} /></td>
                     <td><StatusBadge status={m.verificationStatus} /></td>
                     <td>
                       <Badge tone={m.status === "ACCEPTING" ? "success" : m.status === "SUSPENDED" ? "danger" : "neutral"}>

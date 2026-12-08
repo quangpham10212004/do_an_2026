@@ -95,3 +95,15 @@
 .bal-grid > .card:nth-child(2) { background: #fff7db; border-color: transparent; }
 .bal-grid > .card:nth-child(3) { background: #eaf2ff; border-color: transparent; }
 [data-theme="dark"] .bal-grid > .card:nth-child(n+2) { background: var(--surface); border-color: var(--border); }
+
+/* Avatar chữ cái ở hồ sơ và giới thiệu: màu theo tên như Avatar chung. */
+.pf-avatar[data-tone], .ob-avatar[data-tone] { background: var(--tone-bg); color: var(--tone-fg); }
+
+/* Ô thống kê ở blog của tôi và quản lý lĩnh vực: chấm màu như .stats. */
+.sc-stat .k, .dom-stat-label { display: flex; align-items: center; gap: 8px; }
+.sc-stat .k::before, .dom-stat-label::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--dot, var(--accent)); flex: none; }
+.sc-stats > .sc-stat:nth-child(5n+1), .dom-stats > .dom-stat:nth-child(5n+1) { --dot: #1baa4e; }
+.sc-stats > .sc-stat:nth-child(5n+2), .dom-stats > .dom-stat:nth-child(5n+2) { --dot: #3b82f6; }
+.sc-stats > .sc-stat:nth-child(5n+3), .dom-stats > .dom-stat:nth-child(5n+3) { --dot: #ff8a3d; }
+.sc-stats > .sc-stat:nth-child(5n+4), .dom-stats > .dom-stat:nth-child(5n+4) { --dot: #8b5cf6; }
+.sc-stats > .sc-stat:nth-child(5n), .dom-stats > .dom-stat:nth-child(5n) { --dot: #ec4899; }

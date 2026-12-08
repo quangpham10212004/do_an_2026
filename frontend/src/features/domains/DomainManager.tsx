@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Layers, Pause, Pencil, Play, Plus, Server, Star, Trash2 } from "lucide-react";
 import { Alert, Badge, Button, ButtonLink, Card, CardBody, CardHeader, Field, Input, Loading, useDialog } from "@/components/ui";
+import { DomainTag } from "@/components/ui/ColorIcon";
 import { domainLabel } from "@/features/profile/api";
 import { errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -202,7 +203,7 @@ export default function DomainManager({ mentorId }: { mentorId: Uuid }) {
           <CardBody>
             <p className="text-small text-ink-muted">
               Hồ sơ hiện nhãn các lĩnh vực đã xác thực
-              {data.domains.filter((d) => d.state === "VERIFIED").map((d) => <Badge key={d.domain} tone="accent">{domainLabel(d.domain)}</Badge>)}
+              {data.domains.filter((d) => d.state === "VERIFIED").map((d) => <DomainTag key={d.domain} domain={d.domain} label={domainLabel(d.domain)} />)}
               {" "}và khi đặt lịch, mentee chọn lĩnh vực muốn học. Đánh giá được tính theo từng lĩnh vực.
             </p>
           </CardBody>
@@ -230,7 +231,7 @@ export function DomainsSummaryCard({ mentorId }: { mentorId: Uuid }) {
             <ul className="dom-summary" aria-label="Lĩnh vực của tôi">
               {data.domains.map((d) => (
                 <li key={d.domain}>
-                  <b>{domainLabel(d.domain)}</b>
+                  <DomainTag domain={d.domain} label={domainLabel(d.domain)} />
                   {d.primary && <Badge tone="accent">Chính</Badge>}
                   {d.state === "VERIFIED" ? <Badge tone="success">Đã xác thực</Badge> : d.state === "PENDING" ? <Badge tone="warning">Đang xác thực</Badge> : <Badge tone="danger">Chưa đạt</Badge>}
                 </li>

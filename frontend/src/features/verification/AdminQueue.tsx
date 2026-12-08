@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Search, ShieldCheck } from "lucide-react";
 import { Alert, Avatar, Badge, Card, EmptyState, Input, Loading, PageHeader, Table, Tabs } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
+import { DomainTag } from "@/components/ui/ColorIcon";
 import { domainLabel } from "@/features/profile/api";
 import type { VerifyConfidence, VerifyQueue, VerifyQueueFilter, VerifyQueueItem, VerifyRecommendation } from "@/types/verification";
 import { verifyAdminApi } from "./api";
@@ -81,7 +82,7 @@ export default function AdminQueue() {
                     <td>
                       <div className="vf-cand"><Avatar name={i.name} size="sm" /><div><b>{i.name}</b><div className="text-small text-ink-muted">{i.years} năm · {i.email}</div></div></div>
                     </td>
-                    <td>{domainLabel(i.domain)}</td>
+                    <td><DomainTag domain={i.domain} label={domainLabel(i.domain)} /></td>
                     <td><b>{fmtScore(i.totalScore)}</b> / 5</td>
                     <td><Badge tone={REC_TONE[i.recommendation]}>{REC_LABEL[i.recommendation]}</Badge><div className="text-small text-ink-subtle mt-0.5">{CONF_LABEL[i.confidence]}</div></td>
                     <td className="whitespace-nowrap"><StatusCell i={i} /></td>

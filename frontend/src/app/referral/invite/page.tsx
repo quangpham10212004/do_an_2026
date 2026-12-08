@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { BadgeCheck, Gift, Star } from "lucide-react";
-import { Alert, Badge, ButtonLink, Card, CardBody, EmptyState, Loading, initials } from "@/components/ui";
+import { Alert, Badge, ButtonLink, Card, CardBody, EmptyState, Loading, avatarTone, initials } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { formatMoney } from "@/lib/format";
 import { referralApi, type InviteErrorCode, type InviteInfo } from "@/features/referral/api";
@@ -56,7 +56,7 @@ function Invite() {
       <Card>
         <CardBody className="flex flex-col gap-4">
           <div className="flex items-center gap-3">
-            <span className="ob-avatar" aria-hidden="true">{initials(m.name)}</span>
+            <span className="ob-avatar" data-tone={avatarTone(m.name)} aria-hidden="true">{initials(m.name)}</span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <strong>{m.name}</strong>

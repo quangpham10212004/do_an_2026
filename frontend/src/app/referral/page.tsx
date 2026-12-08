@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import RequireAuth from "@/components/RequireAuth";
 import { Copy, Check, Gift, Share2, Ticket } from "lucide-react";
-import { Alert, Button, ButtonLink, Card, CardBody, CardHeader, EmptyState, Input, List, ListRow, Loading, PageHeader, Stat, Stats, StatusBadge } from "@/components/ui";
+import { Alert, Button, ButtonLink, Card, CardBody, CardHeader, EmptyState, Input, List, ListRow, Loading, PageHeader, Stat, Stats, StatusBadge, avatarTone } from "@/components/ui";
 import { paymentApi } from "@/features/payment/api";
 import { referralApi } from "@/features/referral/api";
 import { formatDateTime, formatMoney } from "@/lib/format";
@@ -29,7 +29,7 @@ function CodeRow({ mentorId, mentorName, code, shareUrl }: { mentorId: string; m
   return (
     <div className="ob-code">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="ob-avatar" aria-hidden="true">{mentorName.split(/\s+/).slice(-2).map((w) => w[0]).join("").toUpperCase()}</span>
+        <span className="ob-avatar" data-tone={avatarTone(mentorName)} aria-hidden="true">{mentorName.split(/\s+/).slice(-2).map((w) => w[0]).join("").toUpperCase()}</span>
         <strong className="flex-1">{mentorName}</strong>
         <span className="ob-code-val">{code}</span>
       </div>
