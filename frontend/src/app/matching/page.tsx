@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import RequireAuth from "@/components/RequireAuth";
+import WorkspaceHeading from "@/components/shell/WorkspaceHeading";
 import { Check, ChevronRight, EyeOff, Send, SlidersHorizontal, Sparkles, Users, Wallet, X } from "lucide-react";
-import { Alert, Avatar, Badge, Button, ButtonLink, Card, Chip, Chips, EmptyState, Input, Loading, PageHeader, Stars } from "@/components/ui";
+import { Alert, Avatar, Badge, Button, ButtonLink, Card, Chip, Chips, EmptyState, Input, Loading, Stars } from "@/components/ui";
 import { NOT_RELEVANT_LABELS, matchingApi } from "@/features/matching/api";
 import FindMentorTabs from "@/features/matching/FindMentorTabs";
 import DomainStep from "@/features/matching/DomainStep";
@@ -359,34 +360,35 @@ function Matching({ user }: { user: SessionUser }) {
     setPlaying(true);
   };
 
-  if (gate) {
-    return (
-      <>
-        <PageHeader title="Tìm mentor" description="Gợi ý của AI cần hồ sơ hoàn thiện tối thiểu 50% để chính xác." />
-        <FindMentorTabs current="matching" />
-        <div className="flex max-w-[640px] flex-col gap-6">
-          <Alert tone="warning" action={<ButtonLink href="/profile" size="sm" variant="primary">Bổ sung hồ sơ</ButtonLink>}>
-            Hồ sơ của bạn mới hoàn thiện {gate.score}%. Bổ sung thêm, hoặc chọn tab <Link href="/mentors">Tất cả mentor</Link> để tự duyệt.
-          </Alert>
-          <CompletenessCard completeness={gate} matchingMin={50} />
-        </div>
-      </>
-    );
-  }
-  const header = (
+  const layout = (content: ReactNode) => (
     <>
-      <PageHeader
+      <WorkspaceHeading
         title="Tìm mentor"
-        description="AI xếp hạng mentor đã xác thực theo hồ sơ, mục tiêu và lịch rảnh của bạn."
-        actions={<ButtonLink href="/profile" variant="ghost">Cập nhật hồ sơ</ButtonLink>}
-      />
-      <FindMentorTabs current="matching" />
+        description={gate
+          ? "Gợi ý của AI cần hồ sơ hoàn thiện tối thiểu 50% để chính xác."
+          : "AI xếp hạng mentor đã xác thực theo hồ sơ, mục tiêu và lịch rảnh của bạn."}
+      >
+        {!gate && <ButtonLink href="/profile" className="workspace-hero-action">Cập nhật hồ sơ</ButtonLink>}
+      </WorkspaceHeading>
+      <div className="workspace-container workspace-content workspace-directory">
+        <FindMentorTabs current="matching" />
+        {content}
+      </div>
     </>
   );
-  if (playing) {
-    return <>{header}<PipelineRun mode="live" result={pending} onDone={finishPlaying} /></>;
+
+  if (gate) {
+    return layout(
+      <div className="flex max-w-[640px] flex-col gap-6">
+        <Alert tone="warning" action={<ButtonLink href="/profile" size="sm" variant="primary">Bổ sung hồ sơ</ButtonLink>}>
+          Hồ sơ của bạn mới hoàn thiện {gate.score}%. Bổ sung thêm, hoặc chọn tab <Link href="/mentors">Tất cả mentor</Link> để tự duyệt.
+        </Alert>
+        <CompletenessCard completeness={gate} matchingMin={50} />
+      </div>,
+    );
   }
-  if (data === undefined) return <>{header}<Loading text="AI đang tìm mentor phù hợp…" /></>;
+  if (playing) return layout(<PipelineRun mode="live" result={pending} onDone={finishPlaying} />);
+  if (data === undefined) return layout(<Loading text="AI đang tìm mentor phù hợp…" />);
   // US-18 — kết quả ít hơn LIMIT: chỉ ra bộ lọc loại nhiều mentor nhất và cho nới bằng một cú nhấp.
   // Mentor trong ngân sách đứng đầu; mentor phù hợp nhưng vượt ngân sách xếp riêng ở cuối (không bị loại).
   const fit = (data?.mentors ?? []).filter((m) => !m.overBudget);
@@ -408,130 +410,127 @@ function Matching({ user }: { user: SessionUser }) {
     }
   };
 
-  return (
-    <>
-      {header}
-      <div className="flex flex-col gap-6">
-        {error?.code === "MENTEE_PROFILE_INCOMPLETE" && (
-          <Alert tone="warning" action={<ButtonLink href="/profile" size="sm">Tạo hồ sơ</ButtonLink>}>{error.message}.</Alert>
-        )}
-        {error && error.code !== "MENTEE_PROFILE_INCOMPLETE" && <Alert>{error.message}</Alert>}
-        {domains.length > 1 && <DomainStep domains={domains} primary={menteeDomain} value={chosen} busy={busy} onChange={chooseDomain} />}
-        {otherDomain && (
-          <Alert tone="info" action={<ButtonLink href="/profile#ld" size="sm">Thêm vào hồ sơ</ButtonLink>}>
-            <b>{domainLabel(otherDomain)}</b> chưa có trong hồ sơ của bạn. Thêm lĩnh vực này (kèm kỹ năng và mục tiêu riêng) để tìm mentor cho nó.
-          </Alert>
-        )}
-        {chosen !== null && (
-          <IntentBar key={chosen} value={intent} domains={domains} busy={busy} onOtherDomain={setOtherDomain}
-            onChange={(next) => { setOtherDomain(null); search(lastFilters.current, next); }} />
-        )}
-        {data?.intent.mode === "SWITCH" && data.intent.targetDomain && (
-          <Alert tone="info">
-            Đang tìm mentor <b>{domainLabel(data.intent.targetDomain)}</b> bằng kỹ năng và mục tiêu riêng của lĩnh vực này
-            {menteeDomain ? <>. Mentor từng chuyển từ {domainLabel(menteeDomain)} sang đây được ưu tiên</> : null}.
-          </Alert>
-        )}
-        {data && (
-          <>
-            <PipelineStrip result={data} />
-            <div className="flex flex-col gap-3">
-              <div className="find-filterbar">
-                <Button icon={SlidersHorizontal} aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>
-                  Bộ lọc{filtersOn.length > 0 && ` · ${filtersOn.length}`}
-                </Button>
-                {filtersOn.map(([name, label]) => (
-                  <button key={name} type="button" className="find-fchip" disabled={busy} aria-label={`Bỏ bộ lọc ${label}`}
-                    onClick={() => search(dropFilter(data.filters, name))}>
-                    {label}<X aria-hidden="true" />
-                  </button>
-                ))}
-                {filtersOn.length === 0 && <span className="text-small text-ink-muted">Chưa lọc, hiện mọi mentor phù hợp.</span>}
-                {data.filters.fromProfileDefaults.length > 0 && <span className="text-small text-ink-muted">Một số bộ lọc lấy từ sở thích trong hồ sơ.</span>}
-                {filtersOn.length > 0 && <button type="button" className="find-clear" disabled={busy} onClick={() => search(NO_FILTERS)}>Xoá bộ lọc</button>}
-              </div>
-              {showFilters && (
-                <FilterSheet open onClose={closeFilters} onClear={() => { closeFilters(); search(NO_FILTERS); }}>
-                  <MatchingFilters value={data.filters} fromProfile={data.filters.fromProfileDefaults} busy={busy}
-                    onSearch={(f) => { closeFilters(); search(f); }} onUseProfile={() => { closeFilters(); search(); }} />
-                </FilterSheet>
-              )}
+  return layout(
+    <div className="flex flex-col gap-6">
+      {error?.code === "MENTEE_PROFILE_INCOMPLETE" && (
+        <Alert tone="warning" action={<ButtonLink href="/profile" size="sm">Tạo hồ sơ</ButtonLink>}>{error.message}.</Alert>
+      )}
+      {error && error.code !== "MENTEE_PROFILE_INCOMPLETE" && <Alert>{error.message}</Alert>}
+      {domains.length > 1 && <DomainStep domains={domains} primary={menteeDomain} value={chosen} busy={busy} onChange={chooseDomain} />}
+      {otherDomain && (
+        <Alert tone="info" action={<ButtonLink href="/profile#ld" size="sm">Thêm vào hồ sơ</ButtonLink>}>
+          <b>{domainLabel(otherDomain)}</b> chưa có trong hồ sơ của bạn. Thêm lĩnh vực này (kèm kỹ năng và mục tiêu riêng) để tìm mentor cho nó.
+        </Alert>
+      )}
+      {chosen !== null && (
+        <IntentBar key={chosen} value={intent} domains={domains} busy={busy} onOtherDomain={setOtherDomain}
+          onChange={(next) => { setOtherDomain(null); search(lastFilters.current, next); }} />
+      )}
+      {data?.intent.mode === "SWITCH" && data.intent.targetDomain && (
+        <Alert tone="info">
+          Đang tìm mentor <b>{domainLabel(data.intent.targetDomain)}</b> bằng kỹ năng và mục tiêu riêng của lĩnh vực này
+          {menteeDomain ? <>. Mentor từng chuyển từ {domainLabel(menteeDomain)} sang đây được ưu tiên</> : null}.
+        </Alert>
+      )}
+      {data && (
+        <>
+          <PipelineStrip result={data} />
+          <div className="flex flex-col gap-3">
+            <div className="find-filterbar">
+              <Button icon={SlidersHorizontal} aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>
+                Bộ lọc{filtersOn.length > 0 && ` · ${filtersOn.length}`}
+              </Button>
+              {filtersOn.map(([name, label]) => (
+                <button key={name} type="button" className="find-fchip" disabled={busy} aria-label={`Bỏ bộ lọc ${label}`}
+                  onClick={() => search(dropFilter(data.filters, name))}>
+                  {label}<X aria-hidden="true" />
+                </button>
+              ))}
+              {filtersOn.length === 0 && <span className="text-small text-ink-muted">Chưa lọc, hiện mọi mentor phù hợp.</span>}
+              {data.filters.fromProfileDefaults.length > 0 && <span className="text-small text-ink-muted">Một số bộ lọc lấy từ sở thích trong hồ sơ.</span>}
+              {filtersOn.length > 0 && <button type="button" className="find-clear" disabled={busy} onClick={() => search(NO_FILTERS)}>Xoá bộ lọc</button>}
             </div>
-            {hiddenMsg && <Alert tone="success">{hiddenMsg}</Alert>}
-            {blocker && (
-              <Alert tone="warning" action={<Button size="sm" disabled={busy} onClick={() => search(dropFilter(data.filters, blocker[0]))}>Nới điều kiện</Button>}>
-                Chỉ tìm thấy {fit.length} mentor: {blocker[1]} mentor bị loại bởi {describeFilter(blocker[0], data.filters)}.
-              </Alert>
+            {showFilters && (
+              <FilterSheet open onClose={closeFilters} onClear={() => { closeFilters(); search(NO_FILTERS); }}>
+                <MatchingFilters value={data.filters} fromProfile={data.filters.fromProfileDefaults} busy={busy}
+                  onSearch={(f) => { closeFilters(); search(f); }} onUseProfile={() => { closeFilters(); search(); }} />
+              </FilterSheet>
             )}
-            {data.mentors.length === 0 ? (
-              <Card>
-                <EmptyState icon={Sparkles} title="Chưa tìm thấy mentor phù hợp" action={<ButtonLink href="/mentors" size="sm">Xem tất cả mentor</ButtonLink>}>
-                  Thử nới bộ lọc, hoặc bổ sung kỹ năng và mục tiêu trong hồ sơ.
-                </EmptyState>
-              </Card>
-            ) : (
-              <>
-                {fit.length === 0 && (
-                  <Alert tone="warning">
-                    Chưa có mentor nào trong ngân sách {data.filters.maxRate !== null ? `${formatMoney(data.filters.maxRate)}/giờ` : "của bạn"}.
-                    Dưới đây là các mentor phù hợp nhưng giá cao hơn.
-                  </Alert>
-                )}
-                {fit.length > 0 && (
-                  <section className="flex flex-col gap-3" aria-labelledby="top-title">
-                    <SectionTitle id="top-title" icon={Sparkles} large>
-                      {fit.length === 1 ? "Phù hợp nhất với bạn" : `${Math.min(TOP, fit.length)} mentor phù hợp nhất với bạn`}
-                    </SectionTitle>
-                    <div className="match-top">
-                      {fit.slice(0, TOP).map((m, i) => (
-                        <TopMatchCard key={m.mentorId} m={m} best={i === 0} tag={tags.get(m.mentorId)}
-                          reasons={reasons.get(m.mentorId) ?? []} requested={requested.has(m.mentorId)} onNotRelevant={notRelevant(m)} />
-                      ))}
-                    </div>
-                  </section>
-                )}
-                {fit.length > TOP && (
-                  <section className="flex flex-col gap-3" aria-labelledby="more-title">
-                    <SectionTitle id="more-title" icon={Users}>Lựa chọn khác</SectionTitle>
-                    <div className="match-grid">
-                      {fit.slice(TOP).map((m) => (
-                        <MatchGridCard key={m.mentorId} m={m} reasons={reasons.get(m.mentorId) ?? []}
-                          requested={requested.has(m.mentorId)} onNotRelevant={notRelevant(m)} />
-                      ))}
-                    </div>
-                  </section>
-                )}
-                {over.length > 0 && (
-                  <section className="flex flex-col gap-3" aria-labelledby="over-title">
-                    <SectionTitle id="over-title" icon={Wallet} tone="warning">Phù hợp nhưng vượt ngân sách</SectionTitle>
-                    <p className="text-small text-ink-muted">
-                      Các mentor này khớp với hồ sơ của bạn nhưng giá cao hơn mức {data.filters.maxRate !== null ? `${formatMoney(data.filters.maxRate)}/giờ ` : ""}
-                      bạn đặt. Họ đứng cuối để bạn vẫn thấy được lựa chọn.
-                      {data.pipeline.overBudget > over.length && ` Còn ${data.pipeline.overBudget - over.length} mentor khác cũng vượt ngân sách.`}
-                    </p>
-                    <div className="match-over">
-                      {over.map((m) => <OverBudgetCard key={m.mentorId} m={m} requested={requested.has(m.mentorId)} />)}
-                    </div>
-                  </section>
-                )}
-              </>
-            )}
-            <p className="find-note">
-              Chưa thấy ai ưng ý? <Link href="/mentors" className="font-semibold">Xem tất cả mentor &rarr;</Link>
-            </p>
-            <div className="flex flex-col gap-2 text-small text-ink-muted">
-              {data.pipeline.hidden > 0 && (
-                <p>Đang ẩn {data.pipeline.hidden} mentor bạn đánh dấu không phù hợp. <Link href="/matching/hidden">Xem hoặc bỏ ẩn</Link>.</p>
+          </div>
+          {hiddenMsg && <Alert tone="success">{hiddenMsg}</Alert>}
+          {blocker && (
+            <Alert tone="warning" action={<Button size="sm" disabled={busy} onClick={() => search(dropFilter(data.filters, blocker[0]))}>Nới điều kiện</Button>}>
+              Chỉ tìm thấy {fit.length} mentor: {blocker[1]} mentor bị loại bởi {describeFilter(blocker[0], data.filters)}.
+            </Alert>
+          )}
+          {data.mentors.length === 0 ? (
+            <Card>
+              <EmptyState icon={Sparkles} title="Chưa tìm thấy mentor phù hợp" action={<ButtonLink href="/mentors" size="sm">Xem tất cả mentor</ButtonLink>}>
+                Thử nới bộ lọc, hoặc bổ sung kỹ năng và mục tiêu trong hồ sơ.
+              </EmptyState>
+            </Card>
+          ) : (
+            <>
+              {fit.length === 0 && (
+                <Alert tone="warning">
+                  Chưa có mentor nào trong ngân sách {data.filters.maxRate !== null ? `${formatMoney(data.filters.maxRate)}/giờ` : "của bạn"}.
+                  Dưới đây là các mentor phù hợp nhưng giá cao hơn.
+                </Alert>
               )}
-              <details className="disclosure">
-                <summary><ChevronRight aria-hidden="true" />Cách AI chọn {data.mentors.length} mentor này từ {data.pipeline.considered} mentor</summary>
-                <div className="mt-2"><PipelineRun mode="static" result={data} onReplay={replay} /></div>
-              </details>
-            </div>
-          </>
-        )}
-      </div>
-    </>
+              {fit.length > 0 && (
+                <section className="flex flex-col gap-3" aria-labelledby="top-title">
+                  <SectionTitle id="top-title" icon={Sparkles} large>
+                    {fit.length === 1 ? "Phù hợp nhất với bạn" : `${Math.min(TOP, fit.length)} mentor phù hợp nhất với bạn`}
+                  </SectionTitle>
+                  <div className="match-top">
+                    {fit.slice(0, TOP).map((m, i) => (
+                      <TopMatchCard key={m.mentorId} m={m} best={i === 0} tag={tags.get(m.mentorId)}
+                        reasons={reasons.get(m.mentorId) ?? []} requested={requested.has(m.mentorId)} onNotRelevant={notRelevant(m)} />
+                    ))}
+                  </div>
+                </section>
+              )}
+              {fit.length > TOP && (
+                <section className="flex flex-col gap-3" aria-labelledby="more-title">
+                  <SectionTitle id="more-title" icon={Users}>Lựa chọn khác</SectionTitle>
+                  <div className="match-grid">
+                    {fit.slice(TOP).map((m) => (
+                      <MatchGridCard key={m.mentorId} m={m} reasons={reasons.get(m.mentorId) ?? []}
+                        requested={requested.has(m.mentorId)} onNotRelevant={notRelevant(m)} />
+                    ))}
+                  </div>
+                </section>
+              )}
+              {over.length > 0 && (
+                <section className="flex flex-col gap-3" aria-labelledby="over-title">
+                  <SectionTitle id="over-title" icon={Wallet} tone="warning">Phù hợp nhưng vượt ngân sách</SectionTitle>
+                  <p className="text-small text-ink-muted">
+                    Các mentor này khớp với hồ sơ của bạn nhưng giá cao hơn mức {data.filters.maxRate !== null ? `${formatMoney(data.filters.maxRate)}/giờ ` : ""}
+                    bạn đặt. Họ đứng cuối để bạn vẫn thấy được lựa chọn.
+                    {data.pipeline.overBudget > over.length && ` Còn ${data.pipeline.overBudget - over.length} mentor khác cũng vượt ngân sách.`}
+                  </p>
+                  <div className="match-over">
+                    {over.map((m) => <OverBudgetCard key={m.mentorId} m={m} requested={requested.has(m.mentorId)} />)}
+                  </div>
+                </section>
+              )}
+            </>
+          )}
+          <p className="find-note">
+            Chưa thấy ai ưng ý? <Link href="/mentors" className="font-semibold">Xem tất cả mentor &rarr;</Link>
+          </p>
+          <div className="flex flex-col gap-2 text-small text-ink-muted">
+            {data.pipeline.hidden > 0 && (
+              <p>Đang ẩn {data.pipeline.hidden} mentor bạn đánh dấu không phù hợp. <Link href="/matching/hidden">Xem hoặc bỏ ẩn</Link>.</p>
+            )}
+            <details className="disclosure">
+              <summary><ChevronRight aria-hidden="true" />Cách AI chọn {data.mentors.length} mentor này từ {data.pipeline.considered} mentor</summary>
+              <div className="mt-2"><PipelineRun mode="static" result={data} onReplay={replay} /></div>
+            </details>
+          </div>
+        </>
+      )}
+    </div>,
   );
 }
 

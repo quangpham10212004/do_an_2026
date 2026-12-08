@@ -13,11 +13,12 @@ import { mentoringApi } from "@/features/mentoring/api";
 import { paymentApi } from "@/features/payment/api";
 import { verifyAdminApi } from "@/features/verification/api";
 import { AccountMenu, DrawerBody, MessagesButton, NotificationBell } from "./HeaderMenus";
+import BrandMark from "./BrandMark";
 
-export function Brand({ href }: { href: string }) {
+function Brand({ href, className }: { href: string; className: string }) {
   return (
-    <Link href={href} className="sidebar-brand">
-      <span className="brand-mark" aria-hidden="true">M</span>
+    <Link href={href} className={className}>
+      <span className="brand-mark"><BrandMark width={28} height={24} /></span>
       MentorHub
     </Link>
   );
@@ -77,6 +78,7 @@ function TopShell({ user, children }: { user: SessionUser; children: ReactNode }
   const [drawer, setDrawer] = useState(false);
   const unread = useUnread(user, pathname);
   const current = activeTop(role, pathname);
+  const filledHeader = ["/dashboard", "/mentors", "/matching", "/blog"].includes(pathname);
 
   useEffect(() => setDrawer(false), [pathname]);
 
@@ -84,9 +86,8 @@ function TopShell({ user, children }: { user: SessionUser; children: ReactNode }
     <div className="min-h-screen">
       <header className="app-top">
         <div className="app-top-inner">
-          <Link href="/dashboard" className="app-brand">
-            <span className="brand-mark" aria-hidden="true">M</span>
-            MentorHub
+          <Link href="/dashboard" className="app-brand" aria-label="MentorHub Trang chủ">
+            <BrandMark />
           </Link>
           <nav className="app-nav" aria-label="Điều hướng chính">
             {TOP_NAV[role].map((item) => (
@@ -108,7 +109,19 @@ function TopShell({ user, children }: { user: SessionUser; children: ReactNode }
         <DrawerBody user={user} nav={TOP_NAV[role]} current={current} onClose={() => setDrawer(false)} />
       </aside>
       <VerifyEmailBanner />
-      <main className="app-main">{children}</main>
+      <main className={filledHeader ? "app-main app-main-workspace" : "app-main"}>{children}</main>
+      {pathname === "/dashboard" && (
+        <footer className="workspace-footer">
+          <div className="workspace-container workspace-footer-inner">
+            <span>© 2026 MentorHub</span>
+            <nav aria-label="Liên kết cuối trang">
+              <Link href="/blog">Blog</Link>
+              <Link href="/terms">Điều khoản</Link>
+              <Link href="/privacy">Chính sách bảo mật</Link>
+            </nav>
+          </div>
+        </footer>
+      )}
       <nav className="app-tabbar" aria-label="Thanh tab">
         {mobileTabs(role).map((item) => {
           const Icon = TAB_ICONS[item.href] ?? Menu;
@@ -142,7 +155,7 @@ function AdminShell({ user, children }: { user: SessionUser; children: ReactNode
       <div className="drawer-backdrop" data-open={drawer} onClick={() => setDrawer(false)} />
       <aside className="sidebar" data-open={drawer} aria-label="Điều hướng quản trị">
         <div className="flex items-center justify-between pr-3">
-          <Brand href="/admin" />
+          <Brand href="/admin" className="sidebar-brand" />
           <Button variant="ghost" iconOnly icon={X} label="Đóng menu" className="topbar-menu" onClick={() => setDrawer(false)} />
         </div>
         <nav className="nav">

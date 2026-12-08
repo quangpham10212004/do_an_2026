@@ -105,7 +105,7 @@ function Post({ slug, me }: { slug: string; me: SessionUser }) {
           </div>
         )}
 
-        <main className="pf-main" style={{ flexBasis: 560 }}>
+        <div className="pf-main" style={{ flexBasis: 560 }}>
           <FlashAlerts flash={flash} />
           {post.status === "UNPUBLISHED" && <Alert tone="warning" title="Bài đã bị quản trị viên gỡ">{post.unpublishReason}</Alert>}
           {post.status === "DRAFT" && <Alert tone="info">Đây là bản nháp, chỉ bạn xem được.</Alert>}
@@ -203,7 +203,7 @@ function Post({ slug, me }: { slug: string; me: SessionUser }) {
               </div>
             </section>
           )}
-        </main>
+        </div>
 
         <aside className="pf-side" aria-label="Bài viết liên quan">
           <TableOfContents source={post.contentMd} />
@@ -234,7 +234,7 @@ function Post({ slug, me }: { slug: string; me: SessionUser }) {
 export default function BlogPostPage({ params }: { params: { slug: string } }) {
   const { user } = useAuth();
   return (
-    <RequireAuth>
+    <RequireAuth loginHref={`/login?next=${encodeURIComponent(`/blog/${params.slug}`)}`}>
       {user && <Post slug={params.slug} me={user} />}
     </RequireAuth>
   );

@@ -83,7 +83,7 @@ def propose_and_choose(client, mentor_id, application_id, admin, days=3, count=2
     starts = [(base + timedelta(hours=i)).isoformat() for i in range(count)]
     res = client.post(f"/api/ai/admin/verification/applications/{application_id}/slots", json={"startsAt": starts}, headers=admin)
     assert res.status_code == 200, res.text
-    slots = client.get("/api/ai/verification/status", headers=auth(mentor_id, "MENTOR")).json()["slots"]
+    slots = client.get("/api/ai/verification/legacy-status", headers=auth(mentor_id, "MENTOR")).json()["slots"]
     assert len(slots) == count
     chosen = client.post(f"/api/ai/verification/slots/{slots[0]['id']}/choose", headers=auth(mentor_id, "MENTOR"))
     assert chosen.status_code == 200, chosen.text

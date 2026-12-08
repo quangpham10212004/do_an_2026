@@ -45,7 +45,7 @@ interface MyCvsProps {
   hideTitle?: boolean;
   /** Gọi sau khi xoá thành công — trang hồ sơ dùng để làm mới cvFileUrl. */
   onDeleted?: (cv: CvSummary) => void;
-  /** Nhúng trong form hồ sơ (đã có ô tải CV ngay phía trên): ẩn các nút tải CV để không trùng lặp. */
+  /** Nhúng trong form hồ sơ (đã có ô tải CV và ô đồng ý ngay phía trên): ẩn nút tải CV và khối quyền riêng tư để không trùng lặp. */
   embedded?: boolean;
 }
 
@@ -178,7 +178,7 @@ export default function MyCvs({ refreshKey = 0, hideTitle, onDeleted, embedded }
         </List>
       )}
       </Card>
-      <CvPrivacyCard isMentor={isMentor} />
+      {!embedded && <CvPrivacyCard isMentor={isMentor} />}
     </div>
   );
 }

@@ -1,11 +1,14 @@
 import asyncio
+import json
 from uuid import uuid4
 
 import asyncpg
+import httpx
 import pytest
 
 from app import config
 from app.clients import profile
+from app.verification import live_voice
 from tests.conftest import auth
 
 ADMIN_ID = uuid4()
@@ -108,6 +111,50 @@ def test_other_mentors_cannot_read_or_answer(client, live):
     wrong = client.post(f"/api/ai/verification/interviews/{interview['id']}/answers", headers=headers(mentor_id),
                         data={"questionId": str(uuid4()), "transcript": "x", "durationSeconds": "5"})
     assert wrong.status_code == 409 and wrong.json()["error"]["code"] == "QUESTION_MISMATCH"
+
+
+def test_gpt_live_uses_the_owned_current_question_and_server_key(client, live, monkeypatch):
+    mentor_id, _ = live
+    _, _, interview = begin(client, mentor_id)
+    requests = []
+    offer = "v=0\r\no=browser\r\n"
+    answer = "v=0\r\no=openai\r\n"
+
+    def upstream(request):
+        requests.append(request)
+        return httpx.Response(201, json={"session": {"id": "live_123"}, "transport": {"type": "webrtc", "sdp": answer}})
+
+    monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(live_voice, "TRANSPORT", httpx.MockTransport(upstream))
+    base = f"/api/ai/verification/interviews/{interview['id']}"
+    voice_url = f"{base}/voice-session"
+    body = {"questionId": interview["question"]["id"], "sdp": offer, "consentExternalAi": True}
+    assert client.post(voice_url, headers=headers(uuid4()), json=body).status_code == 404
+    assert client.post(voice_url, headers=headers(mentor_id), json=dict(body, consentExternalAi=False)).status_code == 400
+    assert client.post(voice_url, headers=headers(mentor_id), json=dict(body, sdp="bad")).status_code == 400
+    assert not requests
+
+    response = client.post(voice_url, headers=headers(mentor_id), json=body)
+    assert response.status_code == 200 and response.json() == {"answerSdp": answer}
+    request, = requests
+    assert request.url.path == "/v1/live/sessions"
+    assert request.headers["Authorization"] == "Bearer sk-test"
+    payload = json.loads(request.content)
+    assert payload["transport"] == {"type": "webrtc", "sdp": offer}
+    session = payload["session"]
+    assert session["model"] == config.OPENAI_LIVE_MODEL
+    assert session["audio"] == {"output": {"voice": config.OPENAI_LIVE_VOICE}}
+    assert session["delegation"]["type"] == "client"
+    assert interview["question"]["text"] in session["input"][0]["content"][0]["text"]
+
+    next_interview = client.post(f"{base}/answers", headers=headers(mentor_id),
+                                 data={"questionId": body["questionId"], "transcript": STRONG}).json()
+    assert client.post(voice_url, headers=headers(mentor_id), json=body).status_code == 409
+    assert len(requests) == 1
+    resumed = client.post(voice_url, headers=headers(mentor_id), json=dict(body, questionId=next_interview["question"]["id"]))
+    assert resumed.status_code == 200
+    opening = json.loads(requests[-1].content)["session"]["input"][0]["content"][0]["text"]
+    assert next_interview["question"]["text"] in opening and interview["question"]["text"] not in opening
 
 
 def test_heartbeat_only_lowers_the_clock(client, live):

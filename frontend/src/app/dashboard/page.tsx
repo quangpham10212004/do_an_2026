@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, CalendarDays, CheckCircle2, Circle, Inbox, ListChecks, Sparkles, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, Clock, UserRound, Video } from "lucide-react";
 import RequireAuth from "@/components/RequireAuth";
 import WelcomeAlerts from "@/components/WelcomeAlerts";
-import { Avatar, ButtonLink, Card, CardBody, CardHeader, List, ListRow, PageHeader, Progress, Stat, Stats, StatusBadge } from "@/components/ui";
+import { Avatar, ButtonLink, Progress, StatusBadge } from "@/components/ui";
+import { QuickGrid, type QuickItem } from "@/components/ui/ColorIcon";
+import WorkspaceHeading from "@/components/shell/WorkspaceHeading";
 import { profileApi } from "@/features/profile/api";
 import { aiApi } from "@/features/ai/api";
 import { verifyApi } from "@/features/verification/api";
 import { mentoringApi } from "@/features/mentoring/api";
 import MenteeProgress from "@/features/progress/MenteeProgress";
 import { formatDateTime } from "@/lib/format";
-import { SESSION_STATUS_LABELS, mentoringTone } from "@/features/mentoring/labels";
+import { MENTORING_STATUS_LABELS, SESSION_STATUS_LABELS, mentoringTone } from "@/features/mentoring/labels";
 import type { CvUploadResult, MenteeProfile, MentorProfile, MentoringRequest, MentoringSession, SessionUser } from "@/types";
 
 interface StepProps {
@@ -23,17 +25,185 @@ interface StepProps {
   action?: string;
 }
 
-function Step({ done, title, desc, href, action }: StepProps) {
+function DashboardPanel({ title, href, action, children, soft = false }: {
+  title: string;
+  href?: string;
+  action?: string;
+  children: ReactNode;
+  soft?: boolean;
+}) {
   return (
-    <ListRow
-      leading={done
-        ? <CheckCircle2 aria-label="Đã xong" className="size-5 flex-none text-success" />
-        : <Circle aria-label="Chưa xong" className="size-5 flex-none text-ink-subtle" />}
-      title={<span className={done ? "text-ink-muted" : ""}>{title}</span>}
-      meta={desc}
-      trailing={href && <ButtonLink href={href} size="sm" variant={done ? "ghost" : "secondary"}>{action}</ButtonLink>}
-    />
+    <section className={soft ? "workspace-panel workspace-panel-soft" : "workspace-panel"}>
+      <div className="workspace-panel-head">
+        <h2>{title}</h2>
+        {href && <Link href={href} className="workspace-panel-link">{action}<ArrowRight aria-hidden="true" /></Link>}
+      </div>
+      {children}
+    </section>
   );
+}
+
+function Checklist({ steps }: { steps: StepProps[] }) {
+  const current = steps.findIndex((step) => !step.done);
+  return (
+    <DashboardPanel title="Danh sách khởi đầu">
+      <ol className="workspace-checklist">
+        {steps.map((step, index) => (
+          <li key={step.title} data-state={step.done ? "done" : index === current ? "current" : undefined}>
+            <span className="workspace-step-number">
+              {step.done ? <Check size={15} aria-label="Đã hoàn thành" /> : index + 1}
+            </span>
+            <div className="min-w-0">
+              {step.href ? <Link href={step.href}>{step.title}</Link> : <span>{step.title}</span>}
+              <div className="workspace-step-description">{step.desc}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </DashboardPanel>
+  );
+}
+
+function UpcomingSessions({ upcoming, isMentor }: { upcoming: MentoringSession[]; isMentor: boolean }) {
+  return (
+    <DashboardPanel title="Phiên học sắp tới" href="/mentoring/sessions" action="Xem tất cả" soft>
+      <ul className="workspace-session-list">
+        {upcoming.slice(0, 3).map((session) => (
+          <li key={session.id}>
+            <div className="workspace-session-top">
+              <time dateTime={session.scheduledAt}><Clock aria-hidden="true" />{formatDateTime(session.scheduledAt)}</time>
+              <StatusBadge status={session.status} labels={SESSION_STATUS_LABELS} tone={mentoringTone} />
+            </div>
+            <h3><Link href={`/mentoring/sessions/${session.id}`}>{session.topic || "Phiên mentoring"}</Link></h3>
+            <div className="workspace-session-info">
+              <span><Video aria-hidden="true" />Trực tuyến · {session.durationMinutes} phút</span>
+              <span><UserRound aria-hidden="true" />{isMentor ? session.menteeName : session.mentorName}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </DashboardPanel>
+  );
+}
+
+function MentorSummary({ completed, upcoming, pending }: { completed: number; upcoming: number; pending: number }) {
+  const items = [
+    { value: pending, label: "Yêu cầu chờ phản hồi" },
+    { value: upcoming, label: "Phiên sắp tới" },
+    { value: completed, label: "Phiên đã dạy" },
+  ];
+  return (
+    <DashboardPanel title="Tổng quan giảng dạy" href="/mentoring/sessions" action="Xem phiên học">
+      <dl className="workspace-stat-row">
+        {items.map((it) => (
+          <div key={it.label}>
+            <dd>{it.value}</dd>
+            <dt>{it.label}</dt>
+          </div>
+        ))}
+      </dl>
+    </DashboardPanel>
+  );
+}
+
+function NoUpcoming() {
+  return (
+    <DashboardPanel title="Phiên dạy sắp tới" href="/profile#availability" action="Cập nhật lịch rảnh">
+      <p className="workspace-progress-note">Chưa có phiên nào được đặt. Mở thêm khung giờ rảnh để mentee dễ đặt lịch hơn.</p>
+    </DashboardPanel>
+  );
+}
+
+function MentorShortcuts({ userId }: { userId: string }) {
+  const links = [
+    { href: "/profile#availability", label: "Cập nhật lịch rảnh", note: "Khung giờ mentee có thể đặt" },
+    { href: "/earnings", label: "Thu nhập", note: "Doanh thu và yêu cầu rút tiền" },
+    { href: `/mentors/${userId}`, label: "Xem hồ sơ công khai", note: "Cách mentee nhìn thấy bạn" },
+  ];
+  return (
+    <DashboardPanel title="Lối tắt">
+      <ul className="workspace-link-list">
+        {links.map((l) => (
+          <li key={l.href}>
+            <Link href={l.href}><b>{l.label}</b><span>{l.note}</span><ArrowRight aria-hidden="true" /></Link>
+          </li>
+        ))}
+      </ul>
+    </DashboardPanel>
+  );
+}
+
+function RecentRequests({ requests, isMentor }: { requests: MentoringRequest[]; isMentor: boolean }) {
+  const recent = [...requests].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 3);
+  return (
+    <DashboardPanel title={isMentor ? "Yêu cầu đã nhận" : "Yêu cầu đã gửi"} href="/mentoring/requests" action="Quản lý">
+      <ul className="workspace-request-list">
+        {recent.map((request) => {
+          const name = isMentor ? request.menteeName : request.mentorName;
+          const userId = isMentor ? request.menteeId : request.mentorId;
+
+          return (
+            <li key={request.id}>
+              <div className="workspace-request-person">
+                <Avatar name={name} userId={userId} />
+                <div className="min-w-0">
+                  <b>{name}</b>
+                  <p title={request.goal}>{request.goal}</p>
+                </div>
+              </div>
+              <StatusBadge status={request.status} labels={MENTORING_STATUS_LABELS} tone={mentoringTone} />
+            </li>
+          );
+        })}
+      </ul>
+    </DashboardPanel>
+  );
+}
+
+function ProgressSummary({ completed, upcoming }: { completed: number; upcoming: number }) {
+  const scheduled = completed + upcoming;
+  const percent = scheduled ? Math.round(completed / scheduled * 100) : 0;
+
+  return (
+    <DashboardPanel title="Tiến độ học tập" href="#chi-tiet-tien-do" action="Xem chi tiết">
+      <div className="workspace-progress-summary">
+        <div>
+          <strong>{completed}</strong>
+          <span>{scheduled ? ` / ${scheduled} phiên đã đặt lịch` : " phiên hoàn thành"}</span>
+        </div>
+        {scheduled > 0 && <b>{percent}%</b>}
+      </div>
+      {scheduled > 0 && <Progress value={percent} label="Tỷ lệ hoàn thành trong số các phiên đã đặt lịch" />}
+      <p className="workspace-progress-note">
+        {scheduled ? `Bạn đã hoàn thành ${completed} phiên học. ${upcoming ? `Còn ${upcoming} phiên sắp tới.` : "Bạn có thể đặt lịch cho phiên tiếp theo."}`
+          : "Hoàn thành phiên đầu tiên để xem điểm chuẩn bị và tham gia."}
+      </p>
+    </DashboardPanel>
+  );
+}
+
+function quickItems(isMentor: boolean, userId: string): QuickItem[] {
+  return isMentor
+    ? [
+        { href: "/mentoring/requests", label: "Yêu cầu", note: "Mentee gửi tới", icon: "matching" },
+        { href: "/mentoring/sessions", label: "Phiên dạy", note: "Lịch và ghi chú", icon: "session" },
+        { href: "/profile#availability", label: "Lịch rảnh", note: "Khung giờ đặt", icon: "calendar" },
+        { href: "/earnings", label: "Thu nhập", note: "Rút tiền", icon: "wallet" },
+        { href: "/messages", label: "Tin nhắn", icon: "chat" },
+        { href: `/mentors/${userId}`, label: "Hồ sơ công khai", icon: "profile" },
+        { href: "/referral", label: "Giới thiệu", note: "Nhận thưởng", icon: "gift" },
+        { href: "/blog", label: "Blog", icon: "book" },
+      ]
+    : [
+        { href: "/matching", label: "AI Matching", note: "Gợi ý mentor", icon: "matching" },
+        { href: "/mock-interviews", label: "Phỏng vấn thử", icon: "interview" },
+        { href: "/cv-enrichment", label: "CV và mục tiêu", icon: "cv" },
+        { href: "/mentoring/sessions", label: "Phiên học", icon: "session" },
+        { href: "/wallet", label: "Ví", note: "Nạp và lịch sử", icon: "wallet" },
+        { href: "/messages", label: "Tin nhắn", icon: "chat" },
+        { href: "/blog", label: "Learning Hub", icon: "book" },
+        { href: "/referral", label: "Giới thiệu", note: "Nhận thưởng", icon: "gift" },
+      ];
 }
 
 function Dashboard({ user }: { user: SessionUser }) {
@@ -90,97 +260,85 @@ function Dashboard({ user }: { user: SessionUser }) {
       ];
   const remaining = steps.filter((st) => !st.done).length;
   const next = nextStep();
-  const hasActivity = upcoming.length > 0 || requests.length > 0;
+  const completed = sessions.filter((session) => session.status === "COMPLETED").length;
 
   /** Một việc quan trọng nhất lúc này — thay cho nhiều nút "Tìm mentor" rải rác. */
-  function nextStep(): { icon: LucideIcon; title: string; desc: string; href: string; action: string } | null {
+  function nextStep(): { title: string; desc: string; href: string; action: string; schedule?: string } | null {
     if (profile === undefined) return null; // đang tải
     const soon = upcoming[0];
     if (soon) {
       const other = isMentor ? soon.menteeName : soon.mentorName;
-      return { icon: CalendarDays, title: `Phiên tiếp theo với ${other}`, desc: `${formatDateTime(soon.scheduledAt)} · ${soon.durationMinutes} phút`, href: "/mentoring/sessions", action: "Xem phiên" };
+      return {
+        title: "Mở phiên học sắp tới",
+        desc: soon.topic ? `${soon.topic} · ${other}` : `Phiên mentoring cùng ${other}`,
+        href: `/mentoring/sessions/${soon.id}`,
+        action: "Xem phiên",
+        schedule: `${formatDateTime(soon.scheduledAt)} · ${soon.durationMinutes} phút`,
+      };
     }
     if (isMentor) {
-      if (pendingRequests.length) return { icon: Inbox, title: `${pendingRequests.length} yêu cầu đang chờ bạn`, desc: "Mentee cần phản hồi trong 48 giờ, quá hạn yêu cầu sẽ tự đóng.", href: "/mentoring/requests", action: "Phản hồi ngay" };
+      if (pendingRequests.length) return { title: `${pendingRequests.length} yêu cầu đang chờ bạn`, desc: "Mentee cần phản hồi trong 48 giờ, quá hạn yêu cầu sẽ tự đóng.", href: "/mentoring/requests", action: "Phản hồi ngay" };
       const todo = steps.find((st) => !st.done);
-      if (todo?.href) return { icon: ListChecks, title: todo.title, desc: "Hoàn tất để mentee tìm thấy và đặt lịch với bạn.", href: todo.href, action: todo.action || "Tiếp tục" };
-      return { icon: CalendarDays, title: "Chưa có phiên nào sắp tới", desc: "Mở thêm khung giờ rảnh để mentee dễ đặt lịch hơn.", href: "/profile#availability", action: "Cập nhật lịch rảnh" };
+      if (todo?.href) return { title: todo.title, desc: "Hoàn tất để mentee tìm thấy và đặt lịch với bạn.", href: todo.href, action: todo.action || "Tiếp tục" };
+      return { title: "Chưa có phiên nào sắp tới", desc: "Mở thêm khung giờ rảnh để mentee dễ đặt lịch hơn.", href: "/profile#availability", action: "Cập nhật lịch rảnh" };
     }
-    if (!profile) return { icon: Sparkles, title: "Cho chúng tôi biết bạn muốn học gì", desc: "3 câu hỏi ngắn, sau đó AI gợi ý ngay những mentor hợp với bạn.", href: "/onboarding", action: "Bắt đầu" };
-    if (!requests.length) return { icon: Sparkles, title: "Mentor AI gợi ý cho bạn đã sẵn sàng", desc: "Xem 3 mentor phù hợp nhất và gửi yêu cầu tới người bạn thích.", href: "/matching", action: "Xem gợi ý" };
-    if (pendingRequests.length) return { icon: Inbox, title: "Đang chờ mentor phản hồi", desc: `${pendingRequests.length} yêu cầu đang chờ. Mentor thường trả lời trong 48 giờ.`, href: "/mentoring/requests", action: "Xem yêu cầu" };
-    return { icon: CalendarDays, title: "Đặt lịch phiên học tiếp theo", desc: "Chọn khung giờ rảnh của mentor để tiếp tục lộ trình.", href: "/mentoring/relationships", action: "Đặt lịch" };
+    if (!profile) return { title: "Cho chúng tôi biết bạn muốn học gì", desc: "3 câu hỏi ngắn, sau đó AI gợi ý ngay những mentor hợp với bạn.", href: "/onboarding", action: "Bắt đầu" };
+    if (!requests.length) return { title: "Mentor AI gợi ý cho bạn đã sẵn sàng", desc: "Xem 3 mentor phù hợp nhất và gửi yêu cầu tới người bạn thích.", href: "/matching", action: "Xem gợi ý" };
+    if (pendingRequests.length) return { title: "Đang chờ mentor phản hồi", desc: `${pendingRequests.length} yêu cầu đang chờ. Mentor thường trả lời trong 48 giờ.`, href: "/mentoring/requests", action: "Xem yêu cầu" };
+    return { title: "Đặt lịch phiên học tiếp theo", desc: "Chọn khung giờ rảnh của mentor để tiếp tục lộ trình.", href: "/mentoring/relationships", action: "Đặt lịch" };
   }
 
   return (
     <>
-      <WelcomeAlerts welcome="Chào mừng bạn đến với MentorHub." />
-      <PageHeader
-        title={`Chào ${profile?.displayName || user.fullName || user.email}`}
+      <WorkspaceHeading
+        dashboard
+        roleLabel={isMentor ? "Không gian giảng dạy · Mentor" : "Không gian học tập · Mentee"}
+        title={`Xin chào, ${profile?.displayName || user.fullName || user.email}`}
         description={isMentor ? "Lịch dạy, yêu cầu mới và việc cần làm của bạn." : "Lịch học, mentor và tiến độ học tập của bạn."}
-      />
-
-      <div className="flex flex-col gap-6">
+      >
         {next && (
-          <section className="next-step" aria-label="Việc nên làm tiếp theo">
-            <span className="next-step-icon"><next.icon aria-hidden="true" /></span>
-            <div className="min-w-0 flex-1">
+          <aside className="workspace-next" aria-label="Hành động đề xuất tiếp theo">
+            <span>Đề xuất tiếp theo</span>
+            <div>
               <h2>{next.title}</h2>
               <p>{next.desc}</p>
             </div>
-            <ButtonLink href={next.href} variant="primary" size="lg">{next.action}</ButtonLink>
-          </section>
+            <div className="workspace-next-footer">
+              <ButtonLink href={next.href} variant="primary">
+                {next.action}<ArrowRight aria-hidden="true" />
+              </ButtonLink>
+              {next.schedule && <span>{next.schedule}</span>}
+            </div>
+          </aside>
         )}
+      </WorkspaceHeading>
 
-        {hasActivity && (
-          <Stats>
-            <Stat label="Phiên sắp tới" value={upcoming.length} hint={upcoming[0] ? `Gần nhất ${formatDateTime(upcoming[0].scheduledAt)}` : "Chưa có lịch"} />
-            <Stat label={isMentor ? "Yêu cầu chờ phản hồi" : "Yêu cầu đã gửi"} value={isMentor ? pendingRequests.length : requests.length}
-              hint={isMentor ? "Phản hồi trong 48 giờ" : `${pendingRequests.length} đang chờ mentor`} />
-          </Stats>
-        )}
-
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-6">
-            {!isMentor && profile !== undefined && <MenteeProgress sessions={sessions} name={user.fullName} goal={profile && "goal" in profile ? profile.goal : null} />}
-            {upcoming.length > 1 && (
-              <Card>
-                <CardHeader title="Phiên sắp tới" actions={<Link href="/mentoring/sessions" className="text-small">Xem tất cả</Link>} />
-                <List>
-                  {upcoming.slice(0, 5).map((s) => {
-                    const other = isMentor ? s.menteeName : s.mentorName;
-                    return (
-                      <ListRow
-                        key={s.id}
-                        href="/mentoring/sessions"
-                        leading={<Avatar name={other} userId={isMentor ? s.menteeId : s.mentorId} />}
-                        title={other}
-                        meta={`${formatDateTime(s.scheduledAt)} · ${s.durationMinutes} phút`}
-                        trailing={<StatusBadge status={s.status} labels={SESSION_STATUS_LABELS} tone={mentoringTone} />}
-                      />
-                    );
-                  })}
-                </List>
-              </Card>
-            )}
-            {remaining > 0 && (
-              <Card>
-                <CardHeader title="Các bước bắt đầu" description={`Đã xong ${steps.length - remaining}/${steps.length} bước`} />
-                <div className="px-5 pt-4"><Progress value={((steps.length - remaining) / steps.length) * 100} label="Tiến độ bắt đầu" /></div>
-                <List>
-                  {steps.map((st) => <Step key={st.title} {...st} />)}
-                </List>
-              </Card>
-            )}
+      <div className="workspace-container workspace-content workspace-dashboard">
+        <WelcomeAlerts welcome="Chào mừng bạn đến với MentorHub." />
+        <QuickGrid items={quickItems(isMentor, user.userId)} />
+        <div className="workspace-dashboard-grid">
+          <div className="workspace-dashboard-column">
+            {!isMentor && profile !== undefined && <ProgressSummary completed={completed} upcoming={upcoming.length} />}
+            {isMentor && profile !== undefined && <MentorSummary completed={completed} upcoming={upcoming.length} pending={pendingRequests.length} />}
+            {upcoming.length > 0 && <UpcomingSessions upcoming={upcoming} isMentor={isMentor} />}
+            {isMentor && profile !== undefined && upcoming.length === 0 && <NoUpcoming />}
+            {requests.length > 0 && <RecentRequests requests={requests} isMentor={isMentor} />}
           </div>
-          <div className="flex min-w-0 flex-col gap-6">
-            {!isMentor && (
-              <p className="text-small text-ink-muted">
-                Muốn tự chọn mentor? <Link href="/mentors">Xem tất cả mentor</Link>.
-              </p>
-            )}
+          <div className="workspace-dashboard-column">
+            {remaining > 0 && <Checklist steps={steps} />}
+            {isMentor && <MentorShortcuts userId={user.userId} />}
           </div>
         </div>
+        {!isMentor && profile !== undefined && (
+          <div id="chi-tiet-tien-do" className="workspace-progress-details">
+            <MenteeProgress sessions={sessions} goal={profile && "goal" in profile ? profile.goal : null} />
+          </div>
+        )}
+        {!isMentor && (
+          <p className="text-small text-ink-muted">
+            Muốn tự chọn mentor? <Link href="/mentors">Xem tất cả mentor</Link>.
+          </p>
+        )}
       </div>
     </>
   );

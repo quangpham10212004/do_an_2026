@@ -23,7 +23,7 @@ def mentor_headers(mentor_id):
 
 
 def status_of(client, mentor_id):
-    return client.get("/api/ai/verification/status", headers=mentor_headers(mentor_id)).json()
+    return client.get("/api/ai/verification/legacy-status", headers=mentor_headers(mentor_id)).json()
 
 
 def app_path(application_id):

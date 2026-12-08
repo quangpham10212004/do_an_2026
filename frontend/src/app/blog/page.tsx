@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import RequireAuth from "@/components/RequireAuth";
+import WorkspaceHeading from "@/components/shell/WorkspaceHeading";
 import { PenLine, Search, X } from "lucide-react";
 import { Alert, Button, ButtonLink, Chip, Chips, EmptyState, Input, Loading, Pagination, Tabs } from "@/components/ui";
 import AuthorAvatar, { authorHref } from "@/features/learning/AuthorAvatar";
@@ -102,107 +103,91 @@ function BlogHome({ meId }: { meId: string }) {
 
   return (
     <>
-      <section className="sc-hero">
-        <div className="min-w-0">
-          <h1>Blog cộng đồng MentorHub</h1>
-          <p>Kinh nghiệm học và làm nghề từ mentor và mentee.</p>
+      <WorkspaceHeading title="Blog cộng đồng MentorHub" description="Kinh nghiệm học và làm nghề từ mentor và mentee.">
+        <div className="workspace-blog-tools">
+          <form className="workspace-search" role="search" onSubmit={(e) => { e.preventDefault(); setTab("latest"); setPage(0); setQuery(q.trim()); }}>
+            <Input aria-label="Tìm bài viết" placeholder="Tìm theo tiêu đề hoặc nội dung" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Button type="submit" icon={Search}>Tìm</Button>
+          </form>
+          <ButtonLink href="/blog/write" icon={PenLine} className="workspace-hero-action">Viết bài</ButtonLink>
         </div>
-        <form className="sc-search" role="search" onSubmit={(e) => { e.preventDefault(); setTab("latest"); setPage(0); setQuery(q.trim()); }}>
-          <Input aria-label="Tìm bài viết" placeholder="Tìm theo tiêu đề hoặc nội dung" value={q} onChange={(e) => setQ(e.target.value)} />
-          <Button type="submit" icon={Search}>Tìm</Button>
-        </form>
-      </section>
+      </WorkspaceHeading>
 
-      <div className="sc-filter">
-        <Tabs value={tab} onChange={(t) => { setTab(t); setPage(0); }} tabs={[
-          { id: "latest", label: "Mới nhất" },
-          { id: "popular", label: "Phổ biến" },
-          { id: "following", label: "Đang theo dõi" },
-        ]} />
-        {tab !== "following" && author && (
-          <Chips>
-            <Chip selected onClick={() => { setAuthor(""); setPage(0); }}>Lọc theo một tác giả <X aria-hidden="true" className="size-3.5" /><span className="sr-only">Bỏ lọc</span></Chip>
-          </Chips>
-        )}
-        {tab !== "following" && tags.length > 0 && (
-          <Chips>
-            <Chip selected={tag === ""} onClick={() => { setTag(""); setPage(0); }}>Tất cả</Chip>
-            {shownTags.map((t) => (
-              <Chip key={t.slug} selected={tag === t.slug} onClick={() => { setTag(t.slug); setPage(0); }}>{t.name} · {t.postCount}</Chip>
-            ))}
-            {tags.length > 8 && <Button size="sm" variant="ghost" onClick={() => setShowAllTags(!showAllTags)}>{showAllTags ? "Thu gọn" : "Xem thêm"}</Button>}
-          </Chips>
-        )}
-      </div>
-
-      <div className="pf-grid">
-        <main className="pf-main">
-          {tab === "following" && following.length > 0 && (
-            <ul className="flex flex-wrap gap-2" aria-label="Tác giả đang theo dõi">
-              {following.map((a) => (
-                <li key={a.authorId}>
-                  <Link href={authorHref(a.authorId, a.authorRole)} className="pf-service flex min-h-11 items-center gap-2 !px-3 !py-2 text-small">
-                    <AuthorAvatar userId={a.authorId} name={a.authorName} size="sm" />
-                    <span className="font-medium text-ink">{a.authorName}</span>
-                    <span className="text-ink-muted tabular">{a.followerCount} theo dõi</span>
-                  </Link>
-                </li>
+      <div className="workspace-container workspace-content workspace-blog">
+        <div className="sc-filter">
+          <Tabs value={tab} onChange={(t) => { setTab(t); setPage(0); }} tabs={[
+            { id: "latest", label: "Mới nhất" },
+            { id: "popular", label: "Phổ biến" },
+            { id: "following", label: "Đang theo dõi" },
+          ]} />
+          {tab !== "following" && author && (
+            <Chips>
+              <Chip selected onClick={() => { setAuthor(""); setPage(0); }}>Lọc theo một tác giả <X aria-hidden="true" className="size-3.5" /><span className="sr-only">Bỏ lọc</span></Chip>
+            </Chips>
+          )}
+          {tab !== "following" && tags.length > 0 && (
+            <Chips>
+              <Chip selected={tag === ""} onClick={() => { setTag(""); setPage(0); }}>Tất cả</Chip>
+              {shownTags.map((t) => (
+                <Chip key={t.slug} selected={tag === t.slug} onClick={() => { setTag(t.slug); setPage(0); }}>{t.name} · {t.postCount}</Chip>
               ))}
-            </ul>
+              {tags.length > 8 && <Button size="sm" variant="ghost" onClick={() => setShowAllTags(!showAllTags)}>{showAllTags ? "Thu gọn" : "Xem thêm"}</Button>}
+            </Chips>
           )}
-          {data === undefined ? <Loading /> : data === null ? <Alert>{error}</Alert> : data.items.length === 0 ? (
-            <EmptyState title={tab === "following" ? "Bạn chưa theo dõi tác giả nào" : "Chưa có bài viết nào"}
-              action={tab === "following" ? <Button onClick={() => setTab("latest")}>Khám phá tác giả</Button> : undefined}>
-              {tab === "following" ? "Theo dõi để thấy bài mới của họ ở đây." : "Hãy là người đầu tiên chia sẻ."}
-            </EmptyState>
-          ) : (
-            <>
-              <div className="sc-posts">
-                {data.items.map((p, i) => <BlogCard key={p.id} post={p} featured={featured && i === 0} views={views[p.id]}
-                  following={followedIds.has(p.authorId)} followBusy={followBusy === p.authorId}
-                  onToggleFollow={p.authorId === meId ? undefined : () => toggleFollow(p.authorId)} />)}
-              </div>
-              <Pagination page={data.page} totalPages={Math.ceil(data.total / data.size)} onChange={setPage} summary={`${data.total} bài viết`} />
-            </>
-          )}
-        </main>
+        </div>
 
-        <aside className="pf-side" aria-label="Gợi ý">
-          {suggested.length > 0 && (
-            <section className="pf-section">
-              <div className="pf-section-head"><h2>Tác giả nên theo dõi</h2></div>
-              <div className="pf-section-body sc-side-list">
-                {suggested.map((a) => (
-                  <div key={a.id} className="sc-side-row">
-                    <AuthorAvatar userId={a.id} name={a.name} size="sm" />
-                    <div className="grow">
-                      <Link href={authorHref(a.id, a.role)}>{a.name}</Link>
-                      <small>{ROLE_LABELS[a.role] ?? a.role}{authorInfo[a.id] && ` · ${authorInfo[a.id].postCount} bài · ${authorInfo[a.id].followerCount} người theo dõi`}</small>
-                    </div>
-                    <FollowButton userId={a.id} self={a.id === meId} />
-                  </div>
+        <div className="pf-grid">
+          <div className="pf-main">
+            {tab === "following" && following.length > 0 && (
+              <ul className="flex flex-wrap gap-2" aria-label="Tác giả đang theo dõi">
+                {following.map((a) => (
+                  <li key={a.authorId}>
+                    <Link href={authorHref(a.authorId, a.authorRole)} className="pf-service flex min-h-11 items-center gap-2 !px-3 !py-2 text-small">
+                      <AuthorAvatar userId={a.authorId} name={a.authorName} size="sm" />
+                      <span className="font-medium text-ink">{a.authorName}</span>
+                      <span className="text-ink-muted tabular">{a.followerCount} theo dõi</span>
+                    </Link>
+                  </li>
                 ))}
-              </div>
-            </section>
-          )}
-          {tags.length > 0 && (
-            <section className="pf-section">
-              <div className="pf-section-head"><h2>Tag phổ biến</h2></div>
-              <div className="pf-section-body">
-                <Chips>
-                  {tags.slice(0, 8).map((t) => (
-                    <Chip key={t.slug} selected={tag === t.slug} onClick={() => { if (tab === "following") setTab("latest"); setTag(t.slug); setPage(0); }}>{t.name} · {t.postCount}</Chip>
-                  ))}
-                </Chips>
-              </div>
-            </section>
-          )}
-          <div className="sc-cta">
-            <b>Bạn có kinh nghiệm muốn chia sẻ?</b>
-            <p>Mentor và mentee đều viết được bài.</p>
-            <ButtonLink href="/blog/write" variant="primary" icon={PenLine}>Viết bài</ButtonLink>
+              </ul>
+            )}
+            {data === undefined ? <Loading /> : data === null ? <Alert>{error}</Alert> : data.items.length === 0 ? (
+              <EmptyState title={tab === "following" ? "Bạn chưa theo dõi tác giả nào" : "Chưa có bài viết nào"}
+                action={tab === "following" ? <Button onClick={() => setTab("latest")}>Khám phá tác giả</Button> : undefined}>
+                {tab === "following" ? "Theo dõi để thấy bài mới của họ ở đây." : "Hãy là người đầu tiên chia sẻ."}
+              </EmptyState>
+            ) : (
+              <>
+                <div className="sc-posts">
+                  {data.items.map((p, i) => <BlogCard key={p.id} post={p} featured={featured && i === 0} views={views[p.id]}
+                    following={followedIds.has(p.authorId)} followBusy={followBusy === p.authorId}
+                    onToggleFollow={p.authorId === meId ? undefined : () => toggleFollow(p.authorId)} />)}
+                </div>
+                <Pagination page={data.page} totalPages={Math.ceil(data.total / data.size)} onChange={setPage} summary={`${data.total} bài viết`} />
+              </>
+            )}
           </div>
-        </aside>
+
+          {suggested.length > 0 && (
+            <aside className="pf-side" aria-label="Gợi ý">
+              <section className="pf-section">
+                <div className="pf-section-head"><h2>Tác giả nên theo dõi</h2></div>
+                <div className="pf-section-body sc-side-list">
+                  {suggested.map((a) => (
+                    <div key={a.id} className="sc-side-row">
+                      <AuthorAvatar userId={a.id} name={a.name} size="sm" />
+                      <div className="grow">
+                        <Link href={authorHref(a.id, a.role)}>{a.name}</Link>
+                        <small>{ROLE_LABELS[a.role] ?? a.role}{authorInfo[a.id] && ` · ${authorInfo[a.id].postCount} bài · ${authorInfo[a.id].followerCount} người theo dõi`}</small>
+                      </div>
+                      <FollowButton userId={a.id} self={a.id === meId} />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </aside>
+          )}
+        </div>
       </div>
     </>
   );
@@ -215,7 +200,7 @@ function BlogGate() {
 
 export default function BlogPage() {
   return (
-    <RequireAuth>
+    <RequireAuth loginHref="/login?next=/blog">
       <Suspense fallback={<Loading />}>
         <BlogGate />
       </Suspense>

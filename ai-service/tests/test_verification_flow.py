@@ -18,7 +18,7 @@ def mentor_id():
 
 
 def status_of(client, mentor_id):
-    res = client.get("/api/ai/verification/status", headers=auth(mentor_id, "MENTOR"))
+    res = client.get("/api/ai/verification/legacy-status", headers=auth(mentor_id, "MENTOR"))
     assert res.status_code == 200, res.text
     return res.json()
 
@@ -185,7 +185,7 @@ def test_only_admin_reviews_and_only_mentor_sees_own_status(client, db, fake_pro
     path = f"/api/ai/admin/verification/applications/{interview['applicationId']}"
     assert client.post(path + "/round1-review", json={"decision": "PASS"}, headers=mentor_headers).status_code == 403
     assert client.get("/api/ai/admin/verification/applications", headers=mentor_headers).status_code == 403
-    assert client.get("/api/ai/verification/status", headers=ADMIN).status_code == 403
+    assert client.get("/api/ai/verification/legacy-status", headers=ADMIN).status_code == 403
     detail = client.get(path, headers=ADMIN).json()
     assert detail["status"] == "ROUND1_REVIEW" and len(detail["interviews"]) == 1 and detail["interview"]["id"] == interview["id"]
 

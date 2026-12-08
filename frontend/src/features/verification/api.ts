@@ -15,6 +15,7 @@ export interface VerifyMentorApi {
   start(trackId: string, consent: boolean): Promise<VerifyInterview>;
   /** GET /api/ai/verification/interviews/{id} → VerifyInterview. Dùng để tiếp tục khi bị gián đoạn (404/410 nếu quá hạn). */
   interview(id: string): Promise<VerifyInterview>;
+  connectVoice(id: string, questionId: string, sdp: string, consentExternalAi: boolean): Promise<{ answerSdp: string }>;
   /**
    * POST /api/ai/verification/interviews/{id}/answers  (multipart: questionId, transcript, durationSeconds, media = video+âm thanh)
    * → VerifyInterview (có câu hỏi kế tiếp của AI, hoặc status SUBMITTED khi là câu cuối).
@@ -48,6 +49,9 @@ const real: { mentor: VerifyMentorApi; admin: VerifyAdminApi } = {
     addTrack: (domain) => api<VerifyTrack>(`${BASE}/tracks`, { method: "POST", body: { domain } }),
     start: (trackId, consent) => api<VerifyInterview>(`${BASE}/interviews`, { method: "POST", body: { trackId, consent } }),
     interview: (id) => api<VerifyInterview>(`${BASE}/interviews/${id}`),
+    connectVoice: (id, questionId, sdp, consentExternalAi) => api<{ answerSdp: string }>(`${BASE}/interviews/${id}/voice-session`, {
+      method: "POST", body: { questionId, sdp, consentExternalAi },
+    }),
     answer: (id, input) => {
       const form = new FormData();
       form.set("questionId", input.questionId);

@@ -88,14 +88,14 @@ code, kbd, .mono {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  height: 38px;
-  padding: 0 16px;
+  height: 40px;
+  padding: 0 20px;
   border: 1px solid var(--btn-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   background: var(--btn-bg);
   color: var(--btn-fg);
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   text-decoration: none;
@@ -365,9 +365,9 @@ a.card:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: var(--radius-sm);
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
   background: var(--badge-bg);
   color: var(--badge-fg);
   font-size: 12px;
@@ -483,8 +483,7 @@ button.chip:hover {
 /* ---------- Tabs ---------- */
 .tabs {
   display: flex;
-  gap: var(--space-1);
-  border-bottom: 1px solid var(--border);
+  gap: var(--space-2);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -493,10 +492,12 @@ button.chip:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 40px;
-  padding: 0 12px;
+  height: 38px;
+  padding: 0 16px;
   border: 0;
-  background: none;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
   color: var(--ink-muted);
   font: inherit;
   font-weight: 500;
@@ -510,9 +511,13 @@ button.chip:hover {
 .tab[aria-selected="true"],
 .tab[aria-current="page"] {
   color: var(--accent-ink);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  font-weight: 700;
 }
 .tab[aria-selected="true"]::after,
 .tab[aria-current="page"]::after {
+  display: none;
   content: "";
   position: absolute;
   left: 8px;
@@ -697,9 +702,9 @@ a.list-row:hover {
   width: 36px;
   height: 36px;
   border-radius: var(--radius-full);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  font-weight: 600;
+  background: var(--tone-bg, var(--accent-soft));
+  color: var(--tone-fg, var(--accent-ink));
+  font-weight: 700;
   font-size: 13px;
   flex: none;
   overflow: hidden;
@@ -725,9 +730,12 @@ a.list-row:hover {
   color: var(--ink-muted);
 }
 .empty > svg {
-  width: 28px;
-  height: 28px;
-  color: var(--ink-subtle);
+  width: 64px;
+  height: 64px;
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 .empty-title {
   font-weight: 600;
@@ -932,41 +940,6 @@ a.list-row:hover {
   transform: rotate(90deg);
 }
 
-/* ---------- Bước tiếp theo (tổng quan) ---------- */
-.next-step {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-  flex-wrap: wrap;
-  padding: var(--space-6);
-  border-radius: var(--radius-lg);
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-.next-step-icon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--accent);
-  flex: none;
-}
-.next-step-icon svg {
-  width: 24px;
-  height: 24px;
-}
-.next-step h2 {
-  color: var(--ink);
-  font-size: 18px;
-  line-height: 26px;
-  font-weight: 600;
-}
-.next-step p {
-  color: var(--ink-muted);
-}
-
 /* ---------- Onboarding (wizard) ---------- */
 .wizard {
   width: min(640px, 100%);
@@ -1130,7 +1103,7 @@ a.list-row:hover {
 .bubble {
   max-width: min(560px, 85%);
   padding: 8px 12px;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: var(--surface-sunken);
   color: var(--ink);
   white-space: pre-wrap;
@@ -1264,9 +1237,9 @@ a.list-row:hover {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--navy-line);
-  background: linear-gradient(180deg, var(--navy) 0%, var(--navy-deep) 100%);
-  color: var(--on-navy-muted);
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-muted);
   overflow-y: auto;
 }
 .sidebar-brand {
@@ -1275,14 +1248,14 @@ a.list-row:hover {
   gap: var(--space-2);
   height: 56px;
   padding: 0 var(--space-5);
-  color: var(--on-navy);
-  font-weight: 700;
-  font-size: 17px;
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 18px;
   letter-spacing: -0.01em;
   flex: none;
 }
 .sidebar-brand:hover {
-  color: var(--on-navy);
+  color: var(--ink);
   text-decoration: none;
 }
 .brand-mark {
@@ -1291,8 +1264,8 @@ a.list-row:hover {
   width: 28px;
   height: 28px;
   border-radius: var(--radius-md);
-  background: var(--on-navy);
-  color: var(--navy);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   font-size: 14px;
   font-weight: 800;
 }
@@ -1314,43 +1287,47 @@ a.list-row:hover {
   line-height: 16px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--on-navy-muted);
-  opacity: 0.8;
+  color: var(--ink-subtle);
+  text-transform: uppercase;
 }
 .nav-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 34px;
+  height: 40px;
   padding: 0 var(--space-3);
-  border-radius: var(--radius-md);
-  color: var(--on-navy-muted);
-  font-weight: 500;
+  border-radius: var(--radius-full);
+  color: var(--ink-muted);
+  font-weight: 600;
 }
 .nav-item svg {
-  width: 17px;
-  height: 17px;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  border-radius: 9px;
+  background: var(--tone-bg, var(--accent-soft));
+  color: var(--tone-fg, var(--accent-ink));
   flex: none;
 }
 .nav-item:hover {
-  background: var(--navy-line);
-  color: var(--on-navy);
+  background: var(--surface-hover);
+  color: var(--ink);
   text-decoration: none;
 }
 .nav-item[aria-current="page"] {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: 0 4px 12px #00000033;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 700;
 }
 .nav-item .count {
   margin-left: auto;
 }
 .sidebar-foot {
   padding: var(--space-3);
-  border-top: 1px solid var(--navy-line);
+  border-top: 1px solid var(--border);
 }
 .sidebar-foot, .sidebar-foot * {
-  color: var(--on-navy-muted) !important;
+  color: var(--ink-subtle) !important;
 }
 .topbar {
   position: sticky;
@@ -1495,41 +1472,7 @@ a.list-row:hover {
   }
 }
 
-/* ---------- Public layout (landing, đăng nhập) ---------- */
-.public-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  border-bottom: 1px solid var(--navy-line);
-  background: var(--navy);
-  color: var(--on-navy);
-}
-.public-header-inner {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  max-width: 1160px;
-  height: 64px;
-  margin: 0 auto;
-  padding: 0 var(--space-6);
-}
-.public-header-inner .sidebar-brand {
-  padding: 0;
-}
-.public-footer {
-  border-top: 1px solid var(--border);
-  color: var(--ink-muted);
-  font-size: 13px;
-}
-.public-footer-inner {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--space-4);
-  max-width: 1160px;
-  margin: 0 auto;
-  padding: var(--space-6);
-}
+/* ---------- Authentication layout ---------- */
 .auth {
   display: grid;
   place-items: center;
@@ -1551,7 +1494,6 @@ a.list-row:hover {
   font-weight: 600;
 }
 @media (max-width: 640px) {
-  .public-header-inner { padding: 0 var(--space-4); }
   .auth-card .card-body { padding: var(--space-6) var(--space-5); }
 }
 .banner {

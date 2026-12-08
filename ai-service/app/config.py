@@ -29,10 +29,12 @@ DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
 DEEPSEEK_MAX_TOKENS = int(os.getenv("DEEPSEEK_MAX_TOKENS", "4000"))
 DEEPSEEK_TIMEOUT_SECONDS = float(os.getenv("DEEPSEEK_TIMEOUT_SECONDS", "60"))
 
-# Phỏng vấn giọng nói qua OpenAI Realtime (FR-7.7 mentor, FR-10.x mentee luyện phỏng vấn). Để trống OPENAI_API_KEY:
-# APP_ENV=prod => 503 VOICE_UNAVAILABLE; dev/test => vẫn tạo buổi, trả voice = null để gửi bản ghi giả lập.
+# Phòng xác thực mentor dùng GPT-Live qua WebRTC.
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+OPENAI_LIVE_MODEL = os.getenv("OPENAI_LIVE_MODEL", "gpt-live-1.1")
+OPENAI_LIVE_VOICE = os.getenv("OPENAI_LIVE_VOICE", "marin")
+# API phỏng vấn cũ dùng Realtime. Khi thiếu key, dev/test có thể dùng bản ghi giả lập.
 OPENAI_REALTIME_MODEL = os.getenv("OPENAI_REALTIME_MODEL", "gpt-realtime")
 OPENAI_REALTIME_VOICE = os.getenv("OPENAI_REALTIME_VOICE", "marin")
 OPENAI_TRANSCRIBE_MODEL = os.getenv("OPENAI_TRANSCRIBE_MODEL", "gpt-4o-transcribe")

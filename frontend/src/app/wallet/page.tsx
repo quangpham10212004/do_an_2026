@@ -150,7 +150,7 @@ function WalletPage() {
       {needed > 0 && usable && (
         <Alert tone="info" className="mb-6">Bạn cần thêm ít nhất {formatMoney(Math.max(needed - wallet.cash - wallet.promo, 0))} để thanh toán buổi học. Nạp xong, bạn sẽ được đưa về trang thanh toán.</Alert>
       )}
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <div className="bal-grid mb-6 grid gap-4 sm:grid-cols-3">
         <Balance label="Tiền nạp khả dụng" value={wallet.cash} tone="accent" hint={`Tối đa ${formatMoney(wallet.cashCap)}`} />
         <Balance label="Tiền khuyến mãi" value={wallet.promo} hint={wallet.nextPromoExpiry ? `Sắp hết hạn: ${formatDateTime(wallet.nextPromoExpiry)}` : "Dùng trước tiền nạp"} />
         <Balance label="Đang tạm giữ" value={wallet.held} hint="Học phí buổi chưa kết thúc" />

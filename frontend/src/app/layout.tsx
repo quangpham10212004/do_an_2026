@@ -1,5 +1,5 @@
 // Font tự host qua @fontsource (woff2 trong node_modules, Next đóng gói lúc build) — `next build` chạy được không cần mạng.
-// Inter: chữ giao diện (có bộ glyph tiếng Việt, Be Vietnam Pro làm dự phòng); JetBrains Mono: số liệu, mã giao dịch. Xem design-system/README.md.
+// Inter có bộ glyph tiếng Việt; Be Vietnam Pro là font dự phòng, JetBrains Mono dùng cho số liệu.
 import "@fontsource/be-vietnam-pro/vietnamese-400.css";
 import "@fontsource/be-vietnam-pro/latin-400.css";
 import "@fontsource/be-vietnam-pro/vietnamese-500.css";
@@ -8,10 +8,6 @@ import "@fontsource/be-vietnam-pro/vietnamese-600.css";
 import "@fontsource/be-vietnam-pro/latin-600.css";
 import "@fontsource/be-vietnam-pro/vietnamese-700.css";
 import "@fontsource/be-vietnam-pro/latin-700.css";
-import "@fontsource/barlow-condensed/vietnamese-700.css";
-import "@fontsource/barlow-condensed/latin-700.css";
-import "@fontsource/barlow-condensed/vietnamese-800.css";
-import "@fontsource/barlow-condensed/latin-800.css";
 import "@fontsource/inter/vietnamese-400.css";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/vietnamese-500.css";

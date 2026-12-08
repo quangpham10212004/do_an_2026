@@ -633,6 +633,36 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LiveInterview" } } } }
         "404": { description: INTERVIEW_NOT_FOUND }
+  /api/ai/verification/interviews/{id}/voice-session:
+    post:
+      summary: "(MENTOR) Kết nối GPT-Live qua WebRTC cho câu hỏi hiện tại."
+      parameters: [ { $ref: "#/components/parameters/Id" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [questionId, sdp, consentExternalAi]
+              properties:
+                questionId: { type: string, format: uuid }
+                sdp: { type: string, maxLength: 65536, description: "SDP offer từ trình duyệt" }
+                consentExternalAi: { type: boolean }
+      responses:
+        "200":
+          description: "Áp dụng SDP answer rồi đợi session.started trên kênh oai-events."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [answerSdp]
+                properties:
+                  answerSdp: { type: string }
+        "400": { description: "VOICE_CONSENT_REQUIRED hoặc SDP offer không hợp lệ" }
+        "404": { description: INTERVIEW_NOT_FOUND hoặc VERIFICATION_TRACK_NOT_FOUND }
+        "409": { description: INTERVIEW_CLOSED hoặc QUESTION_MISMATCH }
+        "502": { description: VOICE_UNAVAILABLE khi OpenAI từ chối hoặc lỗi kết nối }
+        "503": { description: VOICE_UNAVAILABLE khi thiếu OPENAI_API_KEY }
   /api/ai/verification/interviews/{id}/answers:
     post:
       summary: "(MENTOR) Trả lời câu hiện tại (multipart). Engine chấm câu, trả nhận xét kèm câu kế tiếp; trả lời hết thì question = null."

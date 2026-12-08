@@ -19,14 +19,15 @@
 
 1. **AI Matching** (matching-service): hồ sơ mentee và mentor được chuyển thành vector (model `paraphrase-multilingual-MiniLM-L12-v2`, pgvector). Pipeline: lọc
    cứng (đã xác thực, còn chỗ, đúng lĩnh vực...) → tìm top-K theo độ giống → xếp hạng lại (độ giống, đánh giá, kinh nghiệm, lịch rảnh, tốc độ phản hồi) → giải thích lý do.
-2. **Xác thực mentor bằng phỏng vấn AI trực tiếp** (ai-service): mỗi lĩnh vực một buổi tối đa 30 phút, 5 chủ đề. Trình duyệt đọc câu hỏi, nhận dạng giọng mentor
-   thành văn bản (Web Speech API) và quay video; AI chấm từng câu theo rubric 4 tiêu chí (kiến thức 40%, chiều sâu 30%, giao tiếp 15%, hướng dẫn 15%),
+2. **Xác thực mentor bằng phỏng vấn AI trực tiếp** (ai-service): mỗi lĩnh vực một buổi tối đa 30 phút, 5 chủ đề. GPT-Live nghe và nói đồng thời qua WebRTC.
+   Trình duyệt nhận bản chép lời từ GPT-Live và ghi hình câu trả lời. AI chấm từng câu theo rubric 4 tiêu chí (kiến thức 40%, chiều sâu 30%, giao tiếp 15%, hướng dẫn 15%),
    tổng hợp thang 5. Từ 3,5 là đạt tự động, dưới 2,5 là không đạt (phỏng vấn lại sau 7 ngày); ở giữa hoặc có cờ (câu không có văn bản, cố tác động người chấm)
    thì chuyển admin xem video và quyết định. Mất kết nối thì tiếp tục được trong 24 giờ. Video lưu 60 ngày, chỉ admin xem được.
 3. **CV Parsing + Chatbot enrichment** (ai-service): trích xuất kỹ năng, dự án, học vấn từ PDF; chatbot hỏi tối đa 4 lượt để chuẩn hoá mục tiêu nghề nghiệp, mentee duyệt rồi mới ghi vào hồ sơ.
 
 Engine AI: **DeepSeek** (khi có `DEEPSEEK_API_KEY`) hoặc **rule-based** chạy offline; lời gọi DeepSeek lỗi thì lượt đó tự dùng rule-based.
-`OPENAI_API_KEY` chỉ cần cho phỏng vấn bằng giọng nói của mentor (tuỳ chọn), không cần cho xác thực mentor bằng phỏng vấn trực tiếp.
+Phòng phỏng vấn trực tiếp cần `OPENAI_API_KEY` của dự án có quyền dùng GPT-Live. Mặc định dùng `gpt-live-1.1` và giọng `marin`, có thể đổi qua
+`OPENAI_LIVE_MODEL` và `OPENAI_LIVE_VOICE`. Trình duyệt cần quyền truy cập micro trên HTTPS hoặc localhost.
 
 ## Kiến trúc
 

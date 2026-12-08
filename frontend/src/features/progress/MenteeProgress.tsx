@@ -84,7 +84,7 @@ function TagGroup({ title, tags, tone }: { title: string; tags: FeedbackSummary[
 const PERIODS: [string, string, number][] = [["1", "1 tháng gần nhất", 30], ["3", "3 tháng gần nhất", 92], ["6", "6 tháng gần nhất", 183], ["all", "Tất cả", 0]];
 type SessTab = "latest" | "high" | "improve";
 
-export default function MenteeProgress({ sessions, goal, name }: { sessions: MentoringSession[]; goal?: string | null; name?: string | null }) {
+export default function MenteeProgress({ sessions, goal }: { sessions: MentoringSession[]; goal?: string | null }) {
   const done = useMemo(
     () => sessions.filter((s) => s.status === "COMPLETED").sort((a, b) => +new Date(a.scheduledAt) - +new Date(b.scheduledAt)),
     [sessions],
@@ -152,7 +152,7 @@ export default function MenteeProgress({ sessions, goal, name }: { sessions: Men
     <section className="flex flex-col gap-4" aria-label="Tiến độ">
       <div className="prog-head">
         <div>
-          <h2 className="prog-hello">Chào {name ? name.trim().split(/\s+/).pop() : "bạn"}, {trend === null || trend >= 0 ? "bạn đang tiến bộ tốt" : "hãy cùng cải thiện nhé"}</h2>
+          <h2 className="prog-hello">Chi tiết tiến độ</h2>
           <p className="text-small text-ink-muted">Số liệu lấy từ đánh giá của mentor sau mỗi phiên học.</p>
         </div>
         <div className="prog-filters">

@@ -3,323 +3,386 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bot, LogOut, Mic, RotateCcw, Send, Video, VideoOff, Volume2, VolumeX, WifiOff } from "lucide-react";
-import { Alert, Button, ButtonLink, Loading } from "@/components/ui";
-import { errorMessage } from "@/lib/api";
-import type { VerifyInterview } from "@/types/verification";
+import { Alert, Button, ButtonLink, Checkbox, Loading } from "@/components/ui";
+import { ApiError, errorMessage } from "@/lib/api";
+import type { VerifyAnswerInput, VerifyInterview } from "@/types/verification";
 import { verifyApi } from "./api";
 import { mediaErrorText } from "./DeviceCheck";
-import { getRecognitionCtor, pickMime, recognitionSupported, speak, speakSupported, stopSpeaking, type Recognizer } from "./speech";
+import { confirmedAnswer, LiveTranscript, openLiveVoice, recordAnswer, type LiveVoiceEvent } from "./liveVoice";
 import { clock, shortDateTime, timeLeft } from "./utils";
 
 type Stage = "loading" | "prepare" | "live" | "expired" | "gone";
-/** asking: AI đang nói · answering: mentor đang trả lời · thinking: AI nghe và nhận xét · failed: gửi lỗi · all-done: đã trả lời hết, chờ nộp. */
-type Phase = "asking" | "answering" | "thinking" | "failed" | "all-done" | "finishing";
+type Phase = "connecting" | "conversation" | "saving" | "retry" | "complete" | "submitting" | "disconnected";
 
-const lastAi = (iv: VerifyInterview) => [...iv.turns].reverse().find((t) => t.role === "ai");
+const lastAi = (iv: VerifyInterview) => [...iv.turns].reverse().find((turn) => turn.role === "ai")?.text;
+const connectionLost = "Đã mất kết nối giọng nói. Bạn có thể kết nối lại từ câu hỏi chưa gửi.";
 
 export default function LiveRoom() {
   const router = useRouter();
   const [stage, setStage] = useState<Stage>("loading");
   const [iv, setIv] = useState<VerifyInterview | null>(null);
+  const [phase, setPhase] = useState<Phase>("connecting");
   const [error, setError] = useState("");
   const [prepError, setPrepError] = useState("");
-  const [phase, setPhase] = useState<Phase>("asking");
   const [remaining, setRemaining] = useState(0);
-  const [answerSecs, setAnswerSecs] = useState(0);
   const [transcript, setTranscript] = useState("");
-  const [interim, setInterim] = useState("");
-  const [voiceOn, setVoiceOn] = useState(true);
+  const [caption, setCaption] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [hasCamera, setHasCamera] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [muted, setMuted] = useState(false);
   const [online, setOnline] = useState(true);
-  const [hasCam, setHasCam] = useState(false);
-  const [level, setLevel] = useState(0);
-  const [busy, setBusy] = useState(false);
 
-  const idRef = useRef("");
+  const interviewRef = useRef<VerifyInterview | null>(null);
+  const phaseRef = useRef<Phase>("connecting");
+  const remainingRef = useRef(0);
+  const runRef = useRef(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const recRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const recogRef = useRef<Recognizer | null>(null);
-  const listeningRef = useRef(false);
-  const transcriptRef = useRef("");
-  const answerStartRef = useRef(0);
-  const pendingRef = useRef<{ questionId: string; transcript: string; durationSeconds: number; media: Blob | null; isLast: boolean } | null>(null);
-  const finishingRef = useRef(false);
-  const ctxRef = useRef<AudioContext | null>(null);
-  const rafRef = useRef<number | null>(null);
+  const voiceRef = useRef<ReturnType<typeof openLiveVoice> | null>(null);
+  const captureRef = useRef<{
+    startedAt: number;
+    media: ReturnType<typeof recordAnswer>;
+    transcript: LiveTranscript;
+    afterMs: number;
+  } | null>(null);
+  const captionsRef = useRef(new LiveTranscript());
+  const latestMs = useRef(0);
+  const pendingRef = useRef<{ answer: VerifyAnswerInput; delegationId: string | null; timedOut: boolean } | null>(null);
+  const postingRef = useRef(false);
   const logRef = useRef<HTMLDivElement>(null);
 
-  const setText = useCallback((v: string) => { transcriptRef.current = v; setTranscript(v); }, []);
+  function changePhase(next: Phase) {
+    phaseRef.current = next;
+    setPhase(next);
+  }
 
-  /* ---------- tải buổi phỏng vấn (vào lại đúng chỗ cũ khi bị gián đoạn) ---------- */
-  useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("id") ?? "";
-    idRef.current = id;
-    if (!id) { setStage("gone"); return; }
-    verifyApi.interview(id).then((d) => {
-      if (d.status === "EXPIRED") { setIv(d); setStage("expired"); return; }
-      if (d.status === "SUBMITTED") { setStage("gone"); return; }
-      setIv(d);
-      setRemaining(d.remainingSeconds);
-      setStage("prepare");
-    }).catch((e) => {
-      const status = (e as { status?: number } | null)?.status;
-      if (status === 404 || status === 410) setStage("gone"); else { setError(errorMessage(e)); setStage("gone"); }
-    });
+  const updateInterview = useCallback((next: VerifyInterview) => {
+    interviewRef.current = next;
+    setIv(next);
   }, []);
 
-  /* ---------- dọn dẹp thiết bị ---------- */
+  const updateRemaining = useCallback((seconds: number) => {
+    remainingRef.current = seconds;
+    setRemaining(seconds);
+  }, []);
+
   const stopMedia = useCallback(() => {
-    stopSpeaking();
-    listeningRef.current = false;
-    try { recogRef.current?.abort(); } catch { /* bỏ qua */ }
-    recogRef.current = null;
-    if (recRef.current && recRef.current.state !== "inactive") { recRef.current.ondataavailable = null; recRef.current.onstop = null; try { recRef.current.stop(); } catch { /* bỏ qua */ } }
-    recRef.current = null;
-    if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
-    rafRef.current = null;
-    streamRef.current?.getTracks().forEach((t) => t.stop());
+    voiceRef.current?.close();
+    voiceRef.current = null;
+    captureRef.current?.media?.discard();
+    captureRef.current = null;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
-    void ctxRef.current?.close().catch(() => {});
-    ctxRef.current = null;
   }, []);
-  useEffect(() => stopMedia, [stopMedia]);
 
-  /* ---------- cấp quyền và vào phòng ---------- */
-  async function enter() {
-    setPrepError("");
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("id");
+    if (!id) { setStage("gone"); return; }
+    let active = true;
+    verifyApi.interview(id).then((data) => {
+      if (!active) return;
+      updateInterview(data);
+      updateRemaining(data.remainingSeconds);
+      setStage(data.status === "EXPIRED" ? "expired" : data.status === "SUBMITTED" ? "gone" : "prepare");
+    }).catch((e) => {
+      if (!active) return;
+      if (!(e instanceof ApiError && (e.status === 404 || e.status === 410))) setError(errorMessage(e));
+      setStage("gone");
+    });
+    return () => { active = false; runRef.current += 1; stopMedia(); };
+  }, [stopMedia, updateInterview, updateRemaining]);
+
+  function startCapture() {
+    captureRef.current?.media?.discard();
+    const stream = streamRef.current;
+    const media = stream ? recordAnswer(stream) : null;
+    captureRef.current = { startedAt: Date.now(), media, transcript: new LiveTranscript(), afterMs: latestMs.current };
+    setTranscript("");
+    setRecording(!!media);
+  }
+
+  function loseConnection(message: string) {
+    voiceRef.current?.close();
+    voiceRef.current = null;
+    setError(message);
+    if (phaseRef.current === "saving" && captureRef.current) return;
     stopMedia();
-    let stream: MediaStream | null = null;
+    setRecording(false);
+    if (phaseRef.current === "connecting" || phaseRef.current === "conversation") changePhase("disconnected");
+  }
+
+  function receive(event: LiveVoiceEvent, handledDelegations: Set<string>) {
+    if (event.type === "session.started") {
+      startCapture();
+      changePhase("conversation");
+      return;
+    }
+    if (event.type === "session.input_transcript.delta" || event.type === "session.output_transcript.delta") {
+      latestMs.current = Math.max(latestMs.current, event.end_ms);
+      if (event.type === "session.output_transcript.delta") {
+        captionsRef.current.append(event);
+        setCaption(captionsRef.current.text.slice(-900));
+      } else if (captureRef.current && event.end_ms > captureRef.current.afterMs) {
+        captureRef.current.transcript.append(event);
+        setTranscript(captureRef.current.transcript.text);
+      }
+      return;
+    }
+    if (event.type === "session.delegation.created" && event.delegation.target === "client") {
+      const id = event.delegation.id;
+      if (handledDelegations.has(id)) return;
+      handledDelegations.add(id);
+      voiceRef.current?.send("session.thinking.append", "", id);
+      if (phaseRef.current === "conversation" && captureRef.current && event.offset_ms >= captureRef.current.afterMs) {
+        void saveAnswer(id);
+      }
+      return;
+    }
+    if (event.type === "error") {
+      loseConnection(connectionLost);
+    }
+  }
+
+  async function enter() {
+    const current = interviewRef.current;
+    if (!current || phaseRef.current === "saving") return;
+    stopMedia();
+    const run = ++runRef.current;
+    setPrepError("");
+    setError("");
+    setAudioBlocked(false);
+    setMuted(false);
+    setCaption("");
+    changePhase("connecting");
+    setStage("live");
+    let next = current;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user" } });
+      next = await verifyApi.interview(current.id);
+      if (run !== runRef.current) return;
+      updateInterview(next);
+      updateRemaining(Math.min(remainingRef.current, next.remainingSeconds));
     } catch (e) {
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); setPrepError(`Chưa bật được camera. ${mediaErrorText(e)} Bạn vẫn phỏng vấn được bằng giọng nói nhưng sẽ không có hình.`); }
-      catch (e2) { setPrepError(mediaErrorText(e2)); return; }
+      if (run === runRef.current) loseConnection(errorMessage(e));
+      return;
+    }
+    if (next.status !== "IN_PROGRESS") {
+      setStage(next.status === "EXPIRED" ? "expired" : "gone");
+      return;
+    }
+    if (!next.question || remainingRef.current <= 0) {
+      changePhase("complete");
+      return;
+    }
+
+    let stream: MediaStream;
+    const audio = { echoCancellation: true, noiseSuppression: true };
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio, video: { facingMode: "user" } });
+    } catch (cameraError) {
+      if (run !== runRef.current) return;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio });
+        if (run === runRef.current) setPrepError(`Chưa bật được camera. ${mediaErrorText(cameraError)}`);
+      } catch (e) {
+        if (run === runRef.current) loseConnection(mediaErrorText(e));
+        return;
+      }
+    }
+    if (run !== runRef.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
     }
     streamRef.current = stream;
-    setHasCam(stream.getVideoTracks().length > 0);
+    setHasCamera(stream.getVideoTracks().length > 0);
+    latestMs.current = 0;
+    captionsRef.current = new LiveTranscript();
+    setTranscript("");
+    const questionId = next.question.id;
+    const handledDelegations = new Set<string>();
     try {
-      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new Ctx();
-      ctxRef.current = ctx;
-      const an = ctx.createAnalyser();
-      an.fftSize = 512;
-      ctx.createMediaStreamSource(stream).connect(an);
-      const data = new Uint8Array(an.fftSize);
-      const tick = () => {
-        an.getByteTimeDomainData(data);
-        let peak = 0;
-        for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
-        setLevel(Math.min(100, Math.round((peak / 128) * 160)));
-        rafRef.current = requestAnimationFrame(tick);
-      };
-      tick();
-    } catch { /* không đo được mức âm */ }
-    setStage("live");
-    setPhase("asking");
+      const mic = stream.getAudioTracks()[0];
+      if (!mic) throw new Error("Không tìm thấy micro để kết nối.");
+      const connection = openLiveVoice(
+        mic,
+        (offer) => verifyApi.connectVoice(next.id, questionId, offer, consent),
+        (event) => { if (voiceRef.current === connection) receive(event, handledDelegations); },
+        () => { if (voiceRef.current === connection) loseConnection(connectionLost); },
+        (blocked) => { if (voiceRef.current === connection) setAudioBlocked(blocked); },
+      );
+      voiceRef.current = connection;
+      await connection.negotiate();
+    } catch (e) {
+      if (run === runRef.current) loseConnection(errorMessage(e));
+    }
   }
 
-  // gắn luồng vào thẻ video mỗi khi vào phòng
   useEffect(() => {
-    if (stage === "live" && hasCam && videoRef.current && streamRef.current) {
-      videoRef.current.srcObject = streamRef.current;
-      void videoRef.current.play().catch(() => {});
-    }
-  }, [stage, hasCam]);
+    if (stage !== "live" || !hasCamera || !videoRef.current) return;
+    videoRef.current.srcObject = streamRef.current;
+    void videoRef.current.play().catch(() => {});
+  }, [stage, hasCamera, phase]);
 
-  /* ---------- ghi hình và nhận dạng giọng cho một câu trả lời ---------- */
-  const startAnswer = useCallback(() => {
-    setText("");
-    setInterim("");
-    setAnswerSecs(0);
-    answerStartRef.current = Date.now();
-    chunksRef.current = [];
-    const stream = streamRef.current;
-    if (stream && typeof MediaRecorder !== "undefined") {
-      try {
-        const mime = pickMime(stream.getVideoTracks().length > 0);
-        const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 500_000, audioBitsPerSecond: 64_000 });
-        rec.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
-        rec.start(1000);
-        recRef.current = rec;
-      } catch { recRef.current = null; }
-    }
-    const Ctor = getRecognitionCtor();
-    if (Ctor) {
-      try {
-        const r = new Ctor();
-        r.lang = "vi-VN";
-        r.continuous = true;
-        r.interimResults = true;
-        r.onresult = (e) => {
-          let fin = "";
-          let tmp = "";
-          for (let i = e.resultIndex; i < e.results.length; i++) {
-            const res = e.results[i];
-            if (res.isFinal) fin += `${res[0].transcript} `; else tmp += res[0].transcript;
-          }
-          if (fin) setText(`${transcriptRef.current} ${fin}`.replace(/\s+/g, " ").trim());
-          setInterim(tmp);
-        };
-        r.onerror = () => { /* lỗi nhận dạng (im lặng, mạng): bỏ qua, mentor vẫn gõ/sửa được */ };
-        r.onend = () => { if (listeningRef.current) { try { r.start(); } catch { /* bỏ qua */ } } };
-        listeningRef.current = true;
-        r.start();
-        recogRef.current = r;
-      } catch { recogRef.current = null; }
-    }
-    setPhase("answering");
-  }, [setText]);
-
-  /** Dừng ghi và gom đoạn video/âm thanh của câu trả lời. */
-  const stopAnswer = useCallback((): Promise<Blob | null> => {
-    listeningRef.current = false;
-    try { recogRef.current?.stop(); } catch { /* bỏ qua */ }
-    recogRef.current = null;
-    setInterim("");
-    const rec = recRef.current;
-    recRef.current = null;
-    if (!rec || rec.state === "inactive") return Promise.resolve(chunksRef.current.length ? new Blob(chunksRef.current, { type: rec?.mimeType || "video/webm" }) : null);
-    return new Promise((resolve) => {
-      rec.onstop = () => resolve(chunksRef.current.length ? new Blob(chunksRef.current, { type: rec.mimeType || "video/webm" }) : null);
-      try { rec.stop(); } catch { resolve(null); }
-    });
-  }, []);
-
-  /* ---------- AI hỏi: đọc to rồi tự chuyển sang lượt trả lời ---------- */
-  const qid = iv?.question?.id ?? null;
-  const allAnswered = stage === "live" && iv !== null && iv.question === null;
-  useEffect(() => {
-    if (stage !== "live" || !iv) return undefined;
-    if (!iv.question) { setPhase("all-done"); return undefined; }
-    setPhase("asking");
-    const ai = lastAi(iv);
-    if (!voiceOn || !ai) { const t = setTimeout(startAnswer, 600); return () => clearTimeout(t); }
-    const cancel = speak(ai.text, startAnswer);
-    return cancel;
-    // chỉ chạy lại khi sang câu hỏi mới hoặc vào phòng; bật/tắt đọc to áp dụng từ câu sau
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, qid, allAnswered]);
-
-  function replay() {
-    if (!iv || phase === "thinking" || phase === "finishing") return;
-    const ai = lastAi(iv);
-    if (!ai) return;
-    // dừng ghi câu trả lời dở rồi AI đọc lại câu hỏi
-    void stopAnswer().then(() => {
-      setPhase("asking");
-      speak(ai.text, startAnswer);
-    });
-  }
-
-  async function restartAnswer() {
-    await stopAnswer();
-    startAnswer();
-  }
-
-  /* ---------- gửi câu trả lời / nộp bài ---------- */
-  async function submitAll(id: string) {
-    setPhase("finishing");
+  async function submitAll() {
+    const current = interviewRef.current;
+    if (!current || phaseRef.current === "submitting") return;
+    const run = runRef.current;
+    changePhase("submitting");
     stopMedia();
-    try {
-      const r = await verifyApi.submit(id);
-      router.replace(`/interview/result?id=${encodeURIComponent(r.id)}`);
-    } catch (e) { finishingRef.current = false; setError(errorMessage(e)); setPhase("all-done"); }
-  }
-
-  async function send(isLast: boolean, fromTimeout = false) {
-    if (!iv || !iv.question || (busy && !fromTimeout)) return;
-    setBusy(true);
     setError("");
-    stopSpeaking();
-    const media = await stopAnswer();
-    const payload = {
-      questionId: iv.question.id,
-      transcript: `${transcriptRef.current} ${interim}`.replace(/\s+/g, " ").trim(),
-      durationSeconds: Math.max(1, (Date.now() - answerStartRef.current) / 1000),
-      media, isLast,
-    };
-    pendingRef.current = payload;
-    setText("");
-    setInterim("");
-    await post(payload);
-    setBusy(false);
+    try {
+      const result = await verifyApi.submit(current.id);
+      if (run === runRef.current) router.replace(`/interview/result?id=${encodeURIComponent(result.id)}`);
+    } catch (e) {
+      if (run !== runRef.current) return;
+      setError(errorMessage(e));
+      changePhase("complete");
+    }
   }
 
-  async function post(p: NonNullable<typeof pendingRef.current>) {
-    setPhase("thinking");
+  function readLine(line: string, delegationId: string | null) {
+    const connection = voiceRef.current;
+    if (!connection) return false;
+    captionsRef.current = new LiveTranscript();
+    setCaption("");
+    const content = `Hãy nói ngay bằng tiếng Việt lời thoại sau, rồi lắng nghe: ${line}`;
+    return !!connection.send("session.instructions.append", content, delegationId);
+  }
+
+  async function postAnswer() {
+    const pending = pendingRef.current;
+    const current = interviewRef.current;
+    if (!pending || !current || postingRef.current) return;
+    postingRef.current = true;
+    const run = runRef.current;
+    changePhase("saving");
+    setError("");
     try {
-      const next = await verifyApi.answer(idRef.current, { questionId: p.questionId, transcript: p.transcript, durationSeconds: p.durationSeconds, media: p.media });
+      let next;
+      try {
+        next = await verifyApi.answer(current.id, pending.answer);
+      } catch (e) {
+        // Nếu phản hồi bị mất sau khi lưu, đọc trạng thái mới thay vì lưu câu trả lời lần nữa.
+        if (!(e instanceof ApiError && e.code === "QUESTION_MISMATCH")) throw e;
+        next = await verifyApi.interview(current.id);
+        if (next.status !== "IN_PROGRESS" || next.question?.id === pending.answer.questionId) throw e;
+      }
+      if (run !== runRef.current) return;
       pendingRef.current = null;
-      if (p.isLast || next.status === "SUBMITTED") { setIv(next); await submitAll(idRef.current); return; }
-      setIv(next);
-      setRemaining(next.remainingSeconds);
-    } catch (e) { setError(errorMessage(e)); setPhase("failed"); }
+      updateInterview(next);
+      updateRemaining(Math.min(remainingRef.current, next.remainingSeconds));
+      if (pending.timedOut || remainingRef.current <= 0) {
+        await submitAll();
+      } else if (!next.question) {
+        streamRef.current?.getAudioTracks().forEach((track) => { track.enabled = false; });
+        const line = lastAi(next);
+        if (!line || !readLine(line, pending.delegationId)) stopMedia();
+        changePhase("complete");
+      } else if (readLine(lastAi(next) ?? next.question.text, pending.delegationId)) {
+        startCapture();
+        changePhase("conversation");
+      } else {
+        loseConnection(connectionLost);
+        stopMedia();
+        changePhase("disconnected");
+      }
+    } catch (e) {
+      if (run !== runRef.current) return;
+      setError(errorMessage(e));
+      changePhase("retry");
+    } finally {
+      postingRef.current = false;
+    }
   }
 
-  async function retrySend() {
-    if (!pendingRef.current) return;
-    setBusy(true);
-    setError("");
-    await post(pendingRef.current);
-    setBusy(false);
+  async function saveAnswer(delegationId: string | null = null, timedOut = false) {
+    const current = interviewRef.current;
+    const capture = captureRef.current;
+    if (phaseRef.current !== "conversation" || !current?.question || !capture) return;
+    const run = runRef.current;
+    changePhase("saving");
+    // Live gửi từng phần bản chép lời, kể cả phần cuối có thể đến sau sự kiện uỷ quyền.
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    if (run !== runRef.current) return;
+    const draft = capture.transcript.text.trim();
+    const confirmed = confirmedAnswer(draft);
+    if (delegationId && !confirmed) {
+      if (voiceRef.current) {
+        voiceRef.current.send("session.thinking.append", "Ứng dụng chưa xác nhận đã có câu trả lời hoàn chỉnh. Hãy tiếp tục lắng nghe.", delegationId);
+        changePhase("conversation");
+      } else {
+        stopMedia();
+        setRecording(false);
+        changePhase("disconnected");
+      }
+      return;
+    }
+    captureRef.current = null;
+    setRecording(false);
+    const media = await capture.media?.stop();
+    if (run !== runRef.current) return;
+    const answer = {
+      questionId: current.question.id, transcript: confirmed ?? draft, media,
+      durationSeconds: Math.max(1, (Date.now() - capture.startedAt) / 1000),
+    };
+    pendingRef.current = { answer, delegationId, timedOut };
+    await postAnswer();
   }
 
-  /* ---------- đồng hồ, nhịp tim lưu tiến độ, mất kết nối ---------- */
+  const clockRunning = stage === "live" && (phase === "conversation" || phase === "saving") && online && !!voiceRef.current;
   useEffect(() => {
-    if (stage !== "live") return undefined;
-    const t = setInterval(() => {
-      if (!navigator.onLine) return;
-      setRemaining((r) => Math.max(0, r - 1));
-      setAnswerSecs((s) => (listeningRef.current || recRef.current ? s + 1 : s));
-    }, 1000);
-    return () => clearInterval(t);
-  }, [stage]);
+    if (!clockRunning) return;
+    const startedAt = Date.now();
+    const initial = remainingRef.current;
+    const tick = setInterval(() => {
+      updateRemaining(Math.max(0, Math.min(remainingRef.current, initial - Math.floor((Date.now() - startedAt) / 1000))));
+    }, 250);
+    const heartbeat = setInterval(() => {
+      const id = interviewRef.current?.id;
+      if (id) void verifyApi.heartbeat(id, remainingRef.current).catch(() => {});
+    }, 15_000);
+    return () => { clearInterval(tick); clearInterval(heartbeat); };
+  }, [clockRunning, updateRemaining]);
 
-  const remainingRef = useRef(0);
-  useEffect(() => { remainingRef.current = remaining; }, [remaining]);
+  const finishAtDeadline = useRef<() => void>(() => {});
+  finishAtDeadline.current = () => {
+    if (captureRef.current?.transcript.text.trim() || captureRef.current?.media) void saveAnswer(null, true);
+    else void submitAll();
+  };
   useEffect(() => {
-    if (stage !== "live") return undefined;
-    const t = setInterval(() => { if (navigator.onLine) void verifyApi.heartbeat(idRef.current, remainingRef.current).catch(() => {}); }, 15_000);
-    return () => clearInterval(t);
-  }, [stage]);
+    if (stage === "live" && phase === "conversation" && remaining <= 0) finishAtDeadline.current();
+  }, [stage, phase, remaining]);
 
   useEffect(() => {
-    const on = () => setOnline(true);
-    const off = () => setOnline(false);
-    setOnline(navigator.onLine);
-    window.addEventListener("online", on);
-    window.addEventListener("offline", off);
-    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
 
   useEffect(() => {
-    if (stage !== "live") return undefined;
+    if (stage !== "live") return;
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [stage]);
 
-  // hết giờ: nộp những gì đã làm
   useEffect(() => {
-    if (stage !== "live" || remaining > 0 || finishingRef.current || !iv) return;
-    finishingRef.current = true;
-    if (phase === "answering" && iv.question) void send(true, true);
-    else void submitAll(idRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remaining, stage]);
-
-  // cuộn nhật ký hội thoại xuống cuối
-  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: "smooth" }); }, [iv?.turns.length, transcript]);
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+  }, [iv?.turns.length]);
 
   function leave() {
+    runRef.current += 1;
     stopMedia();
+    if (stage === "live" && interviewRef.current) {
+      void verifyApi.heartbeat(interviewRef.current.id, remainingRef.current).catch(() => {});
+    }
     router.push("/interview");
   }
 
-  /* ---------- hiển thị ---------- */
   if (stage === "loading") return <Loading />;
-
   if (stage === "gone") {
     return (
       <div className="vf-narrow">
@@ -329,8 +392,8 @@ export default function LiveRoom() {
       </div>
     );
   }
-
-  if (stage === "expired" && iv) {
+  if (!iv) return <Loading />;
+  if (stage === "expired") {
     return (
       <div className="vf-narrow">
         <div className="vf-card" data-tone="danger">
@@ -342,113 +405,126 @@ export default function LiveRoom() {
     );
   }
 
-  if (!iv) return <Loading />;
-  const q = iv.question;
+  const question = iv.question;
   const total = iv.topics.length;
-  const speaking = phase === "asking";
-  const recording = phase === "answering";
-  const aiLine = lastAi(iv)?.text ?? "";
-
   if (stage === "prepare") {
-    const resumed = iv.turns.some((t) => t.role === "mentor");
+    const resumed = iv.turns.some((turn) => turn.role === "mentor");
     return (
       <div className="vf-narrow">
         <div className="vf-card" data-tone="accent">
           <h2>{resumed ? "Tiếp tục buổi phỏng vấn" : "Sẵn sàng vào phòng phỏng vấn"} · {iv.domain}</h2>
           <p className="mt-2 text-small leading-relaxed text-ink-muted">
             {resumed
-              ? `Bạn sẽ vào lại đúng chủ đề ${Math.min(iv.topicIndex + 1, total)}/${total}. Các câu đã trả lời được giữ nguyên. Hạn tiếp tục còn ${timeLeft(iv.resumeDeadline)}.`
-              : "Khi vào phòng, AI sẽ đọc câu hỏi đầu tiên và bạn trả lời trực tiếp bằng giọng nói. Hệ thống ghi hình và ghi âm từng câu trả lời."}
+              ? `Các câu đã gửi được giữ nguyên. Hạn tiếp tục còn ${timeLeft(iv.resumeDeadline)}.`
+              : "AI sẽ hỏi bằng tiếng Việt. Bạn có thể trả lời hoặc nhờ AI nhắc lại ngay trong cuộc trò chuyện."}
           </p>
           <ul className="vf-list">
-            <li>Còn lại {clock(iv.remainingSeconds)} cho cả buổi. Đồng hồ chỉ chạy khi bạn đang trong phòng và có kết nối.</li>
-            <li>Dùng tai nghe để micro không thu tiếng AI. Ngồi nơi yên tĩnh, đủ sáng.</li>
-            <li>Bấm &quot;Xong, gửi câu trả lời&quot; khi nói xong. AI nhận xét rồi hỏi tiếp.</li>
-            {!speakSupported() && <li>Trình duyệt không đọc to được: bạn đọc câu hỏi hiển thị trên màn hình.</li>}
-            {!recognitionSupported() && <li>Trình duyệt không nhận dạng được giọng nói: hãy nói và gõ tóm tắt câu trả lời vào ô văn bản (video vẫn được ghi).</li>}
+            <li>Còn lại {clock(iv.remainingSeconds)} cho cả buổi.</li>
+            <li>Dùng tai nghe và ngồi nơi đủ sáng để ghi hình câu trả lời.</li>
+            <li>Khi trả lời xong, hãy nói &quot;Tôi đã trả lời xong&quot; hoặc bấm nút gửi.</li>
           </ul>
-          <Alert tone="warning" className="mt-3">{prepError}</Alert>
-          <Button variant="primary" size="lg" block icon={Video} className="mt-4" onClick={enter}>{resumed ? "Cấp quyền và tiếp tục" : "Cấp quyền và vào phòng"}</Button>
+          {question && iv.remainingSeconds > 0 && <Checkbox
+            label="Tôi đồng ý để OpenAI (Mỹ) xử lý âm thanh buổi phỏng vấn."
+            checked={consent}
+            onChange={(e) => setConsent(e.target.checked)}
+          />}
+          <Button variant="primary" size="lg" block icon={Video} className="mt-4"
+            disabled={!!question && iv.remainingSeconds > 0 && !consent} onClick={() => void enter()}>
+            {question && iv.remainingSeconds > 0 ? "Cấp quyền và vào phòng" : "Tiếp tục nộp bài"}
+          </Button>
           <Button variant="ghost" block className="mt-2" onClick={leave}>Để sau</Button>
         </div>
       </div>
     );
   }
 
-  const statusText = !online ? "Mất kết nối" : phase === "asking" ? "AI đang hỏi" : phase === "answering" ? "Đang nghe bạn trả lời" : phase === "thinking" ? "AI đang nhận xét…" : phase === "finishing" ? "Đang chấm điểm…" : phase === "failed" ? "Gửi lỗi" : "Hoàn tất";
+  const statusText = {
+    connecting: "Đang kết nối…",
+    conversation: recording ? "Đang ghi" : "Đang phỏng vấn",
+    saving: "Đang lưu câu trả lời…",
+    retry: "Gửi lỗi",
+    complete: "Sẵn sàng nộp bài",
+    submitting: "Đang nộp bài…",
+    disconnected: "Mất kết nối",
+  }[phase];
+  const canSend = !!transcript.trim() || (recording && Date.now() - (captureRef.current?.startedAt ?? Date.now()) >= 3000);
 
   return (
     <div className="vf-live">
       <div className="vf-live-bar">
         <div className="min-w-0">
           <div className="vf-live-title">Phỏng vấn AI · {iv.domain}</div>
-          <div className="vf-live-sub">{q ? `Chủ đề ${iv.topicIndex + 1}/${total} · ${q.topic}` : "Đã trả lời hết các chủ đề"}</div>
+          <div className="vf-live-sub">{question ? `Chủ đề ${iv.topicIndex + 1}/${total} · ${question.topic}` : "Đã trả lời hết các chủ đề"}</div>
         </div>
         <div className="vf-live-meta">
-          <span className="vf-live-pill" data-tone={recording ? "rec" : undefined}><span className="vf-rec-dot" aria-hidden="true" />{recording ? "Đang ghi" : statusText}</span>
+          <span className="vf-live-pill" data-tone={recording ? "rec" : undefined}><span className="vf-rec-dot" aria-hidden="true" />{statusText}</span>
           <span className="vf-live-pill" data-tone={remaining < 300 ? "warn" : undefined} role="timer" aria-label="Thời gian còn lại">{clock(remaining)}</span>
           <Button size="sm" variant="ghost" icon={LogOut} onClick={leave} className="vf-live-leave">Thoát tạm</Button>
         </div>
       </div>
 
-      {!online && <div className="vf-live-banner" role="status"><WifiOff aria-hidden="true" /> Mất kết nối. Đồng hồ tạm dừng; tiến độ đã lưu, bạn có thể quay lại trong {timeLeft(iv.resumeDeadline)} nữa.</div>}
-      {error && <div className="mt-3"><Alert>{error}</Alert></div>}
+      {!online && <div className="vf-live-banner" role="status"><WifiOff aria-hidden="true" /> Mất kết nối. Bạn có thể tiếp tục trong {timeLeft(iv.resumeDeadline)} nữa.</div>}
+      {error && <div className="mt-3"><Alert tone="danger">{error}</Alert></div>}
+      {prepError && <div className="mt-3"><Alert tone="warning">{prepError}</Alert></div>}
 
       <div className="vf-live-grid">
         <section className="vf-live-stage" aria-label="Phòng phỏng vấn">
-          <div className="vf-ai" data-speaking={speaking}>
+          <div className="vf-ai">
             <div className="vf-ai-avatar" aria-hidden="true"><Bot /></div>
-            <div className="vf-wave" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <span key={i} style={{ animationDelay: `${i * 90}ms` }} />)}</div>
             <div className="vf-ai-name">Người phỏng vấn AI</div>
-            <p className="vf-ai-line" aria-live="polite">{phase === "thinking" ? "Đang nghe và nhận xét câu trả lời của bạn…" : phase === "finishing" ? "Đang chấm điểm buổi phỏng vấn của bạn…" : aiLine}</p>
+            <p className="vf-ai-line">{caption || question?.text || lastAi(iv)}</p>
+            {audioBlocked && <Button size="sm" icon={Volume2} onClick={() => voiceRef.current?.play()}>Bật âm thanh AI</Button>}
           </div>
           <div className="vf-me" data-recording={recording}>
-            {hasCam ? <video ref={videoRef} muted playsInline aria-label="Hình của bạn" /> : <div className="vf-me-off"><VideoOff aria-hidden="true" /><span>Không có camera</span></div>}
+            {hasCamera ? <video ref={videoRef} muted playsInline aria-label="Hình của bạn" /> : <div className="vf-me-off"><VideoOff aria-hidden="true" /><span>Không có camera</span></div>}
             <div className="vf-me-badge"><Mic aria-hidden="true" /> Bạn</div>
-            <div className="vf-meter vf-me-meter" role="img" aria-label={`Mức âm thanh ${level}%`}><span style={{ width: `${level}%` }} /></div>
-            {recording && <div className="vf-me-time">{clock(answerSecs)}{q ? ` / gợi ý ${clock(q.suggestedSeconds)}` : ""}</div>}
           </div>
         </section>
 
         <aside className="vf-live-side">
           <ol className="vf-topics" aria-label="Các chủ đề">
-            {iv.topics.map((t, i) => {
-              const state = !q ? "done" : i < iv.topicIndex ? "done" : i === iv.topicIndex ? "current" : "todo";
-              return <li key={t} data-state={state} aria-current={state === "current" ? "step" : undefined}>{t}</li>;
+            {iv.topics.map((topic, i) => {
+              const state = !question || i < iv.topicIndex ? "done" : i === iv.topicIndex ? "current" : "todo";
+              return <li key={topic} data-state={state} aria-current={state === "current" ? "step" : undefined}>{topic}</li>;
             })}
           </ol>
           <div className="vf-log" ref={logRef} aria-label="Nội dung cuộc phỏng vấn">
-            {iv.turns.map((t) => (
-              <div key={t.id} className="vf-msg" data-role={t.role === "mentor" ? "user" : "ai"}>
-                <div className="vf-bubble">{t.text}</div>
+            {iv.turns.map((turn) => (
+              <div key={turn.id} className="vf-msg" data-role={turn.role === "mentor" ? "user" : "ai"}>
+                <div className="vf-bubble">{turn.text}</div>
               </div>
             ))}
           </div>
-          {q && (phase === "answering" || phase === "failed" || phase === "asking") && (
+          {question && (phase === "conversation" || phase === "saving") && (
             <label className="vf-answer">
-              <span>Văn bản câu trả lời {recognitionSupported() ? "(tự nhận dạng từ giọng nói, bạn có thể sửa)" : "(trình duyệt không nhận dạng giọng nói, hãy gõ tóm tắt)"}</span>
-              <textarea rows={3} value={`${transcript}${interim ? ` ${interim}` : ""}`} onChange={(e) => { setText(e.target.value); setInterim(""); }} disabled={phase !== "answering"} placeholder={phase === "asking" ? "AI đang hỏi, hãy nghe câu hỏi…" : "Bạn nói, nội dung sẽ hiện ở đây"} />
+              <span>Bản chép lời câu trả lời</span>
+              <textarea rows={3} maxLength={8000} value={transcript} disabled={phase !== "conversation"}
+                onChange={(e) => { captureRef.current?.transcript.edit(e.target.value); setTranscript(e.target.value); }}
+                placeholder="Bạn nói, nội dung sẽ hiện ở đây" />
             </label>
           )}
         </aside>
       </div>
 
       <div className="vf-live-controls">
-        <Button icon={RotateCcw} onClick={replay} disabled={phase === "thinking" || phase === "finishing" || phase === "all-done" || !q}>Nhắc lại câu hỏi</Button>
-        <Button icon={voiceOn ? Volume2 : VolumeX} onClick={() => { setVoiceOn((v) => { if (v) stopSpeaking(); return !v; }); }} aria-pressed={voiceOn}>{voiceOn ? "Đọc to: bật" : "Đọc to: tắt"}</Button>
-        <Button icon={RotateCcw} onClick={restartAnswer} disabled={phase !== "answering"}>Trả lời lại</Button>
+        {phase === "conversation" && question && <>
+          <Button icon={RotateCcw} onClick={() => readLine(question.text, null)}>Nhắc lại câu hỏi</Button>
+          <Button icon={muted ? Volume2 : VolumeX} aria-pressed={muted} onClick={() => {
+            voiceRef.current?.mute(!muted);
+            setMuted(!muted);
+          }}>{muted ? "Bật tiếng AI" : "Tắt tiếng AI"}</Button>
+          <Button icon={RotateCcw} onClick={() => {
+            if (readLine(`Mời bạn trả lời lại từ đầu. ${question.text}`, null)) startCapture();
+          }}>Trả lời lại</Button>
+        </>}
         <span className="flex-1" />
-        {phase === "failed" ? (
-          <Button variant="primary" size="lg" icon={Send} loading={busy} onClick={retrySend}>Gửi lại câu trả lời</Button>
-        ) : phase === "all-done" ? (
-          <Button variant="primary" size="lg" icon={Send} onClick={() => { finishingRef.current = true; void submitAll(idRef.current); }}>Kết thúc và nộp bài</Button>
-        ) : (
-          <Button variant="primary" size="lg" icon={Send} loading={busy || phase === "thinking" || phase === "finishing"} disabled={phase !== "answering" || (transcript.trim().length === 0 && answerSecs < 3)} onClick={() => void send(!!q?.isLast)}>
-            {q?.isLast ? "Kết thúc và nộp bài" : "Xong, gửi câu trả lời"}
-          </Button>
-        )}
+        {phase === "connecting" && <Loading />}
+        {phase === "disconnected" && <Button variant="primary" onClick={() => void enter()} disabled={!online}>Kết nối lại</Button>}
+        {phase === "retry" && <Button variant="primary" icon={Send} onClick={() => void postAnswer()} disabled={!online}>Gửi lại câu trả lời</Button>}
+        {phase === "conversation" && <Button variant="primary" icon={Send} onClick={() => void saveAnswer()} disabled={!online || !canSend}>Gửi câu trả lời</Button>}
+        {(phase === "saving" || phase === "submitting") && <Button variant="primary" loading>{statusText}</Button>}
+        {phase === "complete" && <Button variant="primary" icon={Send} onClick={() => void submitAll()} disabled={!online}>Kết thúc và nộp bài</Button>}
       </div>
-      {phase === "answering" && transcript.trim().length === 0 && answerSecs < 3 && <p className="vf-live-hint">Hãy trả lời bằng giọng nói. Nút gửi sáng lên sau vài giây.</p>}
     </div>
   );
 }
