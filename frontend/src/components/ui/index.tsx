@@ -362,6 +362,14 @@ export function Stats({ children }: { children: ReactNode }) {
 
 /* ---------- Avatar ---------- */
 
+const AVATAR_TONES = ["green", "blue", "orange", "purple", "pink", "teal", "yellow"] as const;
+/** Màu avatar ổn định theo tên, để danh sách người trông phân biệt được. */
+export function avatarTone(seed: string | null | undefined): string {
+  let h = 0;
+  for (const ch of seed || "?") h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATAR_TONES[h % AVATAR_TONES.length];
+}
+
 export function initials(name: string | null | undefined): string {
   const parts = (name || "?").trim().split(/\s+/);
   return ((parts.length > 1 ? parts[parts.length - 2][0] : "") + parts[parts.length - 1][0]).toUpperCase();
@@ -377,7 +385,7 @@ export function Avatar({ name, src, userId, size = "md" }: { name: string | null
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const show = url && failedUrl !== url ? url : null;
   return (
-    <span className={cx("avatar", size !== "md" && `avatar-${size}`)} aria-hidden="true">
+    <span className={cx("avatar", size !== "md" && `avatar-${size}`)} data-tone={avatarTone(name || userId)} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element -- ảnh đại diện từ API (URL động, không qua next/image) */}
       {show ? <img src={show} alt="" onError={() => setFailedUrl(show)} /> : initials(name)}
     </span>

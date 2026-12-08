@@ -10,6 +10,7 @@ import { Alert, Avatar, Badge, Button, ButtonLink, Checkbox, Chip, Chips, EmptyS
 import FilterSheet from "@/features/matching/FilterSheet";
 import FindMentorTabs from "@/features/matching/FindMentorTabs";
 import { findxApi, type MentorExtra } from "@/features/findx/api";
+import { DomainTag } from "@/components/ui/ColorIcon";
 import { DOMAINS, LANGUAGE_LABELS, SESSION_TYPE_LABELS, domainLabel, mentorStatusText, profileApi, publicMentorStatusText } from "@/features/profile/api";
 import { errorMessage } from "@/lib/api";
 import { formatRate } from "@/lib/format";
@@ -51,7 +52,7 @@ function MentorCardView({ m, x, showStatus, canRequest }: { m: MentorCard; x?: M
             : <Badge tone="accent">Mentor mới</Badge>}
           <span aria-hidden="true">·</span>
           {x && <><span>{x.sessionCount} phiên</span><span aria-hidden="true">·</span></>}
-          {m.domain && <><span>{domainLabel(m.domain)}</span><span aria-hidden="true">·</span></>}
+          {m.domain && <><DomainTag domain={m.domain} label={domainLabel(m.domain)} /><span aria-hidden="true">·</span></>}
           <span>{m.yearsExperience} năm</span>
           <span aria-hidden="true">·</span>
           <b className="text-ink tabular">{formatRate(m.hourlyRate)}</b>

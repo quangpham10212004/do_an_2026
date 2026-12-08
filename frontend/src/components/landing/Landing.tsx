@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { ColorIcon } from "@/components/ui/ColorIcon";
 import { SiteFooter, SiteNav } from "@/components/shell/PublicShell";
 
 const STEPS = [
@@ -161,11 +162,7 @@ export default function Landing() {
 
               <div className="features-grid">
                 <article className="feature-card feature-card--blue reveal-feature">
-                  <svg className="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M16 16l-4-4-4 4"/>
-                    <line x1="12" y1="12" x2="12" y2="21"/>
-                    <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/>
-                  </svg>
+                  <ColorIcon name="cv" size={56} />
                   <div>
                     <h3 className="feature-title">Tải CV lên</h3>
                     <p className="feature-desc">Trình độ sẽ được phân tích chi tiết.</p>
@@ -173,11 +170,7 @@ export default function Landing() {
                 </article>
 
                 <article className="feature-card feature-card--peach reveal-feature">
-                  <svg className="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <line x1="18" y1="20" x2="18" y2="10"/>
-                    <line x1="12" y1="20" x2="12" y2="4"/>
-                    <line x1="6" y1="20" x2="6" y2="14"/>
-                  </svg>
+                  <ColorIcon name="matching" size={56} />
                   <div>
                     <h3 className="feature-title">AI phân tích</h3>
                     <p className="feature-desc">AI đối chiếu kỹ năng và mục tiêu với hồ sơ mentor, rồi giải thích từng gợi ý.</p>
@@ -185,12 +178,7 @@ export default function Landing() {
                 </article>
 
                 <article className="feature-card feature-card--mint reveal-feature">
-                  <svg className="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <circle cx="9" cy="7" r="3"/>
-                    <path d="M3 20v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1"/>
-                    <circle cx="17" cy="8" r="2.5"/>
-                    <path d="M16 15h2a3 3 0 0 1 3 3v2"/>
-                  </svg>
+                  <ColorIcon name="shield" size={56} />
                   <div>
                     <h3 className="feature-title">Đội ngũ Mentor</h3>
                     <p className="feature-desc">Mentor xác thực chuyên môn qua phỏng vấn AI trực tiếp. Quản trị viên xét duyệt khi cần.</p>
@@ -198,12 +186,7 @@ export default function Landing() {
                 </article>
 
                 <article className="feature-card feature-card--lavender reveal-feature">
-                  <svg className="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="3" y="4" width={18} height={16} rx="2"/>
-                    <polyline points="9 10 7 12 9 14"/>
-                    <polyline points="15 10 17 12 15 14"/>
-                    <line x1="13" y1="9" x2="11" y2="15"/>
-                  </svg>
+                  <ColorIcon name="book" size={56} />
                   <div>
                     <h3 className="feature-title">Kiến thức chuyên sâu</h3>
                     <p className="feature-desc">Lấy kiến thức chuyên sâu từ những Mentor giàu kinh nghiệm.</p>
@@ -212,9 +195,7 @@ export default function Landing() {
               </div>
 
               <article className="feature-card feature-card--butter reveal-feature">
-                <svg className="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
-                </svg>
+                <ColorIcon name="session" size={56} />
                 <div>
                   <h3 className="feature-title">Học 1-1</h3>
                   <p className="feature-desc">Học trực tiếp cùng Mentor, giải đáp thắc mắc tức thì.</p>

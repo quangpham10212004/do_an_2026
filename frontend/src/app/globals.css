@@ -20,6 +20,7 @@
 @import "../styles/admin.css" layer(components);
 @import "../styles/onboarding.css" layer(components);
 @import "../styles/workspace.css" layer(components);
+@import "../styles/quick.css" layer(components);
 @import "../styles/landing.css";
 
 @theme inline {

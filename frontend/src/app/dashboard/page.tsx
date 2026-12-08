@@ -6,6 +6,7 @@ import { ArrowRight, Check, Clock, UserRound, Video } from "lucide-react";
 import RequireAuth from "@/components/RequireAuth";
 import WelcomeAlerts from "@/components/WelcomeAlerts";
 import { Avatar, ButtonLink, Progress, StatusBadge } from "@/components/ui";
+import { QuickGrid, type QuickItem } from "@/components/ui/ColorIcon";
 import WorkspaceHeading from "@/components/shell/WorkspaceHeading";
 import { profileApi } from "@/features/profile/api";
 import { aiApi } from "@/features/ai/api";
@@ -181,6 +182,30 @@ function ProgressSummary({ completed, upcoming }: { completed: number; upcoming:
   );
 }
 
+function quickItems(isMentor: boolean, userId: string): QuickItem[] {
+  return isMentor
+    ? [
+        { href: "/mentoring/requests", label: "Yêu cầu", note: "Mentee gửi tới", icon: "matching" },
+        { href: "/mentoring/sessions", label: "Phiên dạy", note: "Lịch và ghi chú", icon: "session" },
+        { href: "/profile#availability", label: "Lịch rảnh", note: "Khung giờ đặt", icon: "calendar" },
+        { href: "/earnings", label: "Thu nhập", note: "Rút tiền", icon: "wallet" },
+        { href: "/messages", label: "Tin nhắn", icon: "chat" },
+        { href: `/mentors/${userId}`, label: "Hồ sơ công khai", icon: "profile" },
+        { href: "/referral", label: "Giới thiệu", note: "Nhận thưởng", icon: "gift" },
+        { href: "/blog", label: "Blog", icon: "book" },
+      ]
+    : [
+        { href: "/matching", label: "AI Matching", note: "Gợi ý mentor", icon: "matching" },
+        { href: "/mock-interviews", label: "Phỏng vấn thử", icon: "interview" },
+        { href: "/cv-enrichment", label: "CV và mục tiêu", icon: "cv" },
+        { href: "/mentoring/sessions", label: "Phiên học", icon: "session" },
+        { href: "/wallet", label: "Ví", note: "Nạp và lịch sử", icon: "wallet" },
+        { href: "/messages", label: "Tin nhắn", icon: "chat" },
+        { href: "/blog", label: "Learning Hub", icon: "book" },
+        { href: "/referral", label: "Giới thiệu", note: "Nhận thưởng", icon: "gift" },
+      ];
+}
+
 function Dashboard({ user }: { user: SessionUser }) {
   const [profile, setProfile] = useState<MentorProfile | MenteeProfile | null | undefined>(undefined);
   const [interviewOpen, setInterviewOpen] = useState(false);
@@ -290,6 +315,7 @@ function Dashboard({ user }: { user: SessionUser }) {
 
       <div className="workspace-container workspace-content workspace-dashboard">
         <WelcomeAlerts welcome="Chào mừng bạn đến với MentorHub." />
+        <QuickGrid items={quickItems(isMentor, user.userId)} />
         <div className="workspace-dashboard-grid">
           <div className="workspace-dashboard-column">
             {!isMentor && profile !== undefined && <ProgressSummary completed={completed} upcoming={upcoming.length} />}

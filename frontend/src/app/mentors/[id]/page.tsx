@@ -1,5 +1,6 @@
 "use client";
 
+import { DomainTag } from "@/components/ui/ColorIcon";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { BlogAuthor } from "@/types";
@@ -88,7 +89,7 @@ function MentorDetail({ user, id }: { user: SessionUser; id: string }) {
       {user.userId !== mentor.userId && <RefBanner />}
       <ProfileHero
         name={mentor.displayName} avatarUrl={mentor.avatarUrl}
-        badges={<><StatusBadge status={mentor.verificationStatus} />{domainList.map((d) => <Badge key={d} tone={d === mentor.domain ? "accent" : "success"} title={`Đã xác thực lĩnh vực ${domainLabel(d)}`}>{domainLabel(d)}</Badge>)}{mentor.previousDomains?.length > 0 && <Badge tone="success">Từng chuyển ngách</Badge>}<Badge tone={mentor.status === "ACCEPTING" ? "success" : suspended ? "danger" : "neutral"}>{statusText}</Badge></>}
+        badges={<><StatusBadge status={mentor.verificationStatus} />{domainList.map((d) => <span key={d} title={`Đã xác thực lĩnh vực ${domainLabel(d)}`}><DomainTag domain={d} label={domainLabel(d)} /></span>)}{mentor.previousDomains?.length > 0 && <Badge tone="success">Từng chuyển ngách</Badge>}<Badge tone={mentor.status === "ACCEPTING" ? "success" : suspended ? "danger" : "neutral"}>{statusText}</Badge></>}
         headline={mentor.headline}
         meta={<>
           {domainList.map(domainLabel).join(" · ")} · {mentor.yearsExperience} năm kinh nghiệm · {formatRate(mentor.hourlyRate)}
@@ -123,9 +124,9 @@ function MentorDetail({ user, id }: { user: SessionUser; id: string }) {
                   <>
                     <div className="journey" aria-label="Hành trình các lĩnh vực">
                       {mentor.previousDomains.map((d) => (
-                        <span key={d} className="inline-flex items-center gap-2"><Chip>{domainLabel(d)}</Chip><ArrowRight aria-hidden="true" /></span>
+                        <span key={d} className="inline-flex items-center gap-2"><DomainTag domain={d} label={domainLabel(d)} /><ArrowRight aria-hidden="true" /></span>
                       ))}
-                      <Chip selected>{domainLabel(mentor.domain)}</Chip>
+                      <DomainTag domain={mentor.domain} label={domainLabel(mentor.domain)} />
                     </div>
                     <p className="text-small text-ink-muted">
                       Hiện làm {domainLabel(mentor.domain)} với {mentor.yearsExperience} năm kinh nghiệm. Phù hợp nếu bạn đang ở

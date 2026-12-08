@@ -181,8 +181,8 @@
 .sc-file-row a { color: var(--accent-ink); flex: 1; min-width: 0; }
 .sc-file-row span.truncate { flex: 1; min-width: 0; }
 .sc-file-row small { flex: none; color: var(--ink-subtle); font-size: 12px; }
-.sc-contact-warn { display: flex; align-items: flex-start; gap: 8px; max-width: min(100%, 460px); padding: 10px 12px; border-radius: var(--radius-md); background: var(--warning-soft, #fdf3df); color: var(--ink); font-size: 13px; line-height: 1.45; align-self: flex-end; }
-.sc-contact-warn > svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--warning, #7a4a00); }
+.sc-contact-warn { display: flex; align-items: flex-start; gap: 8px; max-width: min(100%, 460px); padding: 10px 12px; border-radius: var(--radius-md); background: var(--warning-soft, #fff7db); color: var(--ink); font-size: 13px; line-height: 1.45; align-self: flex-end; }
+.sc-contact-warn > svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--warning, #8a5a00); }
 @media (max-width: 640px) {
   .sc-prefs { padding: var(--space-4); }
   .sc-prefs-table td { width: 64px; }

@@ -27,7 +27,7 @@
 .ses-room-title span { font-size: 12px; opacity: .85; }
 .ses-timer { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px; background: rgb(255 255 255 / .18); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ses-timer svg { width: 16px; height: 16px; }
-.ses-end { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border-radius: 999px; border: 0; background: #fff; color: #b3261e; font-weight: 700; cursor: pointer; }
+.ses-end { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border-radius: 999px; border: 0; background: #fff; color: #b42318; font-weight: 700; cursor: pointer; }
 .ses-end:focus-visible, .ses-room-bar a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .ses-room-stage { border-radius: var(--radius-lg); overflow: hidden; background: var(--navy-deep); padding: 8px; }
 .ses-presence { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -141,7 +141,7 @@
 .ses-period { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-muted); }
 .ses-withdraw { display: flex; flex-direction: column; gap: 12px; }
 .ses-withdraw-max { font-size: 12px; color: var(--ink-muted); }
-.ses-wait { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: var(--radius-lg); background: var(--warning-soft, #fdf3dc); color: var(--warning-ink, #7a4a00); }
+.ses-wait { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: var(--radius-lg); background: var(--warning-soft, #fff7db); color: var(--warning-ink, #8a5a00); }
 .ses-wait b { display: flex; align-items: center; gap: 8px; }
 .ses-wait b::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .ses-wait p { font-size: 13px; }
