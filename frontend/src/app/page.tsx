@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { homePathFor, useAuth } from "@/lib/auth";
-import Landing from "@/components/landing/Landing";
+import Landing from "@/components/landing/LandingV3";
 
 export default function Home() {
   const { ready, user } = useAuth();

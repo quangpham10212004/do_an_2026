@@ -22,6 +22,7 @@
 @import "../styles/workspace.css" layer(components);
 @import "../styles/quick.css" layer(components);
 @import "../styles/landing.css";
+@import "../styles/landing-v3.css" layer(components);
 
 @theme inline {
   --color-*: initial;
