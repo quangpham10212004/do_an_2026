@@ -85,6 +85,53 @@ function UpcomingSessions({ upcoming, isMentor }: { upcoming: MentoringSession[]
   );
 }
 
+function MentorSummary({ completed, upcoming, pending }: { completed: number; upcoming: number; pending: number }) {
+  const items = [
+    { value: pending, label: "Yêu cầu chờ phản hồi" },
+    { value: upcoming, label: "Phiên sắp tới" },
+    { value: completed, label: "Phiên đã dạy" },
+  ];
+  return (
+    <DashboardPanel title="Tổng quan giảng dạy" href="/mentoring/sessions" action="Xem phiên học">
+      <dl className="workspace-stat-row">
+        {items.map((it) => (
+          <div key={it.label}>
+            <dd>{it.value}</dd>
+            <dt>{it.label}</dt>
+          </div>
+        ))}
+      </dl>
+    </DashboardPanel>
+  );
+}
+
+function NoUpcoming() {
+  return (
+    <DashboardPanel title="Phiên dạy sắp tới" href="/profile#availability" action="Cập nhật lịch rảnh">
+      <p className="workspace-progress-note">Chưa có phiên nào được đặt. Mở thêm khung giờ rảnh để mentee dễ đặt lịch hơn.</p>
+    </DashboardPanel>
+  );
+}
+
+function MentorShortcuts({ userId }: { userId: string }) {
+  const links = [
+    { href: "/profile#availability", label: "Cập nhật lịch rảnh", note: "Khung giờ mentee có thể đặt" },
+    { href: "/earnings", label: "Thu nhập", note: "Doanh thu và yêu cầu rút tiền" },
+    { href: `/mentors/${userId}`, label: "Xem hồ sơ công khai", note: "Cách mentee nhìn thấy bạn" },
+  ];
+  return (
+    <DashboardPanel title="Lối tắt">
+      <ul className="workspace-link-list">
+        {links.map((l) => (
+          <li key={l.href}>
+            <Link href={l.href}><b>{l.label}</b><span>{l.note}</span><ArrowRight aria-hidden="true" /></Link>
+          </li>
+        ))}
+      </ul>
+    </DashboardPanel>
+  );
+}
+
 function RecentRequests({ requests, isMentor }: { requests: MentoringRequest[]; isMentor: boolean }) {
   const recent = [...requests].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 3);
   return (
@@ -246,11 +293,14 @@ function Dashboard({ user }: { user: SessionUser }) {
         <div className="workspace-dashboard-grid">
           <div className="workspace-dashboard-column">
             {!isMentor && profile !== undefined && <ProgressSummary completed={completed} upcoming={upcoming.length} />}
+            {isMentor && profile !== undefined && <MentorSummary completed={completed} upcoming={upcoming.length} pending={pendingRequests.length} />}
             {upcoming.length > 0 && <UpcomingSessions upcoming={upcoming} isMentor={isMentor} />}
+            {isMentor && profile !== undefined && upcoming.length === 0 && <NoUpcoming />}
+            {requests.length > 0 && <RecentRequests requests={requests} isMentor={isMentor} />}
           </div>
           <div className="workspace-dashboard-column">
             {remaining > 0 && <Checklist steps={steps} />}
-            {requests.length > 0 && <RecentRequests requests={requests} isMentor={isMentor} />}
+            {isMentor && <MentorShortcuts userId={user.userId} />}
           </div>
         </div>
         {!isMentor && profile !== undefined && (

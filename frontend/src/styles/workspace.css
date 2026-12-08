@@ -134,12 +134,23 @@
 .workspace-progress-summary strong { font-size: 32px; line-height: 38px; font-weight: 600; letter-spacing: -0.8px; }
 .workspace-progress-summary span { font-size: 16px; line-height: 24px; color: var(--ink-muted); }
 .workspace-progress-summary b { font-size: 14px; color: var(--accent-ink); }
+.workspace-stat-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+.workspace-stat-row > div { display: flex; flex-direction: column-reverse; gap: 4px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--bg); }
+.workspace-stat-row dd { margin: 0; font-size: 32px; line-height: 38px; font-weight: 600; letter-spacing: -0.8px; font-family: var(--font-mono); }
+.workspace-stat-row dt { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.workspace-link-list { margin-top: 12px; list-style: none; }
+.workspace-link-list li + li { border-top: 1px solid var(--border); }
+.workspace-link-list a { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; padding: 12px 0; color: var(--ink); text-decoration: none; }
+.workspace-link-list a:hover b { color: var(--accent-ink); }
+.workspace-link-list b { font-size: 15px; font-weight: 600; }
+.workspace-link-list span { grid-column: 1; font-size: 13px; color: var(--ink-muted); }
+.workspace-link-list svg { grid-column: 2; grid-row: 1 / span 2; width: 16px; height: 16px; color: var(--ink-subtle); }
 .workspace-progress-note { margin-top: 14px; font-size: 14px; line-height: 21px; color: var(--ink-muted); }
 .workspace-progress-details { scroll-margin-top: 90px; }
 
 .workspace-session-list, .workspace-checklist, .workspace-request-list { margin-top: 20px; list-style: none; }
 .workspace-session-list, .workspace-request-list { display: grid; gap: 16px; }
-.workspace-session-list > li { display: grid; gap: 14px; background: var(--bg); border-radius: 18px; padding: 20px; }
+.workspace-session-list > li { display: grid; gap: 14px; background: var(--bg); border-radius: var(--radius-lg); padding: 20px; }
 .workspace-session-top, .workspace-session-info { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .workspace-session-top { justify-content: space-between; }
 .workspace-session-top time {
@@ -183,7 +194,8 @@
 .workspace-step-description { margin-top: 2px; color: var(--ink-muted); font-size: 13px; line-height: 19px; }
 
 .workspace-request-list { gap: 12px; }
-.workspace-request-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 14px 16px; border-radius: 14px; background: var(--bg); }
+.workspace-request-list > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 14px 16px; min-width: 0; border-radius: var(--radius-md); background: var(--bg); }
+.min-w-0, .workspace-request-person > div { min-width: 0; }
 .workspace-request-person { display: flex; flex: 1 1 140px; min-width: 0; gap: 12px; align-items: center; }
 .workspace-request-person p { color: var(--ink-muted); font-size: 12px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -256,7 +268,7 @@
 .workspace-blog .sc-filter { margin-top: 0; }
 .workspace-blog .sc-posts { gap: 22px; }
 .workspace-blog .sc-post { background: var(--surface-sunken); }
-.workspace-blog .sc-post-cover { margin: 16px 16px 0; border-radius: 18px; }
+.workspace-blog .sc-post-cover { margin: 16px 16px 0; border-radius: var(--radius-lg); }
 .workspace-blog .sc-post--feature .sc-post-cover { margin: 16px; }
 .workspace-blog .sc-post-title { font-weight: 600; letter-spacing: -0.3px; }
 .workspace-blog .sc-post--feature .sc-post-title { font-size: 24px; letter-spacing: -0.6px; }
@@ -267,7 +279,7 @@
   .workspace-search .workspace-mobile-filter { display: inline-flex; }
   .workspace-directory-grid > .pf-side { flex: 0; max-width: none; }
   .workspace-directory-grid { gap: 0; }
-  .workspace-directory .mb-sheet.fsheet { border-radius: 20px 20px 0 0; }
+  .workspace-directory .mb-sheet.fsheet { border-radius: var(--radius-lg) 20px 0 0; }
 }
 @media (max-width: 760px) {
   .workspace-search .workspace-directory-submit { width: 44px; padding: 0; }

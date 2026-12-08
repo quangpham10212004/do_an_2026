@@ -1095,7 +1095,7 @@ a.list-row:hover {
 .bubble {
   max-width: min(560px, 85%);
   padding: 8px 12px;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: var(--surface-sunken);
   color: var(--ink);
   white-space: pre-wrap;

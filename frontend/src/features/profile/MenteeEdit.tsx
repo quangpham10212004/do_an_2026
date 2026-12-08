@@ -314,7 +314,7 @@ export default function MenteeEdit({ user }: { user: SessionUser }) {
                 </div>
                 <CvConsent checked={cvConsent} onChange={setCvConsent} audience="MENTEE" disabled={parsing} />
               </div>
-              <MyCvs refreshKey={cvListKey} onDeleted={() => profileApi.getMentee(user.userId).then(setProfile).catch(() => {})} />
+              <MyCvs embedded refreshKey={cvListKey} onDeleted={() => profileApi.getMentee(user.userId).then(setProfile).catch(() => {})} />
             </div>
           </EditSection>
 
