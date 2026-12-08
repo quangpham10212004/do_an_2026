@@ -45,10 +45,12 @@ interface MyCvsProps {
   hideTitle?: boolean;
   /** Gọi sau khi xoá thành công — trang hồ sơ dùng để làm mới cvFileUrl. */
   onDeleted?: (cv: CvSummary) => void;
+  /** Nhúng trong form hồ sơ (đã có ô tải CV ngay phía trên): ẩn các nút tải CV để không trùng lặp. */
+  embedded?: boolean;
 }
 
 /** Mục "CV của tôi": liệt kê CV đã tải lên, xem/tải xuống và xoá (chính sách dữ liệu CV). */
-export default function MyCvs({ refreshKey = 0, hideTitle, onDeleted }: MyCvsProps) {
+export default function MyCvs({ refreshKey = 0, hideTitle, onDeleted, embedded }: MyCvsProps) {
   const { user } = useAuth();
   const isMentor = user?.role === "MENTOR";
   const uploadHref = isMentor ? "/onboarding/mentor-cv" : "/cv-enrichment?new=1";
@@ -138,7 +140,7 @@ export default function MyCvs({ refreshKey = 0, hideTitle, onDeleted }: MyCvsPro
       {dialog}
       <CardHeader
         title={hideTitle ? "Các bản CV bạn đã tải lên" : "CV của tôi"}
-        actions={<ButtonLink href={uploadHref} variant="primary" size="sm" icon={Plus}>Tải CV mới</ButtonLink>}
+        actions={embedded ? undefined : <ButtonLink href={uploadHref} variant="primary" size="sm" icon={Plus}>Tải CV mới</ButtonLink>}
         description="Mỗi CV gồm file PDF gốc, văn bản và thông tin trích xuất, cùng cuộc trò chuyện làm rõ mục tiêu nếu có. File và văn bản gốc tự động xoá sau 12 tháng; thông tin bạn đã xác nhận được giữ lại."
       />
       {(msg || error) && (
@@ -148,7 +150,7 @@ export default function MyCvs({ refreshKey = 0, hideTitle, onDeleted }: MyCvsPro
         </div>
       )}
       {cvs === undefined && <Loading text="Đang tải danh sách CV…" />}
-      {cvs?.length === 0 && <EmptyState icon={FileText} title="Chưa có CV nào" action={<ButtonLink href={uploadHref} variant="primary">Tải CV</ButtonLink>}>CV bạn tải lên sẽ hiện ở đây.</EmptyState>}
+      {cvs?.length === 0 && <EmptyState icon={FileText} title="Chưa có CV nào" action={embedded ? undefined : <ButtonLink href={uploadHref} variant="primary">Tải CV</ButtonLink>}>CV bạn tải lên sẽ hiện ở đây.</EmptyState>}
       {!!cvs?.length && (
         <List>
           {cvs.map((cv) => (

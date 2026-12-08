@@ -417,7 +417,7 @@ export default function MentorEdit({ user }: { user: SessionUser }) {
                 </div>
                 <CvConsent checked={cvConsent} onChange={setCvConsent} audience="MENTOR" disabled={parsing} />
               </div>
-              <MyCvs refreshKey={cvListKey} onDeleted={afterCvDeleted} />
+              <MyCvs embedded refreshKey={cvListKey} onDeleted={afterCvDeleted} />
             </div>
           </EditSection>
 
