@@ -9,7 +9,7 @@ import pytest
 from app import config
 from app.clients import profile
 from app.llm import openai
-from app.verification import live_voice
+from app.verification import live as live_rules, live_voice
 from tests.conftest import auth
 from tests.test_openai import FakeOpenAI
 
@@ -131,6 +131,8 @@ def test_gpt_live_uses_the_owned_current_question_and_server_key(client, live, m
     grader = FakeOpenAI()
     grader.reply(json.dumps({"rubric": dict(technical=8, depth=7, communication=7, mentoring=5),
                              "feedback": "Ứng viên mô tả rõ ý nghĩa của HTTP 201."}))
+    grader.reply(json.dumps({"rubric": dict(technical=9, depth=9, communication=8, mentoring=7),
+                             "feedback": "Ứng viên trình bày cách triển khai song song hai phiên bản API."}))
     monkeypatch.setattr(openai, "_client_for", lambda *args: grader.client())
     base = f"/api/ai/verification/interviews/{interview['id']}"
     voice_url = f"{base}/voice-session"
@@ -152,7 +154,7 @@ def test_gpt_live_uses_the_owned_current_question_and_server_key(client, live, m
     assert session["audio"] == {"output": {"voice": config.OPENAI_LIVE_VOICE}}
     assert session["delegation"]["type"] == "client"
     assert interview["question"]["text"] in session["input"][0]["content"][0]["text"]
-    assert "tối đa một câu đào sâu" in session["instructions"]
+    assert "Không tự đặt câu hỏi đào sâu" in session["instructions"]
 
     next_interview = client.post(f"{base}/answers", headers=headers(mentor_id),
                                  data={"questionId": body["questionId"], "transcript": STRONG}).json()
@@ -164,12 +166,28 @@ def test_gpt_live_uses_the_owned_current_question_and_server_key(client, live, m
     assert grading_context["expected_concepts"]
     assert next_interview["turns"][-1]["text"].endswith(next_interview["question"]["text"])
     assert "HTTP 201" not in next_interview["turns"][-1]["text"]
+    assert next_interview["question"]["parentQuestionId"] == body["questionId"]
+    assert next_interview["topicIndex"] == 0
+    assert client.get(base, headers=headers(mentor_id)).json()["question"] == next_interview["question"]
+    assert client.post(f"{base}/answers", headers=headers(mentor_id),
+                       data={"questionId": body["questionId"], "transcript": STRONG}).status_code == 409
     assert client.post(voice_url, headers=headers(mentor_id), json=body).status_code == 409
     assert len(requests) == 1
     resumed = client.post(voice_url, headers=headers(mentor_id), json=dict(body, questionId=next_interview["question"]["id"]))
     assert resumed.status_code == 200
     opening = json.loads(requests[-1].content)["session"]["input"][0]["content"][0]["text"]
     assert next_interview["question"]["text"] in opening and interview["question"]["text"] not in opening
+
+    follow_up = "Triển khai song song hai phiên bản API và kiểm tra lưu lượng phiên bản cũ trước khi tắt."
+    response = client.post(f"{base}/answers", headers=headers(mentor_id),
+                           data={"questionId": next_interview["question"]["id"], "transcript": follow_up})
+    assert response.status_code == 200 and response.json()["topicIndex"] == 1
+    messages = json.loads(grader.requests[-1].content)["messages"]
+    pair = json.loads(messages[-1]["content"].split("\n\n", 1)[1])["current_turn"]
+    assert interview["question"]["text"] in pair["question"] and next_interview["question"]["text"] in pair["question"]
+    assert STRONG in pair["answer"] and follow_up in pair["answer"]
+    result = client.post(f"{base}/submit", headers=headers(mentor_id)).json()
+    assert result["totalScore"] == 0.9  # Điểm của một chủ đề, gồm cả câu chính và câu đào sâu.
 
 
 def test_openai_grading_failure_requires_review(client, live, monkeypatch):
@@ -215,7 +233,7 @@ def test_tab_away_events_are_admin_only_and_do_not_change_grading(client, live, 
     assert "tabAwayEvents" not in client.get(base, headers=owner).json()
 
     grader = FakeOpenAI()
-    for _ in interview["topics"]:
+    for _ in range(len(interview["topics"]) + live_rules.FOLLOW_UP_COUNT):
         grader.reply(json.dumps({"rubric": dict(technical=8, depth=8, communication=8, mentoring=8),
                                  "feedback": "Có ví dụ cụ thể.", "next": None}))
     monkeypatch.setattr(openai, "_client_for", lambda *args: grader.client())
@@ -223,6 +241,8 @@ def test_tab_away_events_are_admin_only_and_do_not_change_grading(client, live, 
     result = client.post(base + "/submit", headers=owner).json()
     assert (result["outcome"], result["totalScore"]) == ("PASSED", 4.0)
     assert "tabAwayEvents" not in result
+    context_url = f"/api/ai/verification/results/{result['id']}/context"
+    assert client.put(context_url, headers=owner, json={"text": "Giải thích"}).status_code == 409
 
     # A return can finish an existing event even if the final answer was submitted meanwhile.
     assert client.post(base + "/tab-away", headers=owner, json=dict(event, durationMs=3200)).status_code == 204
@@ -259,7 +279,9 @@ def test_unreadable_answers_go_to_admin_who_approves(client, live):
     assert item["id"] == result["id"] and item["status"] == "UNCLEAR" and item["recommendation"] == "REVIEW"
 
     detail = client.get(f"/api/ai/admin/verification/{item['id']}", headers=ADMIN).json()
-    assert len(detail["answers"]) == 5 and detail["attempt"] == "Lần 1" and detail["decision"] is None
+    assert len(detail["answers"]) == len(interview["topics"]) + live_rules.FOLLOW_UP_COUNT
+    assert detail["answers"][1]["parentQuestionId"] == detail["answers"][0]["questionId"]
+    assert detail["attempt"] == "Lần 1" and detail["decision"] is None
     video = detail["answers"][0]["videoUrl"]
     assert video and "token=" in video
     streamed = client.get(video, headers={"Range": "bytes=0-3"})
@@ -290,6 +312,55 @@ def test_unreadable_answers_go_to_admin_who_approves(client, live):
     assert [(h["outcome"], h["domain"]) for h in history] == [("PASSED", "backend")]
     decided = client.get("/api/ai/admin/verification/queue?filter=DECIDED", headers=ADMIN).json()
     assert decided["stats"]["approvedThisMonth"] == 1 and decided["items"][0]["status"] == "APPROVED"
+
+
+def test_mentor_context_updates_the_pending_case_and_must_be_seen_before_decision(client, live):
+    mentor_id, _ = live
+    _, _, interview = begin(client, mentor_id)
+    base = f"/api/ai/verification/interviews/{interview['id']}"
+    owner = headers(mentor_id)
+    answer = client.post(f"{base}/answers", headers=owner,
+                         data={"questionId": interview["question"]["id"], "transcript": STRONG})
+    assert answer.status_code == 200
+    result = client.post(f"{base}/submit", headers=owner).json()
+    assert result["outcome"] == "UNCLEAR"  # Câu đào sâu của chủ đề đã bắt đầu vẫn chưa được trả lời.
+    result_url = f"/api/ai/verification/results/{result['id']}"
+    context_url = f"{result_url}/context"
+    admin_url = f"/api/ai/admin/verification/{result['id']}"
+    context = {"text": "  Tôi bị gián đoạn khi mạng mất kết nối.\nSau đó tôi vào lại phòng.  "}
+
+    assert client.put(context_url, headers=headers(uuid4()), json=context).status_code == 404
+    assert client.put(context_url, headers=ADMIN, json=context).status_code == 403
+    for invalid in ("   ", "x" * 2001, "\x00"):
+        response = client.put(context_url, headers=owner, json={"text": invalid})
+        assert response.status_code == 400 and response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    saved = client.put(context_url, headers=owner, json=context)
+    assert saved.status_code == 200
+    first = saved.json()
+    assert first["text"] == context["text"].strip()
+    assert client.put(context_url, headers=owner, json=context).json() == first
+    assert client.get(result_url, headers=owner).json()["mentorContext"] == first
+    assert client.get(admin_url, headers=ADMIN).json()["mentorContext"] == first
+
+    revised = client.put(context_url, headers=owner, json={"text": "Kết nối lại sau khoảng 20 giây."}).json()
+    assert revised["updatedAt"] != first["updatedAt"]
+    same_result = client.get(result_url, headers=owner).json()
+    assert same_result == dict(result, mentorContext=revised)
+    queue = client.get("/api/ai/admin/verification/queue?filter=UNCLEAR", headers=ADMIN).json()
+    assert [item["id"] for item in queue["items"]] == [result["id"]]
+
+    decision = {"decision": "APPROVE", "mentorContextUpdatedAt": first["updatedAt"]}
+    outdated = client.post(f"{admin_url}/decision", headers=ADMIN, json=decision)
+    assert outdated.status_code == 409 and outdated.json()["error"]["code"] == "MENTOR_CONTEXT_UPDATED"
+    detail = client.get(admin_url, headers=ADMIN).json()
+    assert detail["mentorContext"] == revised
+    decision["mentorContextUpdatedAt"] = detail["mentorContext"]["updatedAt"]
+    assert client.post(f"{admin_url}/decision", headers=ADMIN, json=decision).status_code == 204
+    final = client.get(result_url, headers=owner).json()
+    assert final["outcome"] == "PASSED" and final["mentorContext"] == revised
+    closed = client.put(context_url, headers=owner, json=context)
+    assert closed.status_code == 409 and closed.json()["error"]["code"] == "RESULT_NOT_PENDING_REVIEW"
 
 
 def test_admin_rejection_sets_retry_date_and_blocks_restart(client, live):

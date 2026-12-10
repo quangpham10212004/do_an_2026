@@ -54,6 +54,11 @@ class DecisionInput(Input):
     decision: Literal["APPROVE", "REJECT"]
     note: str = Field(default="", max_length=4000)
     reviewedVideo: bool = False
+    mentorContextUpdatedAt: str | None = Field(default=None, max_length=64)
+
+
+class MentorContextInput(Input):
+    text: str = Field(min_length=1, max_length=2000, pattern=r"^[^\x00]+$")
 
 
 @router.get(M + "/status")
@@ -108,6 +113,11 @@ async def result(result_id: UUID, user: AuthUser = Mentor):
     return await service.get_result(user, result_id)
 
 
+@router.put(M + "/results/{result_id}/context")
+async def save_mentor_context(result_id: UUID, body: MentorContextInput, user: AuthUser = Mentor):
+    return await service.save_mentor_context(user, result_id, body.text)
+
+
 @router.get(M + "/history")
 async def history(user: AuthUser = Mentor):
     return await service.history(user)
@@ -131,7 +141,7 @@ async def detail(result_id: UUID, user: AuthUser = Admin):
 
 @router.post(A + "/{result_id}/decision", status_code=204)
 async def decide(result_id: UUID, body: DecisionInput, user: AuthUser = Admin):
-    await admin.decide(user, result_id, body.decision, body.note, body.reviewedVideo)
+    await admin.decide(user, result_id, body.decision, body.note, body.reviewedVideo, body.mentorContextUpdatedAt)
 
 
 @router.delete("/internal/verification/mentors/{mentor_id}/tracks/{domain}", status_code=204,

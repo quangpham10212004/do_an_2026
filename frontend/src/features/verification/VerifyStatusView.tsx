@@ -47,7 +47,7 @@ function StartCard({ track, rules, note }: { track: VerifyTrack; rules: VerifyRu
       <h2>Phỏng vấn AI trực tiếp · {track.domain}</h2>
       {note}
       <p className="mt-2 text-small leading-relaxed text-ink-muted">
-        AI hỏi theo từng chủ đề của lĩnh vực. Bạn trả lời trực tiếp bằng giọng nói và hệ thống ghi hình câu trả lời. Sau khi bạn xác nhận đã trả lời xong, AI sẽ nhận xét và hỏi tiếp.
+        AI hỏi theo từng chủ đề của lĩnh vực. Một số chủ đề có thêm câu hỏi đào sâu. Bạn trả lời trực tiếp bằng giọng nói và hệ thống ghi hình câu trả lời. Xác nhận khi đã trả lời xong để chuyển sang câu tiếp theo.
       </p>
       <div className="vf-tiles">
         <div className="vf-tile"><b>~{rules.maxMinutes}</b><span>phút tối đa</span></div>

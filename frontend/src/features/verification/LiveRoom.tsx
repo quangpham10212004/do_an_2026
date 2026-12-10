@@ -227,7 +227,7 @@ export default function LiveRoom() {
       if (!mic) throw new Error("Không tìm thấy micro để kết nối.");
       const connection = openLiveVoice(
         mic,
-        (next.topicIndex === 0 ? lastAi(next) : null) ?? next.question.text,
+        (next.topicIndex === 0 && !next.question.parentQuestionId ? lastAi(next) : null) ?? next.question.text,
         (offer) => verifyApi.connectVoice(next.id, questionId, offer, consent),
         (event) => { if (voiceRef.current === connection) receive(event, handledDelegations); },
         () => { if (voiceRef.current === connection) loseConnection(connectionLost); },
@@ -516,7 +516,9 @@ export default function LiveRoom() {
       <div className="vf-live-bar">
         <div className="min-w-0">
           <div className="vf-live-title">Phỏng vấn AI · {iv.domain}</div>
-          <div className="vf-live-sub">{question ? `Chủ đề ${iv.topicIndex + 1}/${total} · ${question.topic}` : "Đã trả lời hết các chủ đề"}</div>
+          <div className="vf-live-sub">{question ? `Chủ đề ${iv.topicIndex + 1}/${total} · ${question.topic}` : "Đã trả lời hết các chủ đề"}
+            {question?.parentQuestionId && " · Câu hỏi đào sâu"}
+          </div>
         </div>
         <div className="vf-live-meta">
           <span className="vf-live-pill" data-tone={recording ? "rec" : undefined}><span className="vf-rec-dot" aria-hidden="true" />{statusText}</span>

@@ -80,6 +80,7 @@ export interface VerifyQuestion {
   id: string;
   topic: string;
   text: string;
+  parentQuestionId?: string | null;
   /** Câu cuối của buổi phỏng vấn: hiện nút "Kết thúc và nộp bài". */
   isLast: boolean;
   /** Gợi ý thời gian trả lời (giây). */
@@ -127,6 +128,11 @@ export interface VerifyAnswerResult {
 
 /* ---------- Kết quả ---------- */
 
+export interface VerifyMentorContext {
+  text: string;
+  updatedAt: string;
+}
+
 export interface VerifyResult {
   id: string;
   trackId: string;
@@ -144,6 +150,7 @@ export interface VerifyResult {
   /** Ai quyết định: AI tự động hay quản trị viên. */
   decidedBy: "AI" | "ADMIN" | null;
   adminNote?: string | null;
+  mentorContext?: VerifyMentorContext | null;
 }
 
 export type VerifyHistoryOutcome = VerifyOutcome | "INCOMPLETE";
@@ -186,6 +193,7 @@ export interface VerifyQueue {
 export interface VerifyAdminAnswer {
   id: string;
   questionId: string;
+  parentQuestionId?: string | null;
   topic: string;
   question: string;
   transcript: string;
@@ -218,6 +226,7 @@ export interface VerifyAdminDetail {
   ai: { recommendation: VerifyRecommendation; confidence: VerifyConfidence; reason: string };
   answers: VerifyAdminAnswer[];
   tabAwayEvents: VerifyTabAwayEvent[];
+  mentorContext?: VerifyMentorContext | null;
   durationLabel: string;
   submittedAt: string | null;
   attempt: string;
@@ -226,4 +235,9 @@ export interface VerifyAdminDetail {
   decision?: { decision: VerifyDecision; decidedBy: "AI" | "ADMIN"; note: string; decidedAt: string } | null;
 }
 
-export interface VerifyDecisionInput { decision: VerifyDecision; note: string; reviewedVideo: boolean }
+export interface VerifyDecisionInput {
+  decision: VerifyDecision;
+  note: string;
+  reviewedVideo: boolean;
+  mentorContextUpdatedAt?: string | null;
+}

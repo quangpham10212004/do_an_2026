@@ -14,6 +14,7 @@ from app.interview.rubric import round1
 
 DOMAINS = ("backend", "frontend", "fullstack", "devops", "data", "mobile")
 TOPIC_COUNT = 5
+FOLLOW_UP_COUNT = 2
 MAX_MINUTES = 30
 RESUME_HOURS = 24
 RETAKE_DAYS = 7
@@ -23,6 +24,7 @@ REJECT_SCORE = rubric.REJECT_THRESHOLD / 20      # 2.5
 SUGGESTED_SECONDS = 120
 FLAG_NO_TRANSCRIPT = "NO_TRANSCRIPT"
 FLAG_GRADING_UNAVAILABLE = "GRADING_UNAVAILABLE"
+FLAG_INCOMPLETE_FOLLOW_UP = "INCOMPLETE_FOLLOW_UP"
 
 # (khoá hiển thị, nhãn, tiêu chí rubric tương ứng)
 CRITERIA = (
@@ -72,9 +74,23 @@ def rules_view(topics: list[str]) -> dict:
 
 
 def plan(domain: str, skills: list[str], new_id) -> list[dict]:
-    """Kế hoạch câu hỏi cố định cho cả buổi: mỗi chủ đề một câu, ưu tiên chủ đề khớp kỹ năng mentor khai báo."""
-    return [dict(id=str(new_id()), topic=t.name, question=t.question, concepts=list(t.expected_concepts))
-            for t in topics_for(domain, skills)[:TOPIC_COUNT]]
+    questions = []
+    for index, topic in enumerate(topics_for(domain, skills)[:TOPIC_COUNT]):
+        opening = dict(id=str(new_id()), topic=topic.name, question=topic.question,
+                       concepts=list(topic.expected_concepts))
+        questions.append(opening)
+        if index < FOLLOW_UP_COUNT:
+            questions.append(dict(id=str(new_id()), topic=topic.name, question=topic.deepen_question,
+                                  concepts=opening["concepts"], parentQuestionId=opening["id"]))
+    return questions
+
+
+def plan_progress(plan_: list[dict], index: int) -> tuple[list[str], int]:
+    topics = [item["topic"] for item in plan_ if not item.get("parentQuestionId")]
+    if index >= len(plan_):
+        return topics, len(topics)
+    completed = sum(not item.get("parentQuestionId") for item in plan_[:index + 1]) - 1
+    return topics, completed
 
 
 def topic_names(domain: str, skills: list[str]) -> list[str]:
@@ -87,6 +103,7 @@ def greeting(domain: str, first_question: str) -> str:
 
 
 TRANSITION = "Cảm ơn bạn. Mình chuyển sang câu tiếp theo."
+FOLLOW_UP_TRANSITION = "Mình có một câu hỏi đào sâu về chủ đề này."
 CLOSING = "Cảm ơn bạn, đó là câu hỏi cuối cùng. Bạn có thể bấm Kết thúc và nộp bài để mình chấm điểm."
 
 
@@ -94,16 +111,18 @@ def question_view(plan_: list[dict], index: int) -> dict | None:
     if index >= len(plan_):
         return None
     item = plan_[index]
+    parent_id = item.get("parentQuestionId")
     return dict(id=item["id"], topic=item["topic"], text=item["question"], isLast=index == len(plan_) - 1,
-                suggestedSeconds=SUGGESTED_SECONDS)
+                parentQuestionId=parent_id, suggestedSeconds=60 if parent_id else SUGGESTED_SECONDS)
 
 
 def interview_view(row, details: dict) -> dict:
+    topics, done = plan_progress(details["plan"], details["index"])
     return dict(
         id=row["id"], trackId=row["track_id"], domain=details["domain"], status=row["status"],
         startedAt=row["started_at"].isoformat(), resumeDeadline=row["resume_deadline"].isoformat(),
-        remainingSeconds=max(0, round(details["remaining"])), topics=[p["topic"] for p in details["plan"]],
-        topicIndex=min(details["index"], len(details["plan"]) - 1),
+        remainingSeconds=max(0, round(details["remaining"])), topics=topics,
+        topicIndex=min(done, len(topics) - 1),
         question=question_view(details["plan"], details["index"]) if row["status"] == "IN_PROGRESS" else None,
         turns=details["turns"])
 
@@ -151,7 +170,10 @@ def ai_reason(grading: dict, answers: list[dict], planned: int) -> str:
         parts.append("Có câu không có văn bản chuyển từ giọng nói nên chưa chấm được, cần nghe video.")
     if FLAG_GRADING_UNAVAILABLE in grading["flags"]:
         parts.append("Có câu chỉ có điểm tạm do dịch vụ chấm điểm không khả dụng, cần đánh giá lại.")
-    other = [f for f in grading["flags"] if f not in (FLAG_NO_TRANSCRIPT, FLAG_GRADING_UNAVAILABLE)]
+    if FLAG_INCOMPLETE_FOLLOW_UP in grading["flags"]:
+        parts.append("Có chủ đề đã trả lời câu chính nhưng chưa trả lời câu hỏi đào sâu.")
+    other = [f for f in grading["flags"]
+             if f not in (FLAG_NO_TRANSCRIPT, FLAG_GRADING_UNAVAILABLE, FLAG_INCOMPLETE_FOLLOW_UP)]
     if other:
         parts.append(f"Có cờ cần kiểm tra: {', '.join(other)}.")
     scored = [a for a in answers if a["transcript"].strip() and FLAG_GRADING_UNAVAILABLE not in a["flags"]]

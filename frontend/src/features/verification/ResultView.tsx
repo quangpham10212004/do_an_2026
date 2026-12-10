@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Ban, Check, Clock, History, Sparkles } from "lucide-react";
-import { Alert, Badge, Button, ButtonLink, Card, CardBody, CardHeader, EmptyState, Loading, Progress } from "@/components/ui";
-import { errorMessage } from "@/lib/api";
+import { Alert, Badge, Button, ButtonLink, Card, CardBody, CardHeader, EmptyState, Field, Loading, Progress, Textarea } from "@/components/ui";
+import { ApiError, errorMessage } from "@/lib/api";
 import { domainLabel } from "@/features/profile/api";
-import type { VerifyHistoryItem, VerifyHistoryOutcome, VerifyResult } from "@/types/verification";
+import type { VerifyHistoryItem, VerifyHistoryOutcome, VerifyMentorContext, VerifyResult } from "@/types/verification";
 import { verifyApi } from "./api";
 import { daysUntil, fmtScore, shortDate, shortDateTime } from "./utils";
 
@@ -73,7 +73,52 @@ function Banner({ r }: { r: VerifyResult }) {
   );
 }
 
-function ResultCard({ r }: { r: VerifyResult }) {
+function MentorContextCard({ result, refresh }: { result: VerifyResult; refresh: () => Promise<void> }) {
+  const [saved, setSaved] = useState<VerifyMentorContext | null>(result.mentorContext ?? null);
+  const [draft, setDraft] = useState(saved?.text ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const text = draft.trim();
+  const canSave = !!text && text !== saved?.text;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !canSave) return;
+    setBusy(true);
+    setError("");
+    try {
+      const context = await verifyApi.saveMentorContext(result.id, text);
+      setSaved(context);
+      setDraft(context.text);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "RESULT_NOT_PENDING_REVIEW") await refresh();
+      else setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Bổ sung thông tin cho quản trị viên" description="Bạn có thể cập nhật thông tin cho đến khi quản trị viên đưa ra quyết định." />
+      <CardBody>
+        <form className="grid gap-3" onSubmit={submit}>
+          <Field id="vf-mentor-context" label="Thông tin về buổi phỏng vấn" hint={`${draft.length}/2000 ký tự`}>
+            <Textarea id="vf-mentor-context" value={draft} onChange={(e) => setDraft(e.target.value)}
+              maxLength={2000} rows={4} required disabled={busy} />
+          </Field>
+          <Alert>{error}</Alert>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" variant="primary" disabled={!canSave} loading={busy}>{saved ? "Cập nhật thông tin" : "Gửi thông tin"}</Button>
+            {saved && <span role="status" className="text-small text-ink-muted">Đã gửi {shortDateTime(saved.updatedAt)}</span>}
+          </div>
+        </form>
+      </CardBody>
+    </Card>
+  );
+}
+
+function ResultCard({ r, refresh }: { r: VerifyResult; refresh: () => Promise<void> }) {
   const retryOpen = !r.retryAt || new Date(r.retryAt).getTime() <= Date.now();
   return (
     <div className="grid gap-4">
@@ -90,6 +135,8 @@ function ResultCard({ r }: { r: VerifyResult }) {
         </div>
         {r.adminNote && <div className="vf-note"><b>Nhận xét của quản trị viên:</b> {r.adminNote}</div>}
       </div>
+
+      {r.outcome === "UNCLEAR" && <MentorContextCard key={r.id} result={r} refresh={refresh} />}
 
       <Card>
         <CardHeader title="Điểm từng tiêu chí" description="Thang 5, điểm đạt tính trên điểm trung bình các tiêu chí" />
@@ -158,14 +205,11 @@ function HistoryList({ items, activeId }: { items: VerifyHistoryItem[]; activeId
   );
 }
 
-export default function ResultView() {
+function ResultPage({ id }: { id: string }) {
   const router = useRouter();
-  const [id, setId] = useState<string | null>(null);
   const [result, setResult] = useState<VerifyResult | null | undefined>(undefined);
   const [history, setHistory] = useState<VerifyHistoryItem[] | null>(null);
   const [error, setError] = useState("");
-
-  useEffect(() => { setId(new URLSearchParams(window.location.search).get("id") ?? ""); }, []);
 
   const load = useCallback(async (rid: string) => {
     setError("");
@@ -178,13 +222,14 @@ export default function ResultView() {
       if (r) { setResult(r); return; }
       // không có id: mở kết quả gần nhất (nếu có)
       const latest = h.find((x) => x.outcome !== "INCOMPLETE");
-      if (latest) { router.replace(`/interview/result?id=${encodeURIComponent(latest.id)}`); setId(latest.id); } else setResult(null);
+      if (latest) router.replace(`/interview/result?id=${encodeURIComponent(latest.id)}`);
+      else setResult(null);
     } catch (e) { setError(errorMessage(e)); setResult(null); }
   }, [router]);
 
-  useEffect(() => { if (id !== null) void load(id); }, [id, load]);
+  useEffect(() => { void load(id); }, [id, load]);
 
-  if (id === null || result === undefined) return <Loading />;
+  if (result === undefined) return <Loading />;
 
   return (
     <div className="vf-wrap">
@@ -199,7 +244,7 @@ export default function ResultView() {
       <div className="vf-result-grid">
         <div className="min-w-0">
           {result
-            ? <ResultCard r={result} />
+            ? <ResultCard r={result} refresh={() => load(result.id)} />
             : <Card><CardBody><EmptyState icon={History} title="Chưa có kết quả" action={<ButtonLink href="/interview" variant="primary" size="sm">Bắt đầu phỏng vấn</ButtonLink>}>Bạn chưa hoàn thành buổi phỏng vấn nào.</EmptyState></CardBody></Card>}
         </div>
         <aside className="min-w-0">
@@ -211,4 +256,9 @@ export default function ResultView() {
       </div>
     </div>
   );
+}
+
+export default function ResultView() {
+  const id = useSearchParams().get("id") ?? "";
+  return <ResultPage key={id} id={id} />;
 }

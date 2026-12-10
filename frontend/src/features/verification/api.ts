@@ -2,7 +2,7 @@
 
 import { api } from "@/lib/api";
 import type {
-  VerifyAdminDetail, VerifyAnswerInput, VerifyDecisionInput, VerifyHistoryItem, VerifyInterview, VerifyOverview,
+  VerifyAdminDetail, VerifyAnswerInput, VerifyDecisionInput, VerifyHistoryItem, VerifyInterview, VerifyMentorContext, VerifyOverview,
   VerifyQueue, VerifyQueueFilter, VerifyResult, VerifyTabAwayInput, VerifyTrack,
 } from "@/types/verification";
 
@@ -28,6 +28,7 @@ export interface VerifyMentorApi {
   submit(id: string): Promise<VerifyResult>;
   /** GET /api/ai/verification/results/{id} → VerifyResult. */
   result(id: string): Promise<VerifyResult>;
+  saveMentorContext(id: string, text: string): Promise<VerifyMentorContext>;
   /** GET /api/ai/verification/history → VerifyHistoryItem[]. Lịch sử các lần phỏng vấn của mentor. */
   history(): Promise<VerifyHistoryItem[]>;
 }
@@ -67,6 +68,7 @@ const real: { mentor: VerifyMentorApi; admin: VerifyAdminApi } = {
     }),
     submit: (id) => api<VerifyResult>(`${BASE}/interviews/${id}/submit`, { method: "POST" }),
     result: (id) => api<VerifyResult>(`${BASE}/results/${id}`),
+    saveMentorContext: (id, text) => api<VerifyMentorContext>(`${BASE}/results/${id}/context`, { method: "PUT", body: { text } }),
     history: () => api<VerifyHistoryItem[]>(`${BASE}/history`),
   },
   admin: {

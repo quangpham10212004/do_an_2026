@@ -87,7 +87,7 @@ async def detail(admin: AuthUser, result_id: UUID) -> dict:
         evaluation = json.loads(a["evaluation"])
         question = interview["plan"][a["position"]]
         views.append(dict(id=a["id"], topic=a["topic"], question=a["question"], transcript=a["transcript"],
-                          questionId=question["id"],
+                          questionId=question["id"], parentQuestionId=question.get("parentQuestionId"),
                           durationSeconds=a["duration_seconds"], videoUrl=_video_url(a, admin, at),
                           note=evaluation.get("feedback")))
     if any(v["videoUrl"] for v in views):
@@ -105,13 +105,14 @@ async def detail(admin: AuthUser, result_id: UUID) -> dict:
         domain=details["domain"], mentorProfileHref=f"/mentors/{row['mentor_id']}", status=status,
         totalScore=float(row["total_score"]), passScore=live.PASS_SCORE, criteria=details["criteria"],
         ai=dict(recommendation=details["recommendation"], confidence=details["confidence"], reason=details["reason"]),
-        answers=views, tabAwayEvents=tab_away_events,
+        answers=views, tabAwayEvents=tab_away_events, mentorContext=details.get("mentorContext"),
         durationLabel=live.duration_label(sum(a["duration_seconds"] for a in answers)),
         submittedAt=row["submitted_at"].isoformat(), attempt=f"Lần {attempt}",
         keepUntil=max(keep).isoformat() if keep else None, decision=decision)
 
 
-async def decide(admin: AuthUser, result_id: UUID, decision: str, note: str, reviewed_video: bool) -> None:
+async def decide(admin: AuthUser, result_id: UUID, decision: str, note: str, reviewed_video: bool,
+                 mentor_context_updated_at: str | None = None) -> None:
     note = note.strip()
     if decision not in {"APPROVE", "REJECT"}:
         raise errors.AiError("INVALID_VERIFICATION_DECISION", "Quyết định không hợp lệ.", status=422)
@@ -127,6 +128,11 @@ async def decide(admin: AuthUser, result_id: UUID, decision: str, note: str, rev
             if row["decided_by"] == "ADMIN" and (row["outcome"] == "PASSED") == approved:
                 return
             raise service.conflict("Hồ sơ này đã có quyết định.", "VERIFICATION_ALREADY_DECIDED")
+        details = json.loads(row["details"])
+        mentor_context = details.get("mentorContext")
+        if (mentor_context["updatedAt"] if mentor_context else None) != mentor_context_updated_at:
+            raise service.conflict("Mentor đã cập nhật thông tin. Vui lòng xem lại trước khi quyết định.",
+                                   "MENTOR_CONTEXT_UPDATED")
         has_video = await conn.fetchval("""SELECT EXISTS(SELECT 1 FROM mentor_live_answers WHERE interview_id=$1
                                            AND media_bytes IS NOT NULL AND media_deleted_at IS NULL)""",
                                         row["interview_id"])
@@ -135,7 +141,6 @@ async def decide(admin: AuthUser, result_id: UUID, decision: str, note: str, rev
                                  status=422)
         track = await service.find_track(conn, row["track_id"], lock=True)
         state = json.loads(track["details"])
-        details = json.loads(row["details"])
         at = live.now()
         retry = None if approved else live.retry_at(at)
         weakest = sorted(details["criteria"], key=lambda c: c["score"])[:3]
@@ -152,7 +157,8 @@ async def decide(admin: AuthUser, result_id: UUID, decision: str, note: str, rev
         await service.save_track(conn, track, state, sync=True)
     await service.try_sync(row["track_id"])
     await audit.record(admin.user_id, "ADMIN", f"VERIFICATION_{decision}", "MENTOR_VERIFICATION", str(result_id), None,
-                       {"mentorId": str(row["mentor_id"]), "reviewedVideo": reviewed_video, "note": note})
+                       {"mentorId": str(row["mentor_id"]), "reviewedVideo": reviewed_video, "note": note,
+                        "mentorContextUpdatedAt": mentor_context_updated_at})
     title = "Lĩnh vực đã được xác thực" if approved else "Hồ sơ xác thực chưa được duyệt"
     await mentoring.notify_user(row["mentor_id"], "VERIFICATION_DECISION", title, note or title, "/interview")
 

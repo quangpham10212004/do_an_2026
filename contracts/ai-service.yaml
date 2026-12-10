@@ -537,6 +537,7 @@ components:
             id: { type: string }
             topic: { type: string }
             text: { type: string }
+            parentQuestionId: { type: string, format: uuid, nullable: true, description: "ID câu hỏi chính nếu đây là câu đào sâu" }
             isLast: { type: boolean }
             suggestedSeconds: { type: integer }
         turns:
@@ -566,6 +567,13 @@ components:
         submittedAt: { type: string, format: date-time }
         decidedBy: { type: string, enum: [AI, ADMIN], nullable: true }
         adminNote: { type: string, nullable: true }
+        mentorContext: { allOf: [{ $ref: "#/components/schemas/LiveMentorContext" }], nullable: true }
+    LiveMentorContext:
+      type: object
+      required: [text, updatedAt]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 2000 }
+        updatedAt: { type: string, format: date-time }
     LiveQueueItem:
       type: object
       properties:
@@ -720,7 +728,7 @@ paths:
         "409": { description: QUESTION_MISMATCH }
   /api/ai/verification/interviews/{id}/submit:
     post:
-      summary: "(MENTOR) Kết thúc và nộp bài (idempotent). ≥ 3.5/5 PASSED; < 2.5 FAILED (phỏng vấn lại sau 7 ngày); còn lại hoặc có cờ → UNCLEAR chờ admin. Câu chưa trả lời tính 0."
+      summary: "(MENTOR) Kết thúc và nộp bài (idempotent). ≥ 3.5/5 PASSED; < 2.5 FAILED (phỏng vấn lại sau 7 ngày); còn lại hoặc có cờ → UNCLEAR chờ admin. Chấm theo chủ đề, gộp câu chính và câu đào sâu. Chủ đề chưa trả lời tính 0."
       parameters: [ { $ref: "#/components/parameters/Id" } ]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LiveResult" } } } }
@@ -731,6 +739,18 @@ paths:
       parameters: [ { $ref: "#/components/parameters/Id" } ]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LiveResult" } } } }
+  /api/ai/verification/results/{id}/context:
+    put:
+      summary: (MENTOR) Gửi hoặc cập nhật thông tin cho quản trị viên khi kết quả đang chờ xem xét
+      parameters: [ { $ref: "#/components/parameters/Id" } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 2000 } } } } }
+      responses:
+        "200": { description: Đã lưu, content: { application/json: { schema: { $ref: "#/components/schemas/LiveMentorContext" } } } }
+        "400": { description: VALIDATION_ERROR }
+        "404": { description: RESULT_NOT_FOUND }
+        "409": { description: RESULT_NOT_PENDING_REVIEW }
   /api/ai/verification/history:
     get:
       summary: "(MENTOR) Lịch sử các lần phỏng vấn (kết quả + buổi bỏ dở: outcome INCOMPLETE)"
@@ -757,16 +777,17 @@ paths:
       summary: "(ADMIN) Chi tiết ca: điểm, lý do AI, câu trả lời và kết luận. decision.decidedBy cho biết AI hay admin đã quyết định."
       parameters: [ { $ref: "#/components/parameters/Id" } ]
       responses:
-        "200": { description: "VerifyAdminDetail, gồm tabAwayEvents với chủ đề, mốc rời tab và thời lượng (frontend/src/types/verification.ts)." }
+        "200": { description: "VerifyAdminDetail, gồm mentorContext, tabAwayEvents và parentQuestionId của từng câu trả lời (frontend/src/types/verification.ts)." }
   /api/ai/admin/verification/{id}/decision:
     post:
       summary: "(ADMIN) Quyết định ca chưa rõ ràng. REJECT cần note ≥ 10 ký tự; có video thì reviewedVideo phải true (422 INVALID_VERIFICATION_DECISION). Lặp lại cùng quyết định → 204; đổi ý → 409 VERIFICATION_ALREADY_DECIDED."
       parameters: [ { $ref: "#/components/parameters/Id" } ]
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [decision], properties: { decision: { type: string, enum: [APPROVE, REJECT] }, note: { type: string }, reviewedVideo: { type: boolean } } } } }
+        content: { application/json: { schema: { type: object, required: [decision], properties: { decision: { type: string, enum: [APPROVE, REJECT] }, note: { type: string }, reviewedVideo: { type: boolean }, mentorContextUpdatedAt: { type: string, format: date-time, nullable: true, description: "Mốc cập nhật thông tin mentor mà quản trị viên đã xem, nếu có." } } } } }
       responses:
         "204": { description: Đã quyết định }
+        "409": { description: VERIFICATION_ALREADY_DECIDED | MENTOR_CONTEXT_UPDATED }
   /api/ai/verification/applications:
     post:
       summary: (MENTOR) Mở đợt xác thực mới (idempotent — đã có đợt mở thì trả lại trạng thái hiện tại). POST /interviews/voice cũng tự mở đợt.

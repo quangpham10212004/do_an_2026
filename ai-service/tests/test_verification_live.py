@@ -8,12 +8,21 @@ def answer(level: float, *, flags=None, transcript="có nội dung", topic="API"
                 rubric=dict(technical=level, depth=level, communication=level, mentoring=level))
 
 
-def test_plan_has_one_question_per_topic_with_unique_ids():
+def test_plan_includes_linked_follow_ups_without_changing_topic_progress():
     plan = live.plan("backend", ["redis"], uuid4)
-    assert len(plan) == live.TOPIC_COUNT
+    assert len(plan) == live.TOPIC_COUNT + live.FOLLOW_UP_COUNT
     assert len({item["id"] for item in plan}) == len(plan)
     assert all(item["question"] and item["topic"] for item in plan)
-    assert [item["topic"] for item in plan] == live.topic_names("backend", ["redis"])
+    topics = live.topic_names("backend", ["redis"])
+    assert live.plan_progress(plan, 0) == (topics, 0)
+    assert live.plan_progress(plan, 1) == (topics, 0)
+    assert live.plan_progress(plan, 2) == (topics, 1)
+    assert live.plan_progress(plan, len(plan)) == (topics, len(topics))
+    for index in (1, 3):
+        assert plan[index]["parentQuestionId"] == plan[index - 1]["id"]
+        assert plan[index]["topic"] == plan[index - 1]["topic"]
+    previous_plan = [item for item in plan if not item.get("parentQuestionId")]
+    assert live.plan_progress(previous_plan, 1) == (topics, 1)
 
 
 def test_strong_answers_pass_automatically():
@@ -65,7 +74,11 @@ def test_interview_view_hides_nothing_secret_and_reports_last_question():
                resume_deadline=datetime.now(UTC))
     view = live.interview_view(row, details)
     assert view["question"]["isLast"] is True
-    assert set(view["question"]) == {"id", "topic", "text", "isLast", "suggestedSeconds"}
+    assert set(view["question"]) == {"id", "topic", "text", "isLast", "suggestedSeconds", "parentQuestionId"}
+    details["index"] = 1
+    view = live.interview_view(row, details)
+    assert view["question"]["parentQuestionId"] == plan[0]["id"]
+    assert view["topicIndex"] == 0
     assert view["remainingSeconds"] == 1234
     details["index"] = len(plan)
     assert live.interview_view(row, details)["question"] is None

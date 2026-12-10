@@ -115,7 +115,8 @@ def track_view(row, state: dict, interview=None, details: dict | None = None) ->
         if state.get(key) is not None:
             view[key] = state[key]
     if state["stage"] == "IN_PROGRESS" and interview is not None and details is not None:
-        total, done = len(details["plan"]), details["index"]
+        topics, done = live.plan_progress(details["plan"], details["index"])
+        total = len(topics)
         view.update(interviewId=interview["id"], resumeDeadline=interview["resume_deadline"].isoformat(),
                     progressLabel=f"Chủ đề {min(done + 1, total)}/{total}", topicsDone=done, topicsTotal=total)
     return view
@@ -300,9 +301,10 @@ async def _evaluate(details: dict, item: dict, position: int, transcript: str) -
         return dict(rubric=dict(technical=0, depth=0, communication=0, mentoring=0), score=0.0,
                     flags=[live.FLAG_NO_TRANSCRIPT], engine="NONE", model=None,
                     feedback="Mình chưa nhận được nội dung câu trả lời bằng chữ. Quản trị viên sẽ nghe lại video của câu này.")
+    topics, topic_index = live.plan_progress(details["plan"], position)
     context = InterviewContext(domain=details["domain"], skills=details["skills"], years_experience=details["years"],
-                               planned_concepts={item["topic"]: item["concepts"]}, max_turns=len(details["plan"]))
-    current = TurnRecord(turn_no=position + 1, topic=item["topic"], strategy="OPENING", question=item["question"],
+                               planned_concepts={item["topic"]: item["concepts"]}, max_turns=len(topics))
+    current = TurnRecord(turn_no=topic_index + 1, topic=item["topic"], strategy="OPENING", question=item["question"],
                          answer=transcript)
     result = await engine.evaluate(None, context, [], current, is_last_turn=True)
     value = result.value
@@ -312,6 +314,22 @@ async def _evaluate(details: dict, item: dict, position: int, transcript: str) -
     return dict(rubric=value.rubric.model_dump(by_alias=False), score=value.score, flags=flags,
                 feedback=value.feedback, engine=result.used_engine, model=result.model,
                 promptVersion=result.prompt_version, fallbackUsed=result.fallback_used)
+
+
+async def _evaluate_follow_up(pool, interview_id: UUID, details: dict, item: dict, position: int,
+                              transcript: str) -> dict:
+    main = await pool.fetchrow("SELECT transcript, evaluation FROM mentor_live_answers WHERE interview_id=$1 AND position=$2",
+                               interview_id, position - 1)
+    previous = json.loads(main["evaluation"])
+    if not transcript:
+        return dict(previous, flags=sorted({*previous["flags"], live.FLAG_NO_TRANSCRIPT}))
+
+    main_question = details["plan"][position - 1]["question"]
+    prompts = dict(item, question=f"Câu hỏi chính: {main_question}\nCâu hỏi đào sâu: {item['question']}")
+    evidence = f"Trả lời câu chính: {main['transcript']}\nTrả lời câu đào sâu: {transcript}"
+    combined = await _evaluate(details, prompts, position, evidence)
+    combined["flags"] = sorted(set(combined["flags"]) | set(previous["flags"]))
+    return combined
 
 
 async def answer(user: AuthUser, interview_id: UUID, question_id: str, transcript: str, duration: int,
@@ -328,15 +346,18 @@ async def answer(user: AuthUser, interview_id: UUID, question_id: str, transcrip
     item = details["plan"][position]
     transcript = transcript.strip()[:8000]
     blob = await _read_media(media)
-    evaluation = await _evaluate(details, item, position, transcript)
+    if item.get("parentQuestionId"):
+        evaluation = await _evaluate_follow_up(pool, interview_id, details, item, position, transcript)
+    else:
+        evaluation = await _evaluate(details, item, position, transcript)
     answer_id = uuid4()
-    if blob:
-        media_storage.write_blob(f"live/{interview_id}", str(answer_id), blob[0])
     async with pool.acquire() as conn, conn.transaction():
         current = await _owned_interview(conn, interview_id, user.user_id, lock=True)
         fresh = json.loads(current["details"])
         if current["status"] != "IN_PROGRESS" or fresh["index"] != position:
             raise conflict("Câu hỏi này đã được trả lời.", "QUESTION_MISMATCH")
+        if blob:
+            media_storage.write_blob(f"live/{interview_id}", str(answer_id), blob[0])
         keep = at + timedelta(days=config.VIDEO_RETENTION_DAYS) if blob else None
         await conn.execute("""INSERT INTO mentor_live_answers(id, interview_id, position, topic, question, transcript,
                               duration_seconds, evaluation, media_mime, media_bytes, keep_until)
@@ -348,7 +369,8 @@ async def answer(user: AuthUser, interview_id: UUID, question_id: str, transcrip
         fresh["index"] = position + 1
         if fresh["index"] < len(fresh["plan"]):
             upcoming = fresh["plan"][fresh["index"]]
-            fresh["turns"].append(_turn("ai", f"{live.TRANSITION} {upcoming['question']}", upcoming["topic"], at))
+            transition = live.FOLLOW_UP_TRANSITION if upcoming.get("parentQuestionId") else live.TRANSITION
+            fresh["turns"].append(_turn("ai", f"{transition} {upcoming['question']}", upcoming["topic"], at))
         else:
             fresh["turns"].append(_turn("ai", live.CLOSING, None, at))
         await conn.execute("UPDATE mentor_live_interviews SET details=$2, resume_deadline=$3 WHERE id=$1",
@@ -410,7 +432,24 @@ def result_view(row) -> dict:
                 improvements=details["improvements"], summary=details["summary"],
                 retryAt=row["retry_at"].isoformat() if row["retry_at"] else None,
                 submittedAt=row["submitted_at"].isoformat(), decidedBy=row["decided_by"],
-                adminNote=row["admin_note"])
+                adminNote=row["admin_note"], mentorContext=details.get("mentorContext"))
+
+
+def _graded_topics(plan: list[dict], rows) -> list[dict]:
+    answers = {row["position"]: row for row in rows}
+    graded = {}
+    for position, item in enumerate(plan):
+        parent_id = item.get("parentQuestionId")
+        answer = answers.get(position)
+        if answer is None:
+            if parent_id in graded:
+                graded[parent_id]["flags"].append(live.FLAG_INCOMPLETE_FOLLOW_UP)
+            continue
+        evaluation = json.loads(answer["evaluation"])
+        prior = graded.get(parent_id)
+        transcript = "\n".join(part for part in (prior["transcript"] if prior else "", answer["transcript"]) if part)
+        graded[parent_id or item["id"]] = dict(topic=answer["topic"], transcript=transcript, **evaluation)
+    return list(graded.values())
 
 
 async def submit(user: AuthUser, interview_id: UUID) -> dict:
@@ -426,8 +465,9 @@ async def submit(user: AuthUser, interview_id: UUID) -> dict:
         rows = await conn.fetch("SELECT * FROM mentor_live_answers WHERE interview_id=$1 ORDER BY position", interview_id)
         if not rows:
             raise conflict("Bạn chưa trả lời câu nào.", "NO_ANSWERS")
-        graded = [dict(topic=r["topic"], transcript=r["transcript"], **json.loads(r["evaluation"])) for r in rows]
-        grading = live.grade(graded, len(details["plan"]))
+        graded = _graded_topics(details["plan"], rows)
+        topics, _ = live.plan_progress(details["plan"], details["index"])
+        grading = live.grade(graded, len(topics))
         track = await find_track(conn, interview["track_id"], lock=True)
         state = json.loads(track["details"])
         at = live.now()
@@ -437,7 +477,7 @@ async def submit(user: AuthUser, interview_id: UUID) -> dict:
         body = dict(domain=details["domain"], criteria=grading["criteria"], improvements=grading["improvements"],
                     summary=grading["summary"], recommendation=grading["recommendation"],
                     confidence=grading["confidence"], flags=grading["flags"],
-                    reason=live.ai_reason(grading, graded, len(details["plan"])))
+                    reason=live.ai_reason(grading, graded, len(topics)))
         await conn.execute("""INSERT INTO mentor_live_results(id, interview_id, track_id, mentor_id, outcome, total_score,
                               details, decided_by, decided_at, retry_at, submitted_at)
                               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)""",
@@ -471,6 +511,28 @@ async def get_result(user: AuthUser, result_id: UUID) -> dict:
     if row is None or row["mentor_id"] != user.user_id:
         raise errors.not_found("RESULT_NOT_FOUND", "Không tìm thấy kết quả.")
     return result_view(row)
+
+
+async def save_mentor_context(user: AuthUser, result_id: UUID, text: str) -> dict:
+    pool = await get_pool()
+    async with pool.acquire() as conn, conn.transaction():
+        row = await conn.fetchrow("""SELECT r.* FROM mentor_live_results r
+                                     JOIN mentor_assessment_tracks t ON t.id=r.track_id
+                                     WHERE r.id=$1 AND r.mentor_id=$2 AND t.cancelled_at IS NULL
+                                     FOR UPDATE OF r""", result_id, user.user_id)
+        if row is None:
+            raise errors.not_found("RESULT_NOT_FOUND", "Không tìm thấy kết quả.")
+        if row["outcome"] != "UNCLEAR" or row["decided_by"] is not None:
+            raise conflict("Chỉ có thể bổ sung thông tin khi kết quả đang chờ xem xét.", "RESULT_NOT_PENDING_REVIEW")
+
+        details = json.loads(row["details"])
+        existing = details.get("mentorContext")
+        if existing and existing["text"] == text:
+            return existing
+        context = dict(text=text, updatedAt=live.now().isoformat())
+        details["mentorContext"] = context
+        await conn.execute("UPDATE mentor_live_results SET details=$2 WHERE id=$1", result_id, json.dumps(details))
+    return context
 
 
 async def history(user: AuthUser) -> list[dict]:

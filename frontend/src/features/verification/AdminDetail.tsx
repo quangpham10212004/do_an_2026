@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Film, ListChecks, Mic, Sparkles } from "lucide-react";
 import { Alert, Avatar, Badge, Button, ButtonLink, Card, CardBody, Checkbox, Field, Loading, PageHeader, Progress, Textarea } from "@/components/ui";
-import { errorMessage } from "@/lib/api";
+import { ApiError, errorMessage } from "@/lib/api";
 import { domainLabel } from "@/features/profile/api";
 import type { VerifyAdminDetail, VerifyDecision, VerifyTabAwayEvent } from "@/types/verification";
 import { verifyAdminApi } from "./api";
@@ -88,10 +88,20 @@ export default function AdminDetail({ id }: { id: string }) {
   async function submit() {
     setBusy(true); setError("");
     try {
-      await verifyAdminApi.decide(id, { decision, note: note.trim(), reviewedVideo: reviewed });
+      await verifyAdminApi.decide(id, {
+        decision, note: note.trim(), reviewedVideo: reviewed, mentorContextUpdatedAt: d?.mentorContext?.updatedAt,
+      });
       setDone(decision === "APPROVE" ? "Đã duyệt. Lĩnh vực được xác thực và mentor nhận thông báo." : "Đã từ chối. Mentor được phỏng vấn lại sau 7 ngày.");
       await load();
-    } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+    } catch (e) {
+      setError(errorMessage(e));
+      if (e instanceof ApiError && e.code === "MENTOR_CONTEXT_UPDATED") {
+        setReviewed(false);
+        await load();
+      }
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -134,7 +144,9 @@ export default function AdminDetail({ id }: { id: string }) {
                 <details key={a.id} className="vf-ans" open={i === 0}>
                   <summary>
                     <span className="vf-ans-n">{i + 1}</span>
-                    <span className="min-w-0 flex-1"><b>{a.topic}</b><span className="block text-small text-ink-muted">{a.question}</span></span>
+                    <span className="min-w-0 flex-1"><b>{a.topic}</b>{a.parentQuestionId && <span className="ml-2 text-small text-ink-muted">Câu hỏi đào sâu</span>}
+                      <span className="block text-small text-ink-muted">{a.question}</span>
+                    </span>
                     <span className="text-small text-ink-subtle tabular">{clock(a.durationSeconds)}</span>
                   </summary>
                   <div className="vf-ans-body">
@@ -162,6 +174,15 @@ export default function AdminDetail({ id }: { id: string }) {
         </div>
 
         <aside className="vf-detail-side" aria-label="Quyết định">
+          {d.mentorContext && (
+            <Card>
+              <CardBody>
+                <h2 className="text-[18px] font-bold">Thông tin mentor bổ sung</h2>
+                <p className="mt-1 text-small text-ink-muted">Cập nhật {shortDateTime(d.mentorContext.updatedAt)}</p>
+                <p className="mt-2 whitespace-pre-wrap break-words text-small">{d.mentorContext.text}</p>
+              </CardBody>
+            </Card>
+          )}
           <Card>
             <CardBody>
               <h2 className="text-[18px] font-bold">{decided ? "Quyết định đã ghi nhận" : "Quyết định cuối"}</h2>
@@ -183,7 +204,8 @@ export default function AdminDetail({ id }: { id: string }) {
                   <Field label="Nhận xét gửi mentor" id="vf-note" required={needNote} hint={needNote ? "Bắt buộc, tối thiểu 10 ký tự, mentor sẽ đọc được." : "Không bắt buộc."}>
                     <Textarea id="vf-note" rows={4} value={note} onChange={(e) => setNote(e.target.value)} />
                   </Field>
-                  <Checkbox checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} label={hasVideo ? "Tôi đã xem video và văn bản các câu trả lời" : "Tôi đã xem văn bản các câu trả lời"} />
+                  <Checkbox checked={reviewed} onChange={(e) => setReviewed(e.target.checked)}
+                    label={`Tôi đã xem ${hasVideo ? "video và văn bản" : "văn bản"} các câu trả lời${d.mentorContext ? " và thông tin mentor bổ sung" : ""}`} />
                   <Button variant={decision === "REJECT" ? "danger" : "primary"} size="lg" block loading={busy} disabled={!reviewed || noteMissing} onClick={submit}>{opt.confirm}</Button>
                   <p className="text-small text-ink-subtle">Quyết định và việc bạn đã xem câu trả lời hay chưa được ghi vào nhật ký.</p>
                 </div>
