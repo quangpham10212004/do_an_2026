@@ -207,6 +207,44 @@ SAMPLE_CV_LINES = [
 STRONG_VOICE_ANSWER = ("Toi dung Redis cache-aside voi TTL, invalidation khi ghi; trade-off consistency va hieu nang; index, "
                        "transaction, REST API versioning, pagination, idempotent. Vi du cu the o production.")
 
+BACKEND_INTERVIEW_ANSWERS = {
+    "Thiết kế REST API": (
+        "Tôi dùng resource /v1/bookings, POST trả 201 và Location, GET trả 200 hoặc 404, trùng khung giờ trả 409. "
+        "Danh sách phân trang bằng cursor trên cặp created_at và id để giữ thứ tự khi có lượt đặt mới. "
+        "Ở dịch vụ đặt lịch, tôi dùng idempotency key với ràng buộc unique để xử lý retry và chạy contract test cho client v1 trước khi đưa v2 lên."
+    ),
+    "Cơ sở dữ liệu & transaction": (
+        "Tôi tìm truy vấn tốn thời gian bằng pg_stat_statements rồi dùng EXPLAIN ANALYZE để xem query plan, số dòng và I/O. "
+        "Với truy vấn lọc theo mentor_id rồi sắp xếp theo started_at, tôi thử B-tree ghép hai cột và đo lại trước khi triển khai. "
+        "Index tăng chi phí ghi, nên tôi kiểm tra cả độ trễ đọc, ghi và chỉ giữ index phục vụ truy vấn thực tế."
+    ),
+    "Caching & hiệu năng": (
+        "Tôi dùng cache khi số liệu cho thấy dữ liệu được đọc nhiều và chịu được độ trễ cập nhật. Với cache-aside, đọc Redis "
+        "trước, cache miss thì đọc DB và đặt TTL. Khi ghi, tôi invalidation sau khi transaction commit; TTL giới hạn độ cũ. "
+        "Tôi áp dụng jitter cho TTL và gộp các lượt đọc cùng key để tránh stampede, theo dõi hit rate và p95."
+    ),
+    "Kiến trúc microservices": (
+        "Tôi ưu tiên monolith khi đội nhỏ và nghiệp vụ còn thay đổi. Microservices phù hợp khi các nhóm có ranh giới dữ liệu "
+        "và cần triển khai độc lập. Với đặt lịch và thanh toán, tôi dùng REST có timeout cho thao tác cần phản hồi ngay, "
+        "event qua outbox và consumer idempotent cho thông báo; nếu thanh toán thất bại, saga huỷ giữ chỗ."
+    ),
+    "Bảo mật ứng dụng": (
+        "Tôi dùng OAuth2/OIDC cho đăng nhập, access token ngắn hạn, kiểm tra chữ ký, issuer, audience và expiry. "
+        "API thực thi RBAC và xác minh quyền trên từng resource, ví dụ chỉ chủ lịch được đổi giờ. Session cookie dùng Secure, "
+        "HttpOnly, SameSite và chống CSRF; truy vấn cơ sở dữ liệu dùng tham số. Tôi viết test quyền truy cập chéo tài khoản."
+    ),
+    "Kiểm thử & chất lượng mã": (
+        "Tôi dùng unit test JUnit cho quy tắc đặt lịch, integration test với PostgreSQL qua Testcontainers cho transaction, "
+        "và vài bài E2E cho đặt lịch, thanh toán và huỷ. Ví dụ, regression test gửi hai yêu cầu đồng thời kiểm tra chỉ một yêu cầu giữ được chỗ. "
+        "CI chạy nhóm test nhanh trước, chọn test theo rủi ro rồi chạy suite đầy đủ trước khi triển khai."
+    ),
+    "Năng lực mentoring": (
+        "Tôi hỏi mục tiêu và cho mentee làm bài nhỏ để xác định điểm bắt đầu. Tháng đầu học nền tảng qua bài tập ngắn, "
+        "tháng hai làm dự án có từng mốc, tháng ba tự triển khai và giải thích quyết định của mình. Mỗi buổi tôi review code, "
+        "góp ý một điểm cụ thể rồi giao bài tương tự để mentee tự làm. Nếu vẫn vướng, tôi thu nhỏ bài tập và kiểm tra lại ở buổi sau."
+    ),
+}
+
 
 def voice_transcript(topics, answer=STRONG_VOICE_ANSWER):
     """Bản ghi như trình duyệt gửi: mỗi chủ đề = marker begin_topic + câu hỏi + câu trả lời (bỏ trống nếu answer rỗng)."""

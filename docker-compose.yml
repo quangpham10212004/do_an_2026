@@ -317,18 +317,22 @@ services:
       AUTH_SERVICE_URL: http://auth-service:8081
       CV_STORAGE_DIR: /data/cv
       ENRICHMENT_MAX_TURNS: ${ENRICHMENT_MAX_TURNS:-4}
-      # Để trống DEEPSEEK_API_KEY => AI Interview & CV enrichment dùng engine rule-based (chạy offline)
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
-      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
       # Phòng xác thực dùng GPT-Live. API phỏng vấn cũ dùng Realtime.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_TEXT_MODEL: ${OPENAI_TEXT_MODEL:-gpt-5.4-mini}
+      OPENAI_FAST_TEXT_MODEL: ${OPENAI_FAST_TEXT_MODEL:-gpt-6-luna}
+      OPENAI_TEXT_REASONING_EFFORT: ${OPENAI_TEXT_REASONING_EFFORT:-none}
+      OPENAI_FAST_TEXT_REASONING_EFFORT: ${OPENAI_FAST_TEXT_REASONING_EFFORT:-none}
+      OPENAI_TEXT_MAX_TOKENS: ${OPENAI_TEXT_MAX_TOKENS:-4000}
+      OPENAI_TEXT_TIMEOUT_SECONDS: ${OPENAI_TEXT_TIMEOUT_SECONDS:-30}
       OPENAI_LIVE_MODEL: ${OPENAI_LIVE_MODEL:-gpt-live-1.1}
       OPENAI_LIVE_VOICE: ${OPENAI_LIVE_VOICE:-marin}
-      OPENAI_REALTIME_MODEL: ${OPENAI_REALTIME_MODEL:-gpt-realtime}
+      OPENAI_REALTIME_MODEL: ${OPENAI_REALTIME_MODEL:-gpt-realtime-2.1-mini}
       OPENAI_REALTIME_VOICE: ${OPENAI_REALTIME_VOICE:-marin}
-      OPENAI_TRANSCRIBE_MODEL: ${OPENAI_TRANSCRIBE_MODEL:-gpt-4o-transcribe}
+      OPENAI_REALTIME_VAD: ${OPENAI_REALTIME_VAD:-server_vad}
+      OPENAI_TRANSCRIBE_MODEL: ${OPENAI_TRANSCRIBE_MODEL:-gpt-transcribe}
+      OPENAI_LIVE_TRANSCRIBE_MODEL: ${OPENAI_LIVE_TRANSCRIBE_MODEL:-gpt-live-transcribe}
       VOICE_INTERVIEW_TOPICS: ${VOICE_INTERVIEW_TOPICS:-4}
       VOICE_SESSION_MINUTES: ${VOICE_SESSION_MINUTES:-30}
       # Xác thực mentor 2 vòng: số lần làm vòng 1, chờ sau khi bị đóng đợt / từ chối, số lần admin yêu cầu làm lại

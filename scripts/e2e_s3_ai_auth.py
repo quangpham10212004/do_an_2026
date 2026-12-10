@@ -4,7 +4,7 @@ Kiểm thử e2e Sprint 3 — Team C (ai-service + auth-service):
   US-22 màn hình giới thiệu + quy tắc số lần phỏng vấn, US-23 rubric + REQUEST_RETAKE + ghi chú khi bác AI,
   US-24 chỉ số đồng thuận admin–AI, US-30 nhật ký kiểm toán.
 
-Chạy trên hệ thống đang chạy (docker compose up), engine AI Interview = rule-based (không có DEEPSEEK_API_KEY):
+Chạy trên hệ thống đang chạy (docker compose up), engine AI Interview = rule-based (không có OPENAI_API_KEY):
 
     python3 scripts/e2e_s3_ai_auth.py
 """
@@ -112,7 +112,7 @@ def main():
                      + 0.15 * t0["rubric"]["communication"] + 0.15 * t0["rubric"]["mentoring"], 1)
     check("Điểm câu = tổng có trọng số 40/30/15/15", abs(t0["score"] - weighted) <= 0.15, (t0["score"], weighted))
     check("Lưu engine / prompt version / fallback từng lượt (PRD-AIV-7)",
-          all(t["engine"] in ("RULE_BASED", "DEEPSEEK") and t["promptVersion"] and isinstance(t["fallbackUsed"], bool)
+          all(t["engine"] in ("RULE_BASED", "OPENAI") and t["promptVersion"] and isinstance(t["fallbackUsed"], bool)
               for t in detail["turns"]))
     check("Câu trả lời yếu → AI khuyến nghị REJECT (< 50)", detail["recommendation"] == "REJECT"
           and detail["overallScore"] < 50, (detail["overallScore"], detail["recommendation"]))

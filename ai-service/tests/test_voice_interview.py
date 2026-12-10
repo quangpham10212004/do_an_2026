@@ -10,6 +10,7 @@ import pytest
 from app import config
 from app.interview import planner, voice
 from app.interview.voice import TranscriptItem
+from app.llm import openai as text_client
 from tests.conftest import auth
 from tests.test_interview_flow import STRONG_ANSWER, WEAK_ANSWER, approve_mentor, finish
 
@@ -75,7 +76,9 @@ class FakeOpenAI:
 @pytest.fixture
 def openai(monkeypatch) -> FakeOpenAI:
     fake = FakeOpenAI()
+    disabled = text_client.get_client()
     monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+    monkeypatch.setattr(text_client, "_client_for", lambda *args: disabled)
     monkeypatch.setattr(voice, "TRANSPORT", httpx.MockTransport(fake.handler))
     return fake
 
@@ -162,7 +165,9 @@ def test_client_secret_is_minted_without_leaking_the_key(client, db, fake_profil
     assert req.url.path == "/v1/realtime/client_secrets" and req.headers["Authorization"] == "Bearer sk-test"
     session = json.loads(req.content)["session"]
     assert {t["name"] for t in session["tools"]} == {"begin_topic", "end_interview"}
-    assert session["audio"]["input"]["transcription"]["model"] == config.OPENAI_TRANSCRIBE_MODEL
+    assert session["audio"]["input"]["transcription"]["model"] == config.OPENAI_LIVE_TRANSCRIBE_MODEL
+    assert session["audio"]["input"]["transcription"]["languages"] == ["vi", "en"]
+    assert session["reasoning"] == {"effort": "low"}
 
 
 def test_openai_error_is_502_and_no_attempt_is_used(client, db, fake_profile, openai, mentor_id):

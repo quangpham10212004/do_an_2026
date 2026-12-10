@@ -1,4 +1,4 @@
-"""CV chứa câu lệnh nhắm vào AI: không gửi DeepSeek, bị làm sạch, báo cảnh báo cho mentee."""
+"""CV chứa câu lệnh nhắm vào AI: không gửi OpenAI, bị làm sạch, báo cảnh báo cho mentee."""
 import uuid
 
 import pytest
@@ -43,7 +43,7 @@ def test_injected_cv_is_rule_based_with_warning_even_with_consent(client, db, fa
     assert res.status_code == 200, res.text
     cv = res.json()["cv"]
     assert cv["engine"] == "RULE_BASED" and cv["warnings"] == ["PROMPT_INJECTION"]
-    assert llm_allowed_spy.requests == []  # văn bản CV không bao giờ tới DeepSeek
+    assert llm_allowed_spy.requests == []  # văn bản CV không bao giờ tới OpenAI
 
 
 def test_clean_cv_has_no_warning(client, db, fake_profile):

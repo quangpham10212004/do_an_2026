@@ -11,15 +11,15 @@ Nhãn chuẩn của mỗi câu (thang 0–10, cùng thang với điểm câu c�
 
 Engine:
   - RULE_BASED: luôn chạy (tất định, offline) — rule_based.assess + phát hiện prompt injection như khi chấm thật.
-  - DEEPSEEK  : chỉ chạy khi có biến môi trường DEEPSEEK_API_KEY (gọi deepseek_engine.evaluate như lượt cuối;
-                lượt nào DeepSeek lỗi/không hợp lệ phải fallback thì được đếm riêng và KHÔNG tính vào chỉ số DeepSeek).
+  - OPENAI  : chỉ chạy khi có biến môi trường OPENAI_API_KEY (gọi openai_engine.evaluate như lượt cuối;
+                lượt nào OpenAI lỗi/không hợp lệ phải fallback thì được đếm riêng và KHÔNG tính vào chỉ số OpenAI).
 
 Chỉ số: MAE và tỉ lệ câu có |điểm AI − nhãn| ≤ 1 trên thang 5 (mục tiêu ≥ 80% cho mỗi engine).
 Mỗi câu được xem như một buổi một câu để so kết quả PASSED / FAILED / UNCLEAR theo luồng xác thực trực tiếp.
 
 Chạy (Python 3.11, cần dependency của ai-service — pydantic, httpx):
     python scripts/eval/interview/run_eval.py                       # in kết quả + ghi docs/eval-interview.md
-    DEEPSEEK_API_KEY=sk-... python scripts/eval/interview/run_eval.py
+    OPENAI_API_KEY=sk-... python scripts/eval/interview/run_eval.py
 """
 import argparse
 import os
@@ -66,21 +66,22 @@ def grade_rule_based(row: dict) -> dict:
     return {"score": result.total, "rubric": result.rubric, "flags": flags, "fallback": False}
 
 
-def grade_deepseek(row: dict) -> dict:
-    from app.interview import deepseek_engine
-    from app.llm.deepseek import get_client
+def grade_openai(row: dict) -> dict:
+    from app.interview import openai_engine
+    from app.llm.openai import get_client
 
     topic = topic_of(row)
-    ctx = InterviewContext(domain=row["domain"], skills=[], max_turns=1)
+    ctx = InterviewContext(domain=row["domain"], skills=[], max_turns=1,
+                           planned_concepts={topic.name: list(topic.expected_concepts)})
     current = TurnRecord(turn_no=1, topic=topic.name, strategy="OPENING", question=topic.question, answer=row["answer"])
     if rubric.detect_injection(row["answer"]):  # như engine.py: không gửi câu chèn lệnh tới LLM
         return {**grade_rule_based(row), "fallback": True}
-    ev, fallback = deepseek_engine.evaluate(get_client(), ctx, [], current, True)
+    ev, fallback = openai_engine.evaluate(get_client("interview_grade"), ctx, [], current, True)
     return {"score": ev.score, "rubric": ev.rubric, "flags": ev.flags, "fallback": fallback}
 
 
 def evaluate(rows: list[dict], engine: str) -> dict:
-    grader = grade_rule_based if engine == "RULE_BASED" else grade_deepseek
+    grader = grade_rule_based if engine == "RULE_BASED" else grade_openai
     details = []
     for row in rows:
         label, source = human_label(row)
@@ -98,7 +99,7 @@ def evaluate(rows: list[dict], engine: str) -> dict:
             "abs_error": round(error, 3), "within_1": round(error, 3) <= TOLERANCE,
             "human_outcome": human_outcome, "ai_outcome": ai["outcome"],
         })
-    counted = [d for d in details if not (engine == "DEEPSEEK" and d["fallback"])]
+    counted = [d for d in details if not (engine == "OPENAI" and d["fallback"])]
     within = sum(d["within_1"] for d in counted)
     by_band = defaultdict(list)
     for d in counted:
@@ -151,7 +152,7 @@ def misses(res: dict) -> list[str]:
     return lines
 
 
-def report(rows: list[dict], results: list[dict], deepseek_ran: bool) -> str:
+def report(rows: list[dict], results: list[dict], openai_ran: bool) -> str:
     sources = results[0]["sources"]
     provisional = sources.get("DRAFT", 0) > 0 or sources.get("ONE_RATER", 0) > 0
     langs = Counter(r["lang"] for r in rows)
@@ -184,8 +185,8 @@ def report(rows: list[dict], results: list[dict], deepseek_ran: bool) -> str:
         f"- Ma trận kết quả dùng `live.grade` với mỗi câu như một buổi một câu. Ngưỡng là ≥ {live.PASS_SCORE} PASSED, "
         f"< {live.REJECT_SCORE} FAILED, còn lại hoặc có cờ là UNCLEAR. Kết quả tham chiếu suy ra từ điểm nhãn "
         "theo cùng ngưỡng, sau khi làm tròn giống production.",
-        "- Rule-based chạy đúng code production (`rule_based.assess` + `rubric.detect_injection`). DeepSeek chạy "
-        "`deepseek_engine.evaluate` với prompt production khi có `DEEPSEEK_API_KEY`; lượt phải fallback được đếm riêng.",
+        "- Rule-based chạy đúng code production (`rule_based.assess` + `rubric.detect_injection`). OpenAI chạy "
+        "`openai_engine.evaluate` với prompt production khi có `OPENAI_API_KEY`; lượt phải fallback được đếm riêng.",
         "",
         "## 3. Kết quả",
         "",
@@ -196,8 +197,8 @@ def report(rows: list[dict], results: list[dict], deepseek_ran: bool) -> str:
         ok = "đạt" if res["share"] >= TARGET else "CHƯA đạt"
         out.append(f"| {res['engine']} | {res['n']} | {res['within']}/{res['n']} ({pct(res['share'])}) | ≥ 80% — {ok} | "
                    f"{res['mae']:.2f} | {res['bias']:+.2f} | {res['fallbacks']} |")
-    if not deepseek_ran:
-        out.append("| DEEPSEEK | — | **chưa chạy** (không có `DEEPSEEK_API_KEY`) | ≥ 80% | — | — | — |")
+    if not openai_ran:
+        out.append("| OPENAI | — | **chưa chạy** (không có `OPENAI_API_KEY`) | ≥ 80% | — | — | — |")
     for res in results:
         out += ["", f"### 3.{results.index(res) + 1} {res['engine']} — theo dải điểm", ""] + band_table(res)
         out += ["", f"Ma trận kết quả ({res['engine']})", ""] + confusion_table(res)
@@ -220,7 +221,7 @@ def report(rows: list[dict], results: list[dict], deepseek_ran: bool) -> str:
         "```bash",
         "# Python 3.11 + dependency của ai-service (pip install -r ai-service/requirements.txt)",
         "python scripts/eval/interview/run_eval.py                 # rule-based; ghi docs/eval-interview.md",
-        "DEEPSEEK_API_KEY=sk-... python scripts/eval/interview/run_eval.py   # thêm DeepSeek",
+        "OPENAI_API_KEY=sk-... python scripts/eval/interview/run_eval.py   # thêm OpenAI",
         "```",
         "",
         "Kết quả từng câu: `scripts/eval/interview/results_<engine>.csv`.",
@@ -239,7 +240,7 @@ def main() -> None:
     rows = read_csv(pathlib.Path(args.data))
     counts = Counter(r["band"] for r in rows)
     print(f"{len(rows)} câu trả lời; theo dải: {dict(counts)}")
-    engines = ["RULE_BASED"] + (["DEEPSEEK"] if os.getenv("DEEPSEEK_API_KEY") else [])
+    engines = ["RULE_BASED"] + (["OPENAI"] if os.getenv("OPENAI_API_KEY") else [])
     results = []
     for engine in engines:
         res = evaluate(rows, engine)
@@ -251,12 +252,12 @@ def main() -> None:
             items = res["by_band"].get(band, [])
             if items:
                 print(f"  dải {band}: {sum(d['within_1'] for d in items)}/{len(items)} trong ±1")
-    if "DEEPSEEK" not in engines:
-        print("DEEPSEEK: không chạy (chưa đặt DEEPSEEK_API_KEY)")
+    if "OPENAI" not in engines:
+        print("OPENAI: không chạy (chưa đặt OPENAI_API_KEY)")
     if results[0]["sources"].get("DRAFT"):
         print("PROVISIONAL: nhãn đang dùng draft_label (rater1/rater2 trống)")
     if not args.no_report:
-        pathlib.Path(args.report).write_text(report(rows, results, "DEEPSEEK" in engines), encoding="utf-8")
+        pathlib.Path(args.report).write_text(report(rows, results, "OPENAI" in engines), encoding="utf-8")
         print(f"Đã ghi báo cáo: {args.report}")
 
 

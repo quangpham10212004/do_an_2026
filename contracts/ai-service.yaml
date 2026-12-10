@@ -7,8 +7,8 @@ info:
     CV Parsing + Chatbot enrichment (Quang) — cả luồng nghiệp vụ lẫn dữ liệu (CSDL riêng `ai_db`,
     file CV trên volume). Không service Java nào còn giữ logic AI.
 
-    Engine: DEEPSEEK (khi có DEEPSEEK_API_KEY, gọi DeepSeek Chat Completions ở JSON Output mode) hoặc
-    RULE_BASED (thuật toán luật, tất định, chạy offline). Nếu lời gọi DeepSeek lỗi, lượt đó tự dùng
+    Engine: OPENAI (khi có OPENAI_API_KEY, gọi OpenAI Chat Completions với Structured Outputs) hoặc
+    RULE_BASED (thuật toán luật, tất định, chạy offline). Nếu lời gọi OpenAI lỗi, lượt đó tự dùng
     RULE_BASED; engine chọn ở lượt đầu được lưu lại để cả buổi dùng nhất quán một engine.
 
     ai-service gọi profile-service (`/internal/mentor/{id}`, `/internal/mentor/{id}/verification`,
@@ -59,10 +59,10 @@ components:
           type: array
           items: { type: string, enum: [PROMPT_INJECTION, COPIED_ANSWER] }
           description: Chỉ trả cho admin
-        engine: { type: string, nullable: true, enum: [DEEPSEEK, RULE_BASED], description: "PRD-AIV-7 (chỉ admin): engine thực sự chấm lượt này" }
+        engine: { type: string, nullable: true, enum: [OPENAI, RULE_BASED, DEEPSEEK], description: "PRD-AIV-7 (chỉ admin): engine đã chấm lượt này, gồm giá trị lịch sử." }
         model: { type: string, nullable: true, description: Model LLM (null với rule-based) — chỉ admin }
-        promptVersion: { type: string, nullable: true, description: "vd. deepseek-interview-rubric-v1 | rule-based-rubric-v1 — chỉ admin" }
-        fallbackUsed: { type: boolean, nullable: true, description: Lượt của buổi DeepSeek được chấm bằng rule-based — chỉ admin }
+        promptVersion: { type: string, nullable: true, description: "vd. openai-interview-rubric-v3 | rule-based-rubric-v1 — chỉ admin" }
+        fallbackUsed: { type: boolean, nullable: true, description: Lượt của buổi OpenAI được chấm bằng rule-based — chỉ admin }
         durationSeconds: { type: integer, nullable: true, description: "PRD-AIV-2: thời gian từ lúc hỏi tới lúc trả lời" }
         askedAt: { type: string, format: date-time }
         answeredAt: { type: string, format: date-time, nullable: true }
@@ -92,7 +92,7 @@ components:
           nullable: true
           items: { $ref: "#/components/schemas/PlanTopic" }
           description: "v2.1 — kế hoạch câu hỏi buổi giọng nói (AI soạn, dự phòng ngân hàng câu hỏi). Chỉ admin; chat / buổi trước 011 => null"
-        engine: { type: string, enum: [DEEPSEEK, RULE_BASED] }
+        engine: { type: string, enum: [OPENAI, RULE_BASED, DEEPSEEK], description: "Engine của buổi phỏng vấn, gồm giá trị lịch sử." }
         maxTurns: { type: integer }
         currentTurn: { type: integer }
         currentQuestion: { $ref: "#/components/schemas/InterviewTurn" }
@@ -304,8 +304,8 @@ components:
     PlanTopic:
       type: object
       description: >
-        v2.1 phương án A — một chủ đề trong kế hoạch câu hỏi soạn MỘT lần lúc bắt đầu buổi giọng nói (DeepSeek, prompt plan-v1)
-        từ hồ sơ, mục tiêu và CV đã xác nhận (chỉ CV đồng ý gửi AI bên ngoài). Không có DeepSeek / JSON sai => ngân hàng câu hỏi.
+        v2.1 phương án A — một chủ đề trong kế hoạch câu hỏi soạn MỘT lần lúc bắt đầu buổi giọng nói (OpenAI, prompt plan-v2)
+        từ hồ sơ, mục tiêu và CV đã xác nhận (chỉ CV đồng ý gửi AI bên ngoài). Không có OpenAI / JSON sai => ngân hàng câu hỏi.
       properties:
         name: { type: string }
         question: { type: string }
@@ -349,8 +349,8 @@ components:
         consentExternalAi:
           type: boolean
           description: >-
-            US-19 — người dùng đồng ý gửi CV này tới AI bên ngoài (DeepSeek). false => parse và mọi lượt chatbot
-            enrichment của CV này chỉ dùng engine RULE_BASED. CV tải lên trước Sprint 2 = false.
+            US-19 — người dùng đồng ý gửi CV này tới OpenAI. Nếu false, các lượt enrichment chỉ xử lý nội bộ.
+            Sự đồng ý với nhà cung cấp trước đây không áp dụng cho OpenAI.
         confirmedFields:
           allOf: [{ $ref: "#/components/schemas/ConfirmedFields" }]
           nullable: true
@@ -454,9 +454,9 @@ components:
         consentExternalAi:
           type: boolean
           description: >-
-            US-19 (bắt buộc; "true"/"false") — đồng ý gửi CV tới DeepSeek khi engine AI bật. Thiếu => 400
+            US-19 (bắt buộc; "true"/"false") — đồng ý gửi CV tới OpenAI khi engine AI bật. Thiếu => 400
             CONSENT_REQUIRED, không lưu gì. false => chỉ engine RULE_BASED cho CV này (parse + mọi lượt chatbot),
-            kiểm tra lại ở mỗi lượt; không request nào tới DeepSeek.
+            kiểm tra lại ở mỗi lượt; không request nào tới OpenAI.
     GoalInput:
       type: object
       required: [goal]
@@ -671,7 +671,7 @@ paths:
         "503": { description: VOICE_UNAVAILABLE khi thiếu OPENAI_API_KEY }
   /api/ai/verification/interviews/{id}/answers:
     post:
-      summary: "(MENTOR) Trả lời câu hiện tại (multipart). Engine chấm câu, trả nhận xét kèm câu kế tiếp; trả lời hết thì question = null."
+      summary: "(MENTOR) Trả lời câu hiện tại (multipart). OpenAI chấm câu; ứng dụng trả câu kế tiếp hoặc question = null nếu đã hết."
       description: "409 QUESTION_MISMATCH | INTERVIEW_CLOSED; 413 MEDIA_TOO_LARGE (LIVE_ANSWER_MAX_BYTES)."
       parameters: [ { $ref: "#/components/parameters/Id" } ]
       requestBody:
@@ -697,6 +697,27 @@ paths:
         content: { application/json: { schema: { type: object, required: [remainingSeconds], properties: { remainingSeconds: { type: number } } } } }
       responses:
         "204": { description: Đã lưu }
+  /api/ai/verification/interviews/{id}/tab-away:
+    post:
+      summary: "(MENTOR) Ghi nhận tab bị ẩn khi trả lời; quản trị viên xem sự kiện cùng câu trả lời."
+      description: "Gửi ID sự kiện khi rời tab. Gửi lại cùng ID và durationMs khi quay lại."
+      parameters: [ { $ref: "#/components/parameters/Id" } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, questionId, answerOffsetMs]
+              properties:
+                id: { type: string, format: uuid }
+                questionId: { type: string, format: uuid }
+                answerOffsetMs: { type: integer, minimum: 0, maximum: 1800000 }
+                durationMs: { type: integer, minimum: 0, maximum: 86400000, nullable: true }
+      responses:
+        "204": { description: Đã ghi nhận }
+        "404": { description: INTERVIEW_NOT_FOUND }
+        "409": { description: QUESTION_MISMATCH }
   /api/ai/verification/interviews/{id}/submit:
     post:
       summary: "(MENTOR) Kết thúc và nộp bài (idempotent). ≥ 3.5/5 PASSED; < 2.5 FAILED (phỏng vấn lại sau 7 ngày); còn lại hoặc có cờ → UNCLEAR chờ admin. Câu chưa trả lời tính 0."
@@ -736,7 +757,7 @@ paths:
       summary: "(ADMIN) Chi tiết ca: điểm, lý do AI, câu trả lời và kết luận. decision.decidedBy cho biết AI hay admin đã quyết định."
       parameters: [ { $ref: "#/components/parameters/Id" } ]
       responses:
-        "200": { description: VerifyAdminDetail (frontend/src/types/verification.ts) }
+        "200": { description: "VerifyAdminDetail, gồm tabAwayEvents với chủ đề, mốc rời tab và thời lượng (frontend/src/types/verification.ts)." }
   /api/ai/admin/verification/{id}/decision:
     post:
       summary: "(ADMIN) Quyết định ca chưa rõ ràng. REJECT cần note ≥ 10 ký tự; có video thì reviewedVideo phải true (422 INVALID_VERIFICATION_DECISION). Lặp lại cùng quyết định → 204; đổi ý → 409 VERIFICATION_ALREADY_DECIDED."

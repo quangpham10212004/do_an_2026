@@ -79,7 +79,7 @@ export interface Interview {
   consentExternalAi?: boolean;
   /** v2.1 — kế hoạch câu hỏi của buổi giọng nói kèm nguồn (chỉ admin); null = buổi cũ */
   plan?: PlanTopic[] | null;
-  engine: "DEEPSEEK" | "RULE_BASED";
+  engine: "OPENAI" | "RULE_BASED" | "DEEPSEEK";
   maxTurns: number;
   currentTurn: number;
   currentQuestion: InterviewTurn | null;
@@ -283,7 +283,7 @@ export interface Cv {
   fileName: string;
   engine: string;
   parsed: ParsedCv;
-  /** US-19: false => CV này chỉ được xử lý bằng engine rule-based (không gửi DeepSeek). */
+  /** US-19: false => CV này chỉ được xử lý bằng engine rule-based (không gửi OpenAI). */
   consentExternalAi: boolean;
   /** US-20: null = chưa duyệt kết quả parse (chatbot chưa bắt đầu). */
   confirmedFields: ConfirmedCvFields | null;

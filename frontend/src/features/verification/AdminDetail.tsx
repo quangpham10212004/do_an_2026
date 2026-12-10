@@ -6,7 +6,7 @@ import { Film, ListChecks, Mic, Sparkles } from "lucide-react";
 import { Alert, Avatar, Badge, Button, ButtonLink, Card, CardBody, Checkbox, Field, Loading, PageHeader, Progress, Textarea } from "@/components/ui";
 import { errorMessage } from "@/lib/api";
 import { domainLabel } from "@/features/profile/api";
-import type { VerifyAdminDetail, VerifyDecision } from "@/types/verification";
+import type { VerifyAdminDetail, VerifyDecision, VerifyTabAwayEvent } from "@/types/verification";
 import { verifyAdminApi } from "./api";
 import { CONF_LABEL, REC_LABEL, REC_TONE } from "./AdminQueue";
 import { clock, fmtScore, shortDate, shortDateTime } from "./utils";
@@ -41,6 +41,26 @@ function Tile({ label, value, hint, tone }: { label: string; value: React.ReactN
   );
 }
 
+const seconds = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+
+function TabAwayEvents({ events, showTopic = false }: { events: VerifyTabAwayEvent[]; showTopic?: boolean }) {
+  if (!events.length) return null;
+  return (
+    <div className="vf-note">
+      <b>Tab phỏng vấn bị ẩn ({events.length})</b>
+      <ul className="mt-1 list-disc pl-5 text-small">
+        {events.map((event) => (
+          <li key={event.id}>
+            {showTopic && <>{event.topic} · </>}
+            {shortDateTime(event.startedAt)} · Mốc {clock(Math.floor(event.answerOffsetMs / 1000))} của câu trả lời
+            {" · "}{event.durationMs === null ? "Chưa ghi nhận lúc quay lại" : `${seconds.format(event.durationMs / 1000)} giây`}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export default function AdminDetail({ id }: { id: string }) {
   const [d, setD] = useState<VerifyAdminDetail | null>(null);
   const [error, setError] = useState("");
@@ -62,6 +82,8 @@ export default function AdminDetail({ id }: { id: string }) {
   const noteMissing = needNote && note.trim().length < 10;
   const hasVideo = d.answers.some((a) => a.videoUrl);
   const near = Math.abs(d.totalScore - d.passScore) <= 0.3;
+  const tabAway = d.tabAwayEvents ?? [];
+  const unansweredEvents = tabAway.filter((event) => !d.answers.some((answer) => answer.questionId === event.questionId));
 
   async function submit() {
     setBusy(true); setError("");
@@ -121,11 +143,13 @@ export default function AdminDetail({ id }: { id: string }) {
                       : <div className="vf-ph"><Film aria-hidden="true" />Tệp video của câu này chưa khả dụng.</div>}
                     <h3 className="mt-3 text-small font-semibold">Văn bản (chuyển giọng nói thành chữ)</h3>
                     <p className="vf-trans mt-1">{a.transcript || "Không có văn bản."}</p>
+                    <TabAwayEvents events={tabAway.filter((event) => event.questionId === a.questionId)} />
                     {a.note && <div className="vf-note"><b>AI nhận xét:</b> {a.note}</div>}
                   </div>
                 </details>
               ))}
             </div>
+            <TabAwayEvents events={unansweredEvents} showTopic />
           </Section>
 
           <Section icon={ListChecks} title="Thông tin buổi phỏng vấn">

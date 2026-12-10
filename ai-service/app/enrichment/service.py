@@ -45,7 +45,7 @@ def cv_file_url(cv_id: UUID) -> str:
 async def parse_and_store(owner_id: UUID, file_name: str, content: bytes, consent_external_ai: bool) -> CvView:
     """
     FR-8.1 + FR-8.2 — upload & parse CV (dùng chung cho mentor để điền nhanh hồ sơ).
-    US-19: `consent_external_ai` = false => chỉ parse bằng rule-based, không gửi gì tới DeepSeek.
+    US-19: `consent_external_ai` = false => chỉ parse bằng rule-based, không gửi gì tới OpenAI.
     """
     if not content:
         raise errors.bad_request("FILE_REQUIRED", "Vui lòng chọn file CV")
@@ -125,7 +125,7 @@ async def start_conversation(user: AuthUser, cv_id: UUID) -> CvUploadResult:
                                  "Hãy tạo hồ sơ nghề nghiệp (lĩnh vực, mục tiêu) trước khi trò chuyện")
 
     ctx = _context(mentee, confirmed.as_parsed(), MAX_TURNS)
-    first = await enrichment_engine.next_question(cv["engine"], ctx, [], cv["consent_external_ai"])
+    first = await enrichment_engine.next_question(cv["engine"], ctx, [], cv_repo.allows_openai(cv))
 
     async with pool.acquire() as conn, conn.transaction():
         conversation = await repo.insert_if_absent(conn, cv["user_id"], cv_id, MAX_TURNS, first.engine)
@@ -166,7 +166,7 @@ async def answer(user: AuthUser, conversation_id: UUID, text: str, skipped: bool
         guidance = rule_based.skill_guidance(text, ctx.cv.skills)
         if guidance:
             return conversation_view(conversation, messages, cv).model_copy(update={"assistant_reply": guidance})
-    allow_external = cv["consent_external_ai"]  # US-19: kiểm tra lại ở mỗi lượt
+    allow_external = cv_repo.allows_openai(cv)  # US-19: kiểm tra lại ở mỗi lượt
 
     history = [repo.to_exchange(m) for m in messages if m["answer"] is not None]
     history.append(Exchange(turn_no=current["turn_no"], slot=current["slot"], question=current["question"],
@@ -327,7 +327,7 @@ def _active_cv_id(rows) -> UUID | None:
 def _summaries(rows) -> list[CvSummaryView]:
     active_id = _active_cv_id(rows)
     return [CvSummaryView(id=r["id"], file_name=r["file_name"], uploaded_at=r["created_at"],
-                          file_url=cv_file_url(r["id"]), consent_external_ai=r["consent_external_ai"],
+                          file_url=cv_file_url(r["id"]), consent_external_ai=cv_repo.allows_openai(r),
                           purged_at=r["purged_at"], delete_after=r["created_at"] + CV_RETENTION,
                           added_skills=list(r["added_skills"] or []), active=r["id"] == active_id)
             for r in rows]

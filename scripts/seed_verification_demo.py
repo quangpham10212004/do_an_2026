@@ -13,12 +13,9 @@ Video giả lập chỉ là byte vô nghĩa nên trình phát không hiển th�
 """
 import sys
 
-from common import AI, AUTH, PROFILE, ApiError, call, multipart_file
+from common import AI, AUTH, BACKEND_INTERVIEW_ANSWERS, PROFILE, ApiError, call, multipart_file
 
 PASSWORD = "Demo@123"
-STRONG = ("Mình dùng cache-aside với Redis, đặt TTL và xoá cache khi ghi; đánh đổi giữa nhất quán và hiệu năng. "
-          "Ví dụ trong dự án production của công ty, mình đo benchmark giảm 40% độ trễ, thêm index, dùng transaction, "
-          "versioning REST API, phân trang và idempotent. Mình hướng dẫn junior bằng bài tập và code review.")
 
 
 def mentor(email, name):
@@ -39,11 +36,13 @@ def start(token):
     return track, status
 
 
-def answer(token, interview, transcript, count=None):
+def answer(token, interview, *, with_transcript, count=None):
     done = 0
     while interview["question"] and (count is None or done < count):
+        question = interview["question"]
+        transcript = BACKEND_INTERVIEW_ANSWERS[question["topic"]] if with_transcript else ""
         body, ctype = multipart_file("media", "a.webm", b"fake-webm", "video/webm", {
-            "questionId": interview["question"]["id"], "transcript": transcript, "durationSeconds": "45"})
+            "questionId": question["id"], "transcript": transcript, "durationSeconds": "45"})
         interview = call("POST", f"{AI}/api/ai/verification/interviews/{interview['id']}/answers", token=token,
                          raw_body=body, content_type=ctype)
         done += 1
@@ -70,10 +69,10 @@ def main():
             continue
         iv = call("POST", f"{AI}/api/ai/verification/interviews", {"trackId": track["id"], "consent": True}, token=token)
         if target == "IN_PROGRESS":
-            answer(token, iv, STRONG, count=2)
+            answer(token, iv, with_transcript=True, count=2)
             print(f"  {email:34} IN_PROGRESS (2/5)")
             continue
-        answer(token, iv, "" if target != "PASSED" else STRONG)
+        answer(token, iv, with_transcript=target == "PASSED")
         result = call("POST", f"{AI}/api/ai/verification/interviews/{iv['id']}/submit", token=token)
         if target in ("PASSED", "FAILED") and result["outcome"] == "UNCLEAR":
             decision = {"decision": "APPROVE" if target == "PASSED" else "REJECT",

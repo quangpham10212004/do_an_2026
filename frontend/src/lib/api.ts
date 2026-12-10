@@ -89,6 +89,7 @@ export interface ApiOptions {
   auth?: boolean;
   /** Header bổ sung (vd. Idempotency-Key cho POST /api/payment/charge). */
   headers?: Record<string, string>;
+  keepalive?: boolean;
 }
 
 /** Gửi request kèm access token; nhận 401 thì refresh token 1 lần rồi gửi lại. */
@@ -107,7 +108,7 @@ async function send(path: string, options: ApiOptions, retried = false): Promise
     payload = JSON.stringify(body);
   }
 
-  const res = await fetch(path, { method, headers, body: payload });
+  const res = await fetch(path, { method, headers, body: payload, keepalive: options.keepalive });
   if (res.status === 401 && auth && !retried && session?.refreshToken) {
     if (await refreshTokens()) return send(path, options, true);
   }

@@ -12,7 +12,7 @@ from app.db import close_pool, get_pool
 from app.enrichment.service import purge_expired_cvs_forever, retry_profile_sync_forever
 from app.interview import service as interview_service
 from app.errors import AiError
-from app.llm.deepseek import get_client
+from app.llm.openai import get_client
 from app.routers import cv, enrichment, interview, live_verification, verification
 from app.verification import live_admin, video_service
 
@@ -50,7 +50,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title="ai-service",
     version="2.0.0",
-    description="AI Interview, CV Parsing, Chatbot enrichment — DeepSeek + engine rule-based (fallback).",
+    description="AI Interview, CV Parsing, Chatbot enrichment — OpenAI + engine rule-based (fallback).",
     lifespan=lifespan,
 )
 
@@ -90,8 +90,8 @@ async def health() -> dict:
         "service": "ai-service",
         "dbConnected": db_up,
         "llmEnabled": client.enabled,
-        "llmProvider": "deepseek" if client.enabled else None,
-        "model": config.DEEPSEEK_MODEL if client.enabled else None,
+        "llmProvider": "openai" if client.enabled else None,
+        "model": client.model if client.enabled else None,
     }
 
 

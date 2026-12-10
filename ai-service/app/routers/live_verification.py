@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.security import AuthUser, require_internal, require_role
+from app.verification import live
 from app.verification import live_admin as admin
 from app.verification import live_service as service
 
@@ -32,6 +33,13 @@ class StartInput(Input):
 
 class HeartbeatInput(Input):
     remainingSeconds: float = Field(ge=0)
+
+
+class TabAwayInput(Input):
+    id: UUID
+    questionId: UUID
+    answerOffsetMs: int = Field(ge=0, le=live.MAX_MINUTES * 60_000)
+    durationMs: int | None = Field(default=None, ge=0, le=live.RESUME_HOURS * 3_600_000)
 
 
 class VoiceInput(BaseModel):
@@ -83,6 +91,11 @@ async def answer(interview_id: UUID, questionId: str = Form(max_length=64), tran
 @router.post(M + "/interviews/{interview_id}/heartbeat", status_code=204)
 async def heartbeat(interview_id: UUID, body: HeartbeatInput, user: AuthUser = Mentor):
     await service.heartbeat(user, interview_id, body.remainingSeconds)
+
+
+@router.post(M + "/interviews/{interview_id}/tab-away", status_code=204)
+async def tab_away(interview_id: UUID, body: TabAwayInput, user: AuthUser = Mentor):
+    await service.record_tab_away(user, interview_id, body.id, body.questionId, body.answerOffsetMs, body.durationMs)
 
 
 @router.post(M + "/interviews/{interview_id}/submit")

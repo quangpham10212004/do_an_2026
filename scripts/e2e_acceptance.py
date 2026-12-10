@@ -14,8 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from common import (AI, AUTH, LEARNING, MATCHING, MENTORING, PAYMENT, PROFILE, SAMPLE_CV_LINES, ApiError, call,
-                    charge, make_pdf, multipart_file, STRONG_VOICE_ANSWER)
+from common import (AI, AUTH, BACKEND_INTERVIEW_ANSWERS, LEARNING, MATCHING, MENTORING, PAYMENT, PROFILE,
+                    SAMPLE_CV_LINES, ApiError, call, charge, make_pdf, multipart_file)
 
 VN = timezone(timedelta(hours=7))
 # US-03: form đặt lịch bắt buộc loại phiên + agenda 20–500 ký tự
@@ -191,7 +191,9 @@ def main():
     check(4, "Phỏng vấn AI trực tiếp được tạo: IN_PROGRESS, có câu hỏi đầu", interview["status"] == "IN_PROGRESS" and interview["question"])
     total = len(interview["topics"])
     while interview["question"]:
-        fields = {"questionId": interview["question"]["id"], "transcript": STRONG_VOICE_ANSWER, "durationSeconds": "45"}
+        question = interview["question"]
+        fields = {"questionId": question["id"], "transcript": BACKEND_INTERVIEW_ANSWERS[question["topic"]],
+                  "durationSeconds": "45"}
         body, ctype = multipart_file("media", "answer.webm", b"webm-answer", "video/webm", fields)
         interview = call("POST", f"{AI}/api/ai/verification/interviews/{interview['id']}/answers", token=mentor_token,
                          raw_body=body, content_type=ctype)

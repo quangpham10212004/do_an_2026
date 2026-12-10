@@ -19,15 +19,20 @@
 
 1. **AI Matching** (matching-service): hồ sơ mentee và mentor được chuyển thành vector (model `paraphrase-multilingual-MiniLM-L12-v2`, pgvector). Pipeline: lọc
    cứng (đã xác thực, còn chỗ, đúng lĩnh vực...) → tìm top-K theo độ giống → xếp hạng lại (độ giống, đánh giá, kinh nghiệm, lịch rảnh, tốc độ phản hồi) → giải thích lý do.
-2. **Xác thực mentor bằng phỏng vấn AI trực tiếp** (ai-service): mỗi lĩnh vực một buổi tối đa 30 phút, 5 chủ đề. GPT-Live nghe và nói đồng thời qua WebRTC.
+2. **Xác thực mentor bằng phỏng vấn AI trực tiếp** (ai-service): mỗi lĩnh vực một buổi tối đa 30 phút, 5 chủ đề. GPT-Live nghe và nói đồng thời qua WebRTC
+   và có thể hỏi đào sâu một lần mỗi chủ đề dựa trên câu trả lời.
    Trình duyệt nhận bản chép lời từ GPT-Live và ghi hình câu trả lời. AI chấm từng câu theo rubric 4 tiêu chí (kiến thức 40%, chiều sâu 30%, giao tiếp 15%, hướng dẫn 15%),
-   tổng hợp thang 5. Từ 3,5 là đạt tự động, dưới 2,5 là không đạt (phỏng vấn lại sau 7 ngày); ở giữa hoặc có cờ (câu không có văn bản, cố tác động người chấm)
+   tổng hợp thang 5. Từ 3,5 là đạt tự động, dưới 2,5 là không đạt (phỏng vấn lại sau 7 ngày). Điểm ở giữa hoặc có cờ (ví dụ lỗi dịch vụ chấm điểm, thiếu bản chép lời)
    thì chuyển admin xem video và quyết định. Mất kết nối thì tiếp tục được trong 24 giờ. Video lưu 60 ngày, chỉ admin xem được.
 3. **CV Parsing + Chatbot enrichment** (ai-service): trích xuất kỹ năng, dự án, học vấn từ PDF; chatbot hỏi tối đa 4 lượt để chuẩn hoá mục tiêu nghề nghiệp, mentee duyệt rồi mới ghi vào hồ sơ.
 
-Engine AI: **DeepSeek** (khi có `DEEPSEEK_API_KEY`) hoặc **rule-based** chạy offline; lời gọi DeepSeek lỗi thì lượt đó tự dùng rule-based.
+CV, câu hỏi làm rõ mục tiêu, bản nháp mục tiêu và tóm tắt phỏng vấn dùng `OPENAI_FAST_TEXT_MODEL` (mặc định `gpt-6-luna`).
+Lập kế hoạch và chấm từng câu dùng `OPENAI_TEXT_MODEL` (mặc định `gpt-5.4-mini`). Có thể đổi mức suy luận qua
+`OPENAI_FAST_TEXT_REASONING_EFFORT` và `OPENAI_TEXT_REASONING_EFFORT` theo model đã chọn.
+Engine rule-based hỗ trợ xử lý văn bản khi thiếu key hoặc lỗi API. CV chỉ được gửi tới OpenAI nếu người dùng đồng ý với OpenAI khi tải lên.
 Phòng phỏng vấn trực tiếp cần `OPENAI_API_KEY` của dự án có quyền dùng GPT-Live. Mặc định dùng `gpt-live-1.1` và giọng `marin`, có thể đổi qua
 `OPENAI_LIVE_MODEL` và `OPENAI_LIVE_VOICE`. Trình duyệt cần quyền truy cập micro trên HTTPS hoặc localhost.
+API giọng nói cũ mặc định dùng `gpt-realtime-2.1-mini`, với `gpt-live-transcribe` để chép lời trực tiếp và `gpt-transcribe` để kiểm tra bản ghi.
 
 ## Kiến trúc
 
@@ -46,7 +51,7 @@ flowchart LR
     AI -. "trạng thái xác thực,<br/>mục tiêu sau enrichment" .-> PROFILE
     AI -. "thông báo" .-> MENTORING
     MENTORING <--> PAYMENT
-    AI --> DS[[DeepSeek API]]
+    AI --> OAI[[OpenAI API]]
 ```
 
 - Mỗi service Java (Spring Boot 3.3, Java 21) hoặc Python (FastAPI 3.11) có **CSDL PostgreSQL 16 riêng** (7 CSDL; `matching_db` dùng pgvector). Không service nào ghi vào CSDL của service khác; liên kết chéo chỉ là UUID.
@@ -66,7 +71,7 @@ flowchart LR
 Yêu cầu: Docker Compose.
 
 ```bash
-cp .env.example .env               # tuỳ chọn: điền DEEPSEEK_API_KEY để chấm bằng DeepSeek
+cp .env.example .env               # tuỳ chọn: điền OPENAI_API_KEY để chấm bằng OpenAI
 docker compose up -d --build       # lần đầu 5–15 phút
 python3 scripts/seed_demo.py       # mentor + mentee mẫu
 python3 scripts/seed_content.py    # ảnh đại diện, bài blog (chạy lại an toàn)
@@ -109,7 +114,7 @@ db/init/                  schema SQL ban đầu của từng CSDL
 scripts/                  seed_*.py, smoke_frontend_api.py, e2e_*.py, benchmark_matching.py
 auth-service/ learning-service/ profile-service/ mentoring-service/ payment-service/   Java 21, Spring Boot 3.3
 matching-service/         FastAPI, sentence-transformers, pgvector (matching_db)
-ai-service/               FastAPI, DeepSeek (httpx), pypdf, asyncpg (ai_db)
+ai-service/               FastAPI, OpenAI (httpx), pypdf, asyncpg (ai_db)
 frontend/                 Next.js 14 + TypeScript (src/app = trang, src/features = API client và thành phần theo tính năng)
 ```
 

@@ -85,7 +85,7 @@ def main():
     check("Upload bị từ chối không lưu CV nào",
           call("GET", f"{AI}/api/ai/cv/mine", token=token) == [])
     consented = upload(mentee, "true")["cv"]
-    expected_engine = "DEEPSEEK" if health.get("llmEnabled") else "RULE_BASED"
+    expected_engine = "OPENAI" if health.get("llmEnabled") else "RULE_BASED"
     check(f"Đồng ý: lưu consentExternalAi = true, engine theo cấu hình server ({expected_engine})",
           consented["consentExternalAi"] is True and consented["engine"] == expected_engine, consented["engine"])
     uploaded = upload(mentee, "false")

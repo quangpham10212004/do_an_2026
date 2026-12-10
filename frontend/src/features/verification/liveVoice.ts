@@ -11,11 +11,19 @@ export type LiveVoiceEvent =
   | { type: "session.delegation.created"; offset_ms: number; delegation: { id: string; target: string } }
   | { type: "error" };
 
-const completion = /(?:^|\s)(?:tôi|mình|em|cháu)\s+(?:đã\s+)?trả lời xong(?:\s+rồi)?[.!?…\s]*$/iu;
+const explicitCompletion = /(?:^|[\s,.;:!?…])(?:t[oô]i|m[ìi]nh|em|ch[áa]u|ch[úu]ng t[oô]i)\s+(?:(?:đã|da)\s+)?(?:tr[ảa] l[ờo]i\s+)?xong(?:\s+r[ồo]i)?[.!?…\s]*$/iu;
+const completionQuestion = /\bban (?:da )?tra loi xong(?: cau nay)? chua[.!?…\s]*$/u;
+const wantsMoreTime = /^(?:(?:da|vang)[,\s]+)?(?:(?:toi|minh|em|chau)\s+)?(?:chua\b|khoan\b|doi\b|(?:van\s+)?con (?:muon|mot|vai)\b|muon (?:noi|bo sung|trinh bay)\b|(?:cho|de) (?:toi|minh|em) (?:noi|bo sung|trinh bay|nghi|mot chut)\b)|^khong[.!?…\s]*$/u;
+const shortCompletion = /^(?:(?:da|vang)[,\s]+)?(?:da|vang|roi|xong roi|tiep tuc|qua cau tiep theo|sang cau tiep theo)[.!?…\s]*$/u;
+
+function foldVietnamese(text: string) {
+  return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").trim();
+}
 
 export function confirmedAnswer(transcript: string): string | null {
-  const match = completion.exec(transcript);
-  return match ? transcript.slice(0, match.index).trim() : null;
+  const text = transcript.normalize("NFC");
+  const match = explicitCompletion.exec(text);
+  return match ? text.slice(0, match.index).trim() : null;
 }
 
 export class LiveTranscript {
@@ -24,8 +32,40 @@ export class LiveTranscript {
   private prefix = "";
 
   get text() {
-    const deltas = [...this.fragments.values()].sort((a, b) => a.start_ms - b.start_ms);
-    return (this.prefix + deltas.map((item) => item.delta).join("")).trimStart().slice(0, 8000);
+    return this.join(this.ordered()).trimStart().slice(0, 8000);
+  }
+
+  private ordered() {
+    return [...this.fragments.values()].sort((a, b) => a.start_ms - b.start_ms);
+  }
+
+  private join(deltas: TranscriptDelta[]) {
+    return this.prefix + deltas.map((item) => item.delta).join("");
+  }
+
+  /** A client delegation supplies the intent. For contextual replies, check that the candidate actually
+   * spoke after the agent's completion question, within this answer and before the delegation. */
+  answerForDelegation(assistant: LiveTranscript, offsetMs: number): string | null {
+    const spoken = this.ordered().filter((part) => part.start_ms <= offsetMs);
+    const lastCandidate = spoken.at(-1);
+    if (!lastCandidate || offsetMs - lastCandidate.end_ms > 5000) return null;
+    const transcript = this.join(spoken).trim();
+    const assistantBeforeReply = assistant.ordered().filter((part) => part.end_ms <= lastCandidate.start_ms);
+    const promptEnd = assistantBeforeReply.at(-1)?.end_ms;
+    if (promptEnd !== undefined && completionQuestion.test(foldVietnamese(assistant.join(assistantBeforeReply)))) {
+      const reply = spoken.filter((part) => part.start_ms >= promptEnd);
+      const replyText = reply.map((part) => part.delta).join("").trim();
+      if (!replyText || wantsMoreTime.test(foldVietnamese(replyText))) return null;
+      const prior = this.join(spoken.filter((part) => part.start_ms < promptEnd)).trim();
+      if (!prior) return null;
+      const explicit = confirmedAnswer(transcript);
+      if (explicit) return explicit.slice(0, 8000);
+      return (shortCompletion.test(foldVietnamese(replyText)) ? prior : transcript).slice(0, 8000);
+    }
+    // The standalone completion phrase must come from speech, not from an edited transcript.
+    return confirmedAnswer(spoken.map((part) => part.delta).join("")) !== null
+      ? confirmedAnswer(transcript)?.slice(0, 8000) || null
+      : null;
   }
 
   append(delta: TranscriptDelta) {
@@ -42,6 +82,7 @@ export class LiveTranscript {
 
 export function openLiveVoice(
   mic: MediaStreamTrack,
+  opening: string,
   exchange: (offer: string) => Promise<{ answerSdp: string }>,
   receive: (event: LiveVoiceEvent) => void,
   disconnected: () => void,
@@ -105,6 +146,10 @@ export function openLiveVoice(
       if (started) return;
       started = true;
       clearTimeout(startupTimer);
+      if (!send("session.instructions.append", spokenLine(opening), null)) {
+        fail();
+        return;
+      }
     }
     receive(event);
   };
@@ -138,20 +183,22 @@ export function openLiveVoice(
     }
   }
 
+  function send(type: "session.instructions.append" | "session.thinking.append", content: string, delegationId: string | null) {
+    if (closing || !started || channel.readyState !== "open") return null;
+    const eventId = crypto.randomUUID();
+    try {
+      channel.send(JSON.stringify({ type, content, event_id: eventId, delegation_id: delegationId }));
+      return eventId;
+    } catch {
+      return null;
+    }
+  }
+
   return {
     negotiate,
     play,
     mute(muted: boolean) { audio.muted = muted; },
-    send(type: "session.instructions.append" | "session.thinking.append", content: string, delegationId: string | null) {
-      if (closing || !started || channel.readyState !== "open") return null;
-      const eventId = crypto.randomUUID();
-      try {
-        channel.send(JSON.stringify({ type, content, event_id: eventId, delegation_id: delegationId }));
-        return eventId;
-      } catch {
-        return null;
-      }
-    },
+    send,
     close() {
       if (closing) return;
       closing = true;
@@ -166,6 +213,10 @@ export function openLiveVoice(
       release();
     },
   };
+}
+
+export function spokenLine(line: string) {
+  return `Đọc nguyên văn lời thoại sau bằng tiếng Việt ngay bây giờ, rồi lắng nghe: <say>${line}</say>`;
 }
 
 export function recordAnswer(stream: MediaStream) {

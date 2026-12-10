@@ -3,7 +3,7 @@
 import { api } from "@/lib/api";
 import type {
   VerifyAdminDetail, VerifyAnswerInput, VerifyDecisionInput, VerifyHistoryItem, VerifyInterview, VerifyOverview,
-  VerifyQueue, VerifyQueueFilter, VerifyResult, VerifyTrack,
+  VerifyQueue, VerifyQueueFilter, VerifyResult, VerifyTabAwayInput, VerifyTrack,
 } from "@/types/verification";
 
 export interface VerifyMentorApi {
@@ -23,6 +23,7 @@ export interface VerifyMentorApi {
   answer(id: string, input: VerifyAnswerInput): Promise<VerifyInterview>;
   /** POST /api/ai/verification/interviews/{id}/heartbeat  body { remainingSeconds } → 204. Lưu đồng hồ để tiếp tục đúng chỗ. */
   heartbeat(id: string, remainingSeconds: number): Promise<void>;
+  tabAway(id: string, event: VerifyTabAwayInput): Promise<void>;
   /** POST /api/ai/verification/interviews/{id}/submit → VerifyResult. Kết thúc và nộp bài, hệ thống chấm điểm. */
   submit(id: string): Promise<VerifyResult>;
   /** GET /api/ai/verification/results/{id} → VerifyResult. */
@@ -61,6 +62,9 @@ const real: { mentor: VerifyMentorApi; admin: VerifyAdminApi } = {
       return api<VerifyInterview>(`${BASE}/interviews/${id}/answers`, { method: "POST", form });
     },
     heartbeat: (id, remainingSeconds) => api<void>(`${BASE}/interviews/${id}/heartbeat`, { method: "POST", body: { remainingSeconds } }),
+    tabAway: (id, event) => api<void>(`${BASE}/interviews/${id}/tab-away`, {
+      method: "POST", body: event, keepalive: true,
+    }),
     submit: (id) => api<VerifyResult>(`${BASE}/interviews/${id}/submit`, { method: "POST" }),
     result: (id) => api<VerifyResult>(`${BASE}/results/${id}`),
     history: () => api<VerifyHistoryItem[]>(`${BASE}/history`),

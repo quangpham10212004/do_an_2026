@@ -17,14 +17,14 @@ _Sinh tự động bởi `scripts/eval/interview/run_eval.py` ngày 2026-11-27. 
 - Nhãn chuẩn ưu tiên trung bình hai người chấm, sau đó là nhãn của một người chấm và cuối cùng là nhãn nháp. Chia nhãn gốc cho 2 để tính MAE trên thang 5. Bốn điểm thành phần trong CSV dùng thang 10.
 - Chỉ số chính: tỉ lệ câu có |điểm AI − nhãn| ≤ 1 điểm, **mục tiêu ≥ 80% cho mỗi engine**. Kèm MAE và độ lệch trung bình (AI − nhãn, dương = AI chấm rộng tay).
 - Ma trận kết quả dùng `live.grade` với mỗi câu như một buổi một câu. Ngưỡng là ≥ 3.5 PASSED, < 2.5 FAILED, còn lại hoặc có cờ là UNCLEAR. Kết quả tham chiếu suy ra từ điểm nhãn theo cùng ngưỡng, sau khi làm tròn giống production.
-- Rule-based chạy đúng code production (`rule_based.assess` + `rubric.detect_injection`). DeepSeek chạy `deepseek_engine.evaluate` với prompt production khi có `DEEPSEEK_API_KEY`; lượt phải fallback được đếm riêng.
+- Rule-based chạy đúng code production (`rule_based.assess` + `rubric.detect_injection`). OpenAI chạy `openai_engine.evaluate` với prompt production khi có `OPENAI_API_KEY`; lượt phải fallback được đếm riêng.
 
 ## 3. Kết quả
 
 | Engine | Số câu | Trong ±1 | Mục tiêu | MAE (thang 5) | Độ lệch TB | Fallback |
 |---|---|---|---|---|---|---|
 | RULE_BASED | 40 | 33/40 (82.5%) | ≥ 80% — đạt | 0.56 | +0.24 | 0 |
-| DEEPSEEK | — | **chưa chạy** (không có `DEEPSEEK_API_KEY`) | ≥ 80% | — | — | — |
+| OPENAI | — | **chưa chạy** (không có `OPENAI_API_KEY`) | ≥ 80% | — | — | — |
 
 ### 3.1 RULE_BASED — theo dải điểm
 
@@ -68,7 +68,7 @@ Các câu lệch quá ±1 (RULE_BASED)
 ```bash
 # Python 3.11 + dependency của ai-service (pip install -r ai-service/requirements.txt)
 python scripts/eval/interview/run_eval.py                 # rule-based; ghi docs/eval-interview.md
-DEEPSEEK_API_KEY=sk-... python scripts/eval/interview/run_eval.py   # thêm DeepSeek
+OPENAI_API_KEY=sk-... python scripts/eval/interview/run_eval.py   # thêm OpenAI
 ```
 
 Kết quả từng câu: `scripts/eval/interview/results_<engine>.csv`.

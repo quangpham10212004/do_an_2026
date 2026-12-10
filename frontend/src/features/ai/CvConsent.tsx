@@ -3,7 +3,7 @@
 import { Checkbox } from "@/components/ui";
 
 /**
- * US-19 (PRD-CV-1) — giải thích CV đi đâu + ô đồng ý gửi CV tới AI bên ngoài (DeepSeek), hiển thị TRƯỚC
+ * US-19 (PRD-CV-1) — giải thích CV đi đâu + ô đồng ý gửi CV tới AI bên ngoài (OpenAI), hiển thị TRƯỚC
  * khi chọn file. Không đồng ý vẫn tải được: CV khi đó chỉ được xử lý bằng engine rule-based trên máy chủ
  * nền tảng (parse và mọi lượt chatbot của CV đó).
  */
@@ -34,7 +34,7 @@ export default function CvConsent({ checked, onChange, audience, disabled }: CvC
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
-        label="Tôi đồng ý gửi nội dung CV tới dịch vụ AI bên ngoài (DeepSeek) để phân tích chính xác hơn."
+        label="Tôi đồng ý gửi nội dung CV tới dịch vụ AI bên ngoài (OpenAI) để phân tích chính xác hơn."
       />
       <div className="field-hint">
         {checked

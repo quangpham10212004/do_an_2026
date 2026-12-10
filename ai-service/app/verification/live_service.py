@@ -295,13 +295,7 @@ async def _read_media(media: UploadFile | None) -> tuple[bytes, str] | None:
     return (data, media.content_type or "video/webm") if data else None
 
 
-def _history(answers: list) -> list[TurnRecord]:
-    return [TurnRecord(turn_no=a["position"] + 1, topic=a["topic"], strategy="OPENING", question=a["question"],
-                       answer=a["transcript"], score=json.loads(a["evaluation"])["score"],
-                       flags=json.loads(a["evaluation"])["flags"]) for a in answers]
-
-
-async def _evaluate(details: dict, item: dict, position: int, transcript: str, answers: list) -> dict:
+async def _evaluate(details: dict, item: dict, position: int, transcript: str) -> dict:
     if not transcript.strip():
         return dict(rubric=dict(technical=0, depth=0, communication=0, mentoring=0), score=0.0,
                     flags=[live.FLAG_NO_TRANSCRIPT], engine="NONE", model=None,
@@ -310,10 +304,14 @@ async def _evaluate(details: dict, item: dict, position: int, transcript: str, a
                                planned_concepts={item["topic"]: item["concepts"]}, max_turns=len(details["plan"]))
     current = TurnRecord(turn_no=position + 1, topic=item["topic"], strategy="OPENING", question=item["question"],
                          answer=transcript)
-    result = await engine.evaluate(None, context, _history(answers), current, is_last_turn=True)
+    result = await engine.evaluate(None, context, [], current, is_last_turn=True)
     value = result.value
-    return dict(rubric=value.rubric.model_dump(by_alias=False), score=value.score, flags=list(value.flags),
-                feedback=value.feedback, engine=result.used_engine, model=result.model)
+    flags = list(value.flags)
+    if result.fallback_used and not flags:
+        flags.append(live.FLAG_GRADING_UNAVAILABLE)
+    return dict(rubric=value.rubric.model_dump(by_alias=False), score=value.score, flags=flags,
+                feedback=value.feedback, engine=result.used_engine, model=result.model,
+                promptVersion=result.prompt_version, fallbackUsed=result.fallback_used)
 
 
 async def answer(user: AuthUser, interview_id: UUID, question_id: str, transcript: str, duration: int,
@@ -330,8 +328,7 @@ async def answer(user: AuthUser, interview_id: UUID, question_id: str, transcrip
     item = details["plan"][position]
     transcript = transcript.strip()[:8000]
     blob = await _read_media(media)
-    previous = await pool.fetch("SELECT * FROM mentor_live_answers WHERE interview_id=$1 ORDER BY position", interview_id)
-    evaluation = await _evaluate(details, item, position, transcript, previous)
+    evaluation = await _evaluate(details, item, position, transcript)
     answer_id = uuid4()
     if blob:
         media_storage.write_blob(f"live/{interview_id}", str(answer_id), blob[0])
@@ -351,7 +348,7 @@ async def answer(user: AuthUser, interview_id: UUID, question_id: str, transcrip
         fresh["index"] = position + 1
         if fresh["index"] < len(fresh["plan"]):
             upcoming = fresh["plan"][fresh["index"]]
-            fresh["turns"].append(_turn("ai", f"{evaluation['feedback']} {upcoming['question']}", upcoming["topic"], at))
+            fresh["turns"].append(_turn("ai", f"{live.TRANSITION} {upcoming['question']}", upcoming["topic"], at))
         else:
             fresh["turns"].append(_turn("ai", live.CLOSING, None, at))
         await conn.execute("UPDATE mentor_live_interviews SET details=$2, resume_deadline=$3 WHERE id=$1",
@@ -372,6 +369,38 @@ async def heartbeat(user: AuthUser, interview_id: UUID, remaining: float) -> Non
         at = live.now()
         await conn.execute("UPDATE mentor_live_interviews SET details=$2, resume_deadline=$3 WHERE id=$1",
                            interview_id, json.dumps(details), at + timedelta(hours=live.RESUME_HOURS))
+
+
+async def record_tab_away(user: AuthUser, interview_id: UUID, event_id: UUID, question_id: UUID,
+                          answer_offset_ms: int, duration_ms: int | None) -> None:
+    """Ghi sự kiện từ trình duyệt trong buổi phỏng vấn, phục vụ quản trị viên xem lại."""
+    pool = await get_pool()
+    async with pool.acquire() as conn, conn.transaction():
+        interview = await _owned_interview(conn, interview_id, user.user_id, lock=True)
+        details = json.loads(interview["details"])
+        events = details.setdefault("tabAwayEvents", {})
+        key = str(event_id)
+        existing = events.get(key)
+        if existing is not None:
+            if existing["questionId"] != str(question_id):
+                raise conflict("Câu hỏi không khớp với sự kiện đã ghi.", "QUESTION_MISMATCH")
+            if existing["durationMs"] is not None or duration_ms is None:
+                return
+            existing["durationMs"] = duration_ms
+        else:
+            at = live.now()
+            if interview["status"] != "IN_PROGRESS" or interview["resume_deadline"] <= at or len(events) >= 100:
+                return
+            plan = details["plan"][:details["index"] + 1]
+            topic = next((item["topic"] for item in plan if item["id"] == str(question_id)), None)
+            if topic is None:
+                raise conflict("Câu hỏi chưa được mở trong buổi này.", "QUESTION_MISMATCH")
+            # Request báo quay lại cũng có thể đến trước request báo rời tab.
+            started = max(interview["started_at"], at - timedelta(milliseconds=duration_ms or 0))
+            events[key] = dict(id=key, questionId=str(question_id), topic=topic, startedAt=started.isoformat(),
+                               answerOffsetMs=answer_offset_ms, durationMs=duration_ms)
+        await conn.execute("UPDATE mentor_live_interviews SET details=$2 WHERE id=$1",
+                           interview_id, json.dumps(details))
 
 
 def result_view(row) -> dict:

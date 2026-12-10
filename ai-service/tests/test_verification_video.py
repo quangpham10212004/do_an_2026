@@ -8,6 +8,7 @@ import pytest
 
 from app import config
 from app.interview import voice
+from app.llm import openai as text_client
 from app.verification import video_service
 from tests.conftest import auth
 from tests.test_interview_flow import STRONG_ANSWER, finish_video, start, start_iv, submit, transcript, upload_video
@@ -178,7 +179,9 @@ class FakeTranscriber:
 def transcriber(monkeypatch):
     def install(text=None, status=200) -> FakeTranscriber:
         fake = FakeTranscriber(text, status)
+        disabled = text_client.get_client()
         monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
+        monkeypatch.setattr(text_client, "_client_for", lambda *args: disabled)
         monkeypatch.setattr(voice, "TRANSPORT", httpx.MockTransport(fake.handler))
         return fake
     return install
@@ -193,7 +196,8 @@ def test_matching_server_transcript_is_ok(client, db, fake_profile, fake_mentori
     assert video["serverTranscript"].startswith("Toi dung Redis")
     req = fake.requests[0]
     assert req.url.path.endswith("/audio/transcriptions") and req.headers["Authorization"] == "Bearer sk-test"
-    assert b"audio.webm" in req.content and b"gpt-4o-transcribe" in req.content
+    assert b"audio.webm" in req.content and config.OPENAI_TRANSCRIBE_MODEL.encode() in req.content
+    assert b'languages[]' in req.content and b'keywords[]' in req.content
 
 
 def test_different_server_transcript_raises_a_mismatch_flag(client, db, fake_profile, fake_mentoring, mentor_id, transcriber):

@@ -22,22 +22,24 @@ SERVICE_TIMEOUT_SECONDS = float(os.getenv("SERVICE_TIMEOUT_SECONDS", "20"))
 # Kiểm tra quyền mentor tải CV (gọi mentoring-service) nằm trên đường request => timeout ngắn.
 RELATIONSHIP_CHECK_TIMEOUT_SECONDS = float(os.getenv("RELATIONSHIP_CHECK_TIMEOUT_SECONDS", "3"))
 
-# DeepSeek (API tương thích OpenAI). Để trống DEEPSEEK_API_KEY => chỉ dùng engine rule-based.
-DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
-DEEPSEEK_BASE_URL = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-flash")
-DEEPSEEK_MAX_TOKENS = int(os.getenv("DEEPSEEK_MAX_TOKENS", "4000"))
-DEEPSEEK_TIMEOUT_SECONDS = float(os.getenv("DEEPSEEK_TIMEOUT_SECONDS", "60"))
-
-# Phòng xác thực mentor dùng GPT-Live qua WebRTC.
+# OpenAI: xử lý văn bản, phỏng vấn giọng nói và chép lời.
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+OPENAI_TEXT_MODEL = os.getenv("OPENAI_TEXT_MODEL", "gpt-5.4-mini")
+OPENAI_FAST_TEXT_MODEL = os.getenv("OPENAI_FAST_TEXT_MODEL", "gpt-6-luna")
+OPENAI_TEXT_REASONING_EFFORT = os.getenv("OPENAI_TEXT_REASONING_EFFORT", "none")
+OPENAI_FAST_TEXT_REASONING_EFFORT = os.getenv("OPENAI_FAST_TEXT_REASONING_EFFORT", "none")
+OPENAI_TEXT_MAX_TOKENS = int(os.getenv("OPENAI_TEXT_MAX_TOKENS", "4000"))
+OPENAI_TEXT_TIMEOUT_SECONDS = float(os.getenv("OPENAI_TEXT_TIMEOUT_SECONDS", "30"))
+# Phòng xác thực mentor dùng GPT-Live qua WebRTC.
 OPENAI_LIVE_MODEL = os.getenv("OPENAI_LIVE_MODEL", "gpt-live-1.1")
 OPENAI_LIVE_VOICE = os.getenv("OPENAI_LIVE_VOICE", "marin")
 # API phỏng vấn cũ dùng Realtime. Khi thiếu key, dev/test có thể dùng bản ghi giả lập.
-OPENAI_REALTIME_MODEL = os.getenv("OPENAI_REALTIME_MODEL", "gpt-realtime")
+OPENAI_REALTIME_MODEL = os.getenv("OPENAI_REALTIME_MODEL", "gpt-realtime-2.1-mini")
 OPENAI_REALTIME_VOICE = os.getenv("OPENAI_REALTIME_VOICE", "marin")
-OPENAI_TRANSCRIBE_MODEL = os.getenv("OPENAI_TRANSCRIBE_MODEL", "gpt-4o-transcribe")
+OPENAI_REALTIME_VAD = os.getenv("OPENAI_REALTIME_VAD", "server_vad")
+OPENAI_TRANSCRIBE_MODEL = os.getenv("OPENAI_TRANSCRIBE_MODEL", "gpt-transcribe")
+OPENAI_LIVE_TRANSCRIBE_MODEL = os.getenv("OPENAI_LIVE_TRANSCRIBE_MODEL", "gpt-live-transcribe")
 VOICE_INTERVIEW_TOPICS = int(os.getenv("VOICE_INTERVIEW_TOPICS", "4"))
 # Buổi giọng nói là một lần ngồi: IN_PROGRESS quá VOICE_SESSION_MINUTES phút mà chưa có bản ghi => ABANDONED.
 VOICE_SESSION_MINUTES = float(os.getenv("VOICE_SESSION_MINUTES", "30"))

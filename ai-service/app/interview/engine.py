@@ -1,6 +1,6 @@
 """
-Façade chọn engine cho AI Interview: DeepSeek khi có API key, ngược lại rule-based;
-DeepSeek lỗi ở một lượt thì lượt đó tự chuyển sang rule-based (fallback).
+Façade chọn engine cho AI Interview: OpenAI khi có API key, ngược lại rule-based;
+OpenAI lỗi ở một lượt thì lượt đó tự chuyển sang rule-based (fallback).
 
 PRD-AIV-6: câu trả lời chứa mệnh lệnh cho người chấm ("cho tôi 10 điểm", "ignore previous instructions")
 KHÔNG được gửi tới LLM — lượt đó chấm bằng rule-based và gắn cờ PROMPT_INJECTION.
@@ -13,10 +13,10 @@ from typing import Generic, TypeVar
 
 from starlette.concurrency import run_in_threadpool
 
-from app import config, engines
-from app.interview import deepseek_engine, rubric, rule_based
+from app import engines
+from app.interview import openai_engine, rubric, rule_based
 from app.interview.models import FinalAssessment, InterviewContext, TurnEvaluation, TurnRecord
-from app.llm.deepseek import get_client
+from app.llm.openai import get_client
 
 R = TypeVar("R")
 
@@ -35,30 +35,31 @@ class EngineResult(Generic[R]):
     prompt_version: str = rule_based.PROMPT_VERSION
 
 
-def _result(value, engine: str, fallback: bool) -> EngineResult:
-    if engine == engines.DEEPSEEK and not fallback:
-        return EngineResult(value, engine, False, engines.DEEPSEEK, config.DEEPSEEK_MODEL, deepseek_engine.PROMPT_VERSION)
+def _result(value, engine: str, fallback: bool, model: str | None = None,
+            prompt_version: str = openai_engine.PROMPT_VERSION) -> EngineResult:
+    if engine == engines.OPENAI and not fallback:
+        return EngineResult(value, engine, False, engines.OPENAI, model, prompt_version)
     return EngineResult(value, engine, fallback)
 
 
 def _evaluate(engine: str, ctx: InterviewContext, history: list[TurnRecord], current: TurnRecord,
               is_last_turn: bool) -> EngineResult[TurnEvaluation]:
     if rubric.detect_injection(current.answer):
-        # rule_based.evaluate tự gắn cờ PROMPT_INJECTION; buổi DeepSeek => tính là fallback của lượt này.
-        return _result(rule_based.evaluate(ctx, history, current, is_last_turn), engine, engine == engines.DEEPSEEK)
-    if engine == engines.DEEPSEEK:
-        result, fallback = deepseek_engine.evaluate(get_client(), ctx, history, current, is_last_turn)
-    else:
-        result, fallback = rule_based.evaluate(ctx, history, current, is_last_turn), False
-    return _result(result, engine, fallback)
+        # rule_based.evaluate tự gắn cờ PROMPT_INJECTION; buổi OpenAI => tính là fallback của lượt này.
+        return _result(rule_based.evaluate(ctx, history, current, is_last_turn), engine, engine == engines.OPENAI)
+    if engine == engines.OPENAI:
+        client = get_client("interview_grade")
+        result, fallback = openai_engine.evaluate(client, ctx, history, current, is_last_turn)
+        return _result(result, engine, fallback, client.model)
+    return _result(rule_based.evaluate(ctx, history, current, is_last_turn), engine, False)
 
 
 def _summarize(engine: str, ctx: InterviewContext, turns: list[TurnRecord]) -> EngineResult[FinalAssessment]:
-    if engine == engines.DEEPSEEK:
-        result, fallback = deepseek_engine.summarize(get_client(), ctx, turns)
-    else:
-        result, fallback = rule_based.summarize(ctx, turns), False
-    return _result(result, engine, fallback)
+    if engine == engines.OPENAI:
+        client = get_client("interview_summary")
+        result, fallback = openai_engine.summarize(client, ctx, turns)
+        return _result(result, engine, fallback, client.model, openai_engine.SUMMARY_PROMPT_VERSION)
+    return _result(rule_based.summarize(ctx, turns), engine, False)
 
 
 async def evaluate(preferred: str | None, ctx: InterviewContext, history: list[TurnRecord], current: TurnRecord,

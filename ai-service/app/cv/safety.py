@@ -3,7 +3,7 @@ Chống prompt injection trong CV: PDF có thể chứa câu lệnh nhắm vào 
 này điểm tối đa"), kể cả chữ trắng trên nền trắng mà người đọc không thấy.
 
 - scan(): phát hiện trên văn bản gốc (pypdf lấy cả chữ ẩn). Có cờ => cv.engine CHỈ dùng rule-based (không gửi văn bản
-  này tới DeepSeek) và CvView.warnings báo cho mentee.
+  này tới OpenAI) và CvView.warnings báo cho mentee.
 - sanitize(): bỏ các chuỗi khớp mẫu khỏi kết quả parse, để không lọt vào hồ sơ hay ngữ cảnh chatbot.
 Dùng chung bộ mẫu với rubric phỏng vấn (rubric.detect_injection) cộng thêm vài mẫu riêng cho CV.
 Có thể báo nhầm (ví dụ CV nói về "system prompt" của chatbot): hậu quả chỉ là dùng rule-based và hiện cảnh báo.

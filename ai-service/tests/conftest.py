@@ -2,9 +2,7 @@ import asyncio
 import os
 import tempfile
 
-# Test luôn chạy không có DEEPSEEK_API_KEY thật (engine rule-based); client DeepSeek được test bằng MockTransport.
-os.environ["DEEPSEEK_API_KEY"] = ""
-# Phỏng vấn giọng nói: mặc định không có OPENAI_API_KEY (voice = null); test cần key tự monkeypatch + MockTransport.
+# Mặc định dùng rule-based và voice = null. Test tích hợp OpenAI dùng MockTransport.
 os.environ["OPENAI_API_KEY"] = ""
 os.environ.setdefault("AI_DB_URL", "postgresql://postgres:postgres@localhost:5438/ai_db")
 os.environ["CV_STORAGE_DIR"] = tempfile.mkdtemp(prefix="cv-test-")

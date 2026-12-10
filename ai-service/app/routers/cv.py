@@ -69,7 +69,7 @@ def _consent(value: bool | None) -> bool:
     """US-19 — trường bắt buộc: người dùng phải chủ động chọn đồng ý / không đồng ý gửi CV tới AI bên ngoài."""
     if value is None:
         raise errors.bad_request("CONSENT_REQUIRED",
-                                 "Vui lòng cho biết bạn có đồng ý gửi CV tới AI bên ngoài (DeepSeek) hay không")
+                                 "Vui lòng cho biết bạn có đồng ý gửi CV tới AI bên ngoài (OpenAI) hay không")
     return value
 
 

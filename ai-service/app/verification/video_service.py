@@ -111,18 +111,23 @@ async def try_process(interview_id: UUID) -> bool:
     return True
 
 
-async def _transcribe(audio: bytes, mime: str | None) -> str:
+async def _transcribe(audio: bytes, mime: str | None, domain: str | None = None) -> str:
     mime = (mime or "audio/webm").split(";")[0].strip()
     name = f"audio.{_AUDIO_EXTENSIONS.get(mime, 'webm')}"
+    data = {"model": config.OPENAI_TRANSCRIBE_MODEL, "prompt": voice.TRANSCRIPTION_PROMPT}
+    if config.OPENAI_TRANSCRIBE_MODEL.startswith("gpt-transcribe"):
+        keywords = (["API", "PostgreSQL", "index", "Redis", "TTL", "cache-aside"] if domain in ("backend", "fullstack")
+                    else voice.TRANSCRIPTION_KEYWORDS)
+        data.update({"languages[]": ["vi", "en"], "keywords[]": keywords})
     async with httpx.AsyncClient(base_url=config.OPENAI_BASE_URL, timeout=config.TRANSCRIBE_TIMEOUT_SECONDS,
                                  transport=voice.TRANSPORT, headers={"Authorization": f"Bearer {config.OPENAI_API_KEY}"}) as http:
-        res = await http.post("/audio/transcriptions", data={"model": config.OPENAI_TRANSCRIBE_MODEL},
+        res = await http.post("/audio/transcriptions", data=data,
                               files={"file": (name, audio, mime)})
     res.raise_for_status()
     return str(res.json()["text"])
 
 
-async def _recheck(video, browser_text: str) -> tuple[str | None, str, float | None]:
+async def _recheck(video, browser_text: str, domain: str | None = None) -> tuple[str | None, str, float | None]:
     """(bản chép lời của server, OK | MISMATCH | UNAVAILABLE, tỉ lệ khác biệt). Mọi lỗi => UNAVAILABLE, không chặn quy trình."""
     if not config.OPENAI_API_KEY:
         return None, "UNAVAILABLE", None
@@ -130,7 +135,7 @@ async def _recheck(video, browser_text: str) -> tuple[str | None, str, float | N
     if not audio or len(audio) > config.TRANSCRIBE_MAX_BYTES:
         return None, "UNAVAILABLE", None
     try:
-        text = await _transcribe(audio, video["audio_mime"])
+        text = await _transcribe(audio, video["audio_mime"], domain)
     except (httpx.HTTPError, KeyError, ValueError) as e:
         log.warning("Server-side transcription failed for interview %s: %s", video["interview_id"], e)
         return None, "UNAVAILABLE", None
@@ -142,7 +147,7 @@ async def _process(interview, video) -> None:
     pool = await get_pool()
     turns = await irepo.turns_of(pool, interview["id"])
     browser_text = " ".join(t["answer"] for t in turns if t["answer"] and t["answer"] != voice.NO_ANSWER)
-    server_text, check, diff = await _recheck(video, browser_text)
+    server_text, check, diff = await _recheck(video, browser_text, interview["domain"])
     flags = ([video_rules.FLAG_CAMERA_OFF] if video["gap_detected"] else []) \
         + ([video_rules.FLAG_TRANSCRIPT_MISMATCH] if check == "MISMATCH" else [])
     invalid = video_rules.invalidated(video_rules.Gaps(video["gap_detected"], video["gap_total_seconds"]),

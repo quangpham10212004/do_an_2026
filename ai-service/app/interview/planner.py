@@ -2,14 +2,14 @@
 Kế hoạch câu hỏi do AI soạn cho phỏng vấn giọng nói (v2.1, phương án A) — dùng cho AI Interview của mentor (FR-7.7) và
 buổi luyện phỏng vấn của mentee (FR-10.x).
 
-- Soạn MỘT lần lúc bắt đầu bằng DeepSeek từ ngữ cảnh ứng viên (CV đã xác nhận + đồng ý gửi AI bên ngoài, mục tiêu,
+- Soạn MỘT lần lúc bắt đầu bằng OpenAI từ ngữ cảnh ứng viên (CV đã xác nhận + đồng ý gửi AI bên ngoài, mục tiêu,
   vị trí / cấp độ, giới thiệu), lưu vào cột `plan` (migration 011). Người phỏng vấn giọng nói chỉ dẫn dắt theo kế hoạch;
   kết nối lại dùng đúng kế hoạch đã lưu; admin xem được câu đã hỏi và nguồn; người chấm rule-based dùng expectedConcepts.
 - Mentor: AI soạn các chủ đề kỹ thuật cốt lõi của lĩnh vực (1 chủ đề đào sâu dự án của chính mentor nếu có CV / giới
   thiệu), chủ đề "Năng lực mentoring" luôn lấy từ ngân hàng câu hỏi => điểm giữa các mentor vẫn so sánh được cho ngưỡng cấp.
 - Mentee: AI soạn toàn bộ theo dạng × cấp độ, bám CV, mục tiêu, vị trí và công ty nhắm tới; BEHAVIORAL theo STAR.
 - Chống prompt injection: dữ liệu người dùng chỉ đi vào dưới dạng JSON có cấu trúc, cắt ngắn, trường nào khớp mẫu chèn
-  lệnh (rubric.detect_injection) bị bỏ; kế hoạch trả về được kiểm schema chặt. Không có key / DeepSeek lỗi / JSON sai
+  lệnh (rubric.detect_injection) bị bỏ; kế hoạch trả về được kiểm schema chặt. Không có key / OpenAI lỗi / JSON sai
   => ngân hàng câu hỏi (source BANK), giống hành vi trước 011.
 """
 import json
@@ -22,12 +22,12 @@ from starlette.concurrency import run_in_threadpool
 from app import config, engines
 from app.cv.models import ConfirmedFields
 from app.interview import question_bank, rubric
-from app.llm.deepseek import get_client
+from app.llm.openai import get_client
 from app.schemas import CamelModel
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "plan-v1"
+PROMPT_VERSION = "plan-v2"
 Source = Literal["BANK", "CV", "GOAL", "AI"]
 
 
@@ -104,7 +104,7 @@ def validate(raw: _Plan | None, count: int, sources: tuple[str, ...]) -> list[Pl
             return None
         out.append(PlannedTopic(name=name, question=question, follow_up=follow_up,
                                 expected_concepts=concepts, source=t.source))
-    if len({t.name for t in out}) != count:
+    if len({t.name.casefold() for t in out}) != count or len({t.question.casefold() for t in out}) != count:
         return None
     return out
 
@@ -151,11 +151,11 @@ MENTOR_SYSTEM = """Bạn là trưởng nhóm kỹ thuật soạn kế hoạch ph
 (mentor sẽ dẫn dắt người mới vào nghề). Viết bằng tiếng Việt, thuật ngữ kỹ thuật giữ tiếng Anh.
 
 Soạn đúng {count} chủ đề kỹ thuật:
-- Bao phủ các mảng cốt lõi của lĩnh vực ứng viên (không chỉ những kỹ năng họ tự khai), độ khó của người đi làm thực tế đủ để
-  hướng dẫn người khác — các mentor cùng lĩnh vực cần gặp độ khó tương đương để điểm so sánh được.
-- Nếu hồ sơ có dự án (cv.projects) hoặc phần giới thiệu nêu dự án: đúng MỘT chủ đề đào sâu dự án đó (kiến trúc, vai trò của
-  ứng viên, quyết định kỹ thuật, điều sẽ làm khác), source = "CV". Các chủ đề còn lại source = "AI".
-- KHÔNG soạn chủ đề về năng lực hướng dẫn / mentoring (hệ thống tự thêm).
+- Bao phủ các mảng cốt lõi khác nhau của lĩnh vực với độ khó tương đương giữa các ứng viên. Mỗi chủ đề nêu
+  một tình huống thực tế và hỏi một quyết định, đánh đổi hoặc cách kiểm chứng; tránh câu hỏi định nghĩa.
+- Nếu cv.projects có dự án, dùng đúng một chủ đề gắn với dự án đó và đặt source = "CV". Khi không có dự án
+  CV, dùng tình huống giả định với source = "AI". Giữ các khái niệm chấm trong expected_concepts.
+- Hệ thống tự thêm một chủ đề về năng lực hướng dẫn. Chỉ soạn các chủ đề kỹ thuật.
 """ + _RULES
 
 EXAMPLE = ('{"topics": [{"name": "Thiết kế REST API", "question": "Bạn sẽ thiết kế API đặt lịch học thế nào?", '
@@ -166,11 +166,16 @@ EXAMPLE = ('{"topics": [{"name": "Thiết kế REST API", "question": "Bạn s�
 def _ask(system: str, profile: dict, count: int, sources: tuple[str, ...]) -> list[PlannedTopic] | None:
     prompt = (f"<candidate_profile>\n{json.dumps(profile, ensure_ascii=False)}\n</candidate_profile>\n"
               f"Soạn đúng {count} chủ đề theo quy tắc. Trả về json {{\"topics\": [...]}}.")
-    return validate(get_client().json(system.format(count=count), prompt, _Plan, EXAMPLE), count, sources)
+    planned = validate(get_client("interview_plan").json(system.format(count=count), prompt, _Plan, EXAMPLE),
+                       count, sources)
+    has_cv_project = "CV" in sources
+    if planned is None or sum(topic.source == "CV" for topic in planned) != int(has_cv_project):
+        return None
+    return planned
 
 
 async def _generate(system: str, profile: dict, count: int, sources: tuple[str, ...]) -> list[PlannedTopic] | None:
-    if engines.select(None) != engines.DEEPSEEK:
+    if engines.select(None) != engines.OPENAI:
         return None
     try:
         return await run_in_threadpool(_ask, system, profile, count, sources)
@@ -185,7 +190,7 @@ def _from_bank(topic: question_bank.Topic) -> PlannedTopic:
 
 
 def mentor_bank_plan(domain: str | None, skills: list[str]) -> InterviewPlan:
-    """Ngân hàng câu hỏi (trước 011 và khi không có DeepSeek): tất định theo lĩnh vực + kỹ năng."""
+    """Ngân hàng câu hỏi (trước 011 và khi không có OpenAI): tất định theo lĩnh vực + kỹ năng."""
     topics = question_bank.topics_for(domain, skills)[:config.VOICE_INTERVIEW_TOPICS]
     return InterviewPlan(topics=[_from_bank(t) for t in topics], engine=engines.RULE_BASED)
 
@@ -195,9 +200,10 @@ async def mentor_plan(mentor: dict, cv: ConfirmedFields | None) -> InterviewPlan
     profile = candidate_profile(cv, domain=mentor.get("domain"), skills=list(mentor.get("skills") or []),
                                 yearsExperience=mentor.get("yearsExperience") or 0, bio=mentor.get("bio"),
                                 headline=mentor.get("headline"))
-    generated = await _generate(MENTOR_SYSTEM, profile, count - 1, ("AI", "CV"))
+    sources = ("AI", "CV") if profile.get("cv", {}).get("projects") else ("AI",)
+    generated = await _generate(MENTOR_SYSTEM, profile, count - 1, sources) if count > 1 else None
     if generated is None:
         return mentor_bank_plan(mentor.get("domain"), list(mentor.get("skills") or []))
     # Chủ đề mentoring cố định ở vị trí thứ 3 (giống ngân hàng câu hỏi) => cùng thước đo cho mọi mentor.
     generated.insert(min(2, len(generated)), _from_bank(question_bank.MENTORING_TOPIC))
-    return InterviewPlan(topics=generated, engine=engines.DEEPSEEK, prompt_version=PROMPT_VERSION)
+    return InterviewPlan(topics=generated, engine=engines.OPENAI, prompt_version=PROMPT_VERSION)

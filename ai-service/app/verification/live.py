@@ -22,6 +22,7 @@ PASS_SCORE = rubric.APPROVE_THRESHOLD / 20       # 3.5
 REJECT_SCORE = rubric.REJECT_THRESHOLD / 20      # 2.5
 SUGGESTED_SECONDS = 120
 FLAG_NO_TRANSCRIPT = "NO_TRANSCRIPT"
+FLAG_GRADING_UNAVAILABLE = "GRADING_UNAVAILABLE"
 
 # (khoá hiển thị, nhãn, tiêu chí rubric tương ứng)
 CRITERIA = (
@@ -85,6 +86,7 @@ def greeting(domain: str, first_question: str) -> str:
             f"{first_question}")
 
 
+TRANSITION = "Cảm ơn bạn. Mình chuyển sang câu tiếp theo."
 CLOSING = "Cảm ơn bạn, đó là câu hỏi cuối cùng. Bạn có thể bấm Kết thúc và nộp bài để mình chấm điểm."
 
 
@@ -147,10 +149,12 @@ def ai_reason(grading: dict, answers: list[dict], planned: int) -> str:
         parts.append(f"Mới trả lời {len(answers)}/{planned} chủ đề, chủ đề còn lại tính 0 điểm.")
     if FLAG_NO_TRANSCRIPT in grading["flags"]:
         parts.append("Có câu không có văn bản chuyển từ giọng nói nên chưa chấm được, cần nghe video.")
-    other = [f for f in grading["flags"] if f != FLAG_NO_TRANSCRIPT]
+    if FLAG_GRADING_UNAVAILABLE in grading["flags"]:
+        parts.append("Có câu chỉ có điểm tạm do dịch vụ chấm điểm không khả dụng, cần đánh giá lại.")
+    other = [f for f in grading["flags"] if f not in (FLAG_NO_TRANSCRIPT, FLAG_GRADING_UNAVAILABLE)]
     if other:
         parts.append(f"Có cờ cần kiểm tra: {', '.join(other)}.")
-    scored = [a for a in answers if a["transcript"].strip()]
+    scored = [a for a in answers if a["transcript"].strip() and FLAG_GRADING_UNAVAILABLE not in a["flags"]]
     if scored:
         best, worst = max(scored, key=lambda a: a["score"]), min(scored, key=lambda a: a["score"])
         parts.append(f"Trả lời tốt nhất ở chủ đề «{best['topic']}», yếu nhất ở «{worst['topic']}».")

@@ -7,6 +7,8 @@ import asyncpg
 from app.cv.models import ConfirmedFields, ParsedCv
 from app.db import Db
 
+OPENAI_PROVIDER = "OPENAI"
+
 
 async def insert(conn: Db, user_id: UUID, file_name: str, storage_path: str, raw_text: str, parsed: ParsedCv,
                  engine: str, consent_external_ai: bool) -> asyncpg.Record:
@@ -14,10 +16,14 @@ async def insert(conn: Db, user_id: UUID, file_name: str, storage_path: str, raw
     await conn.execute("UPDATE cv_documents SET is_active = false WHERE user_id = $1 AND is_active", user_id)
     return await conn.fetchrow(
         """INSERT INTO cv_documents (user_id, file_name, storage_path, raw_text, parsed_json, engine,
-                                     consent_external_ai)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *""",
+                                     consent_external_ai, external_ai_provider)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *""",
         user_id, file_name, storage_path, raw_text, parsed.model_dump_json(by_alias=True), engine,
-        consent_external_ai)
+        consent_external_ai, OPENAI_PROVIDER if consent_external_ai else None)
+
+
+def allows_openai(cv: asyncpg.Record) -> bool:
+    return cv["consent_external_ai"] and cv["external_ai_provider"] == OPENAI_PROVIDER
 
 
 async def find(conn: Db, cv_id: UUID) -> asyncpg.Record | None:
@@ -58,14 +64,14 @@ async def confirmed_for_external_ai(conn: Db, user_id: UUID) -> ConfirmedFields 
     """
     cv = await conn.fetchrow(
         """SELECT confirmed_fields FROM cv_documents
-            WHERE user_id = $1 AND consent_external_ai AND confirmed_fields IS NOT NULL
-            ORDER BY created_at DESC LIMIT 1""", user_id)
+            WHERE user_id = $1 AND consent_external_ai AND external_ai_provider = $2 AND confirmed_fields IS NOT NULL
+            ORDER BY created_at DESC LIMIT 1""", user_id, OPENAI_PROVIDER)
     return None if cv is None else confirmed_of(cv)
 
 
 async def list_for_user(conn: Db, user_id: UUID) -> list[asyncpg.Record]:
     return await conn.fetch(
-        """SELECT d.id, d.file_name, d.created_at, d.consent_external_ai, d.purged_at, d.is_active,
+        """SELECT d.id, d.file_name, d.created_at, d.consent_external_ai, d.external_ai_provider, d.purged_at, d.is_active,
                   COALESCE(c.added_skills, '{}') AS added_skills
              FROM cv_documents d LEFT JOIN enrichment_conversations c ON c.cv_id = d.id
             WHERE d.user_id = $1 ORDER BY d.created_at DESC""", user_id)

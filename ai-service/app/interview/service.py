@@ -5,7 +5,7 @@ Vòng đời: mentor bắt đầu (tạo đợt xác thực nếu chưa có, xem
 trình duyệt gửi bản chép lời, engine chấm từng chủ đề và tổng hợp → buổi PENDING_REVIEW, đợt sang ROUND1_REVIEW, thông báo
 admin → admin duyệt vòng 1 (app.verification.service.round1_review).
 
-Lời gọi engine (DeepSeek) mất vài giây nên luôn thực hiện NGOÀI transaction.
+Lời gọi engine (OpenAI) mất vài giây nên luôn thực hiện NGOÀI transaction.
 """
 import asyncio
 import logging
@@ -173,14 +173,15 @@ async def submit_voice_transcript(user: AuthUser, interview_id: UUID, items: lis
     ctx = _context(interview["domain"], list(interview["skills"] or []), mentor, len(grouped))
     ctx = ctx.model_copy(update={"planned_concepts": plan.concepts()})  # rule-based chấm câu AI soạn theo expectedConcepts
 
-    # Chấm NGOÀI transaction (DeepSeek có thể mất vài giây mỗi lượt).
+    # Chấm NGOÀI transaction (OpenAI có thể mất vài giây mỗi lượt).
     history: list[TurnRecord] = []
     scored = []
     for i, turn in enumerate(grouped):
         record = TurnRecord(turn_no=i + 1, topic=topics[turn.topic_no - 1].name, strategy="OPENING" if i == 0 else "PIVOT",
                             question=" / ".join(turn.questions), answer=" ".join(turn.answers) or voice.NO_ANSWER)
         evaluation = await interview_engine.evaluate(interview["engine"], ctx, history, record, True)
-        history.append(record.model_copy(update={"score": evaluation.value.score, "flags": evaluation.value.flags}))
+        history.append(record.model_copy(update={"score": evaluation.value.score, "flags": evaluation.value.flags,
+                                                 "feedback": evaluation.value.feedback}))
         scored.append((record, evaluation))
     final = (await interview_engine.summarize(interview["engine"], ctx, history)).value
 

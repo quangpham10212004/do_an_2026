@@ -6,9 +6,9 @@ from uuid import UUID
 import asyncpg
 from pydantic import Field, StringConstraints
 
-from app.cv.models import ConfirmedFields, ParsedCv
 from app.cv import safety
-from app.cv.repository import confirmed_of, parsed_of
+from app.cv.models import ConfirmedFields, ParsedCv
+from app.cv.repository import allows_openai, confirmed_of, parsed_of
 from app.enrichment.models import SLOT_LABELS
 from app.schemas import CamelModel
 
@@ -100,7 +100,7 @@ class GoalInput(CamelModel):
 
 def cv_view(cv: asyncpg.Record) -> CvView:
     return CvView(id=cv["id"], file_name=cv["file_name"], engine=cv["engine"], parsed=parsed_of(cv),
-                  consent_external_ai=cv["consent_external_ai"], confirmed_fields=confirmed_of(cv),
+                  consent_external_ai=allows_openai(cv), confirmed_fields=confirmed_of(cv),
                   confirmed_at=cv["confirmed_at"], warnings=safety.scan(cv["raw_text"]),
                   created_at=cv["created_at"])
 

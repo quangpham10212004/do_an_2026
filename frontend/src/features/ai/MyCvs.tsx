@@ -159,7 +159,7 @@ export default function MyCvs({ refreshKey = 0, hideTitle, onDeleted, embedded }
               leading={<FileText aria-hidden="true" className="size-5 flex-none text-ink-subtle" />}
               title={<span className="inline-flex flex-wrap items-center gap-2">{cv.fileName}{cv.id === activeId && <Badge tone="accent"><Check aria-hidden="true" className="size-3.5" /> Đang dùng</Badge>}{!cv.purgedAt && cv.id !== activeId && <Badge>Bản cũ</Badge>}</span>}
               meta={<>
-                Tải lên {formatDateTime(cv.uploadedAt)} · {cv.consentExternalAi ? "đồng ý gửi AI bên ngoài (DeepSeek)" : "chỉ xử lý trên MentorHub (rule-based)"}
+                Tải lên {formatDateTime(cv.uploadedAt)} · {cv.consentExternalAi ? "đã đồng ý gửi tới OpenAI" : "chưa đồng ý gửi tới OpenAI"}
                 <br />
                 {cv.purgedAt ? `File đã xoá theo chính sách lưu giữ (${formatDateTime(cv.purgedAt)})` : `Tự động xoá file sau ${formatDateTime(cv.deleteAfter)}`}
                 {(cv.addedSkills ?? []).length > 0 && <> · Kỹ năng đã thêm: {cv.addedSkills.join(", ")}</>}

@@ -8,8 +8,10 @@ import pytest
 
 from app import config
 from app.clients import profile
+from app.llm import openai
 from app.verification import live_voice
 from tests.conftest import auth
+from tests.test_openai import FakeOpenAI
 
 ADMIN_ID = uuid4()
 ADMIN = auth(ADMIN_ID, "ADMIN")
@@ -126,6 +128,10 @@ def test_gpt_live_uses_the_owned_current_question_and_server_key(client, live, m
 
     monkeypatch.setattr(config, "OPENAI_API_KEY", "sk-test")
     monkeypatch.setattr(live_voice, "TRANSPORT", httpx.MockTransport(upstream))
+    grader = FakeOpenAI()
+    grader.reply(json.dumps({"rubric": dict(technical=8, depth=7, communication=7, mentoring=5),
+                             "feedback": "Ứng viên mô tả rõ ý nghĩa của HTTP 201."}))
+    monkeypatch.setattr(openai, "_client_for", lambda *args: grader.client())
     base = f"/api/ai/verification/interviews/{interview['id']}"
     voice_url = f"{base}/voice-session"
     body = {"questionId": interview["question"]["id"], "sdp": offer, "consentExternalAi": True}
@@ -146,15 +152,39 @@ def test_gpt_live_uses_the_owned_current_question_and_server_key(client, live, m
     assert session["audio"] == {"output": {"voice": config.OPENAI_LIVE_VOICE}}
     assert session["delegation"]["type"] == "client"
     assert interview["question"]["text"] in session["input"][0]["content"][0]["text"]
+    assert "tối đa một câu đào sâu" in session["instructions"]
 
     next_interview = client.post(f"{base}/answers", headers=headers(mentor_id),
                                  data={"questionId": body["questionId"], "transcript": STRONG}).json()
+    grading_request, = grader.requests
+    messages = json.loads(grading_request.content)["messages"]
+    grading_context = json.loads(messages[1]["content"].split("\n\n", 1)[1])
+    assert grading_context["current_turn"]["question"] == interview["question"]["text"]
+    assert grading_context["current_turn"]["answer"] == STRONG
+    assert grading_context["expected_concepts"]
+    assert next_interview["turns"][-1]["text"].endswith(next_interview["question"]["text"])
+    assert "HTTP 201" not in next_interview["turns"][-1]["text"]
     assert client.post(voice_url, headers=headers(mentor_id), json=body).status_code == 409
     assert len(requests) == 1
     resumed = client.post(voice_url, headers=headers(mentor_id), json=dict(body, questionId=next_interview["question"]["id"]))
     assert resumed.status_code == 200
     opening = json.loads(requests[-1].content)["session"]["input"][0]["content"][0]["text"]
     assert next_interview["question"]["text"] in opening and interview["question"]["text"] not in opening
+
+
+def test_openai_grading_failure_requires_review(client, live, monkeypatch):
+    mentor_id, _ = live
+    _, _, interview = begin(client, mentor_id)
+    grader = FakeOpenAI()
+    grader.reply(status=503)
+    grader.reply(status=503)
+    monkeypatch.setattr(openai, "_client_for", lambda *args: grader.client())
+    base = f"/api/ai/verification/interviews/{interview['id']}"
+    res = client.post(f"{base}/answers", headers=headers(mentor_id),
+                      data={"questionId": interview["question"]["id"], "transcript": STRONG})
+    assert res.status_code == 200
+    result = client.post(f"{base}/submit", headers=headers(mentor_id)).json()
+    assert result["outcome"] == "UNCLEAR" and result["decidedBy"] is None
 
 
 def test_heartbeat_only_lowers_the_clock(client, live):
@@ -165,6 +195,45 @@ def test_heartbeat_only_lowers_the_clock(client, live):
     assert client.get(url, headers=headers(mentor_id)).json()["remainingSeconds"] == 900
     client.post(url + "/heartbeat", headers=headers(mentor_id), json={"remainingSeconds": 5000})
     assert client.get(url, headers=headers(mentor_id)).json()["remainingSeconds"] == 900
+
+
+def test_tab_away_events_are_admin_only_and_do_not_change_grading(client, live, monkeypatch):
+    mentor_id, _ = live
+    _, _, interview = begin(client, mentor_id)
+    owner = headers(mentor_id)
+    base = f"/api/ai/verification/interviews/{interview['id']}"
+    question = interview["question"]
+    event = {"id": str(uuid4()), "questionId": question["id"], "answerOffsetMs": 2500}
+    assert client.post(base + "/tab-away", headers=headers(uuid4()), json=event).status_code == 404
+    assert client.post(base + "/tab-away", headers=owner, json=dict(event, questionId=str(uuid4()))).status_code == 409
+
+    assert client.post(base + "/tab-away", headers=owner, json=event).status_code == 204
+    # The request from returning to the tab can arrive before the request from hiding it.
+    second = dict(event, id=str(uuid4()), answerOffsetMs=6000)
+    assert client.post(base + "/tab-away", headers=owner, json=dict(second, durationMs=1750)).status_code == 204
+    assert client.post(base + "/tab-away", headers=owner, json=second).status_code == 204
+    assert "tabAwayEvents" not in client.get(base, headers=owner).json()
+
+    grader = FakeOpenAI()
+    for _ in interview["topics"]:
+        grader.reply(json.dumps({"rubric": dict(technical=8, depth=8, communication=8, mentoring=8),
+                                 "feedback": "Có ví dụ cụ thể.", "next": None}))
+    monkeypatch.setattr(openai, "_client_for", lambda *args: grader.client())
+    answer_all(client, mentor_id, interview, STRONG, media=None)
+    result = client.post(base + "/submit", headers=owner).json()
+    assert (result["outcome"], result["totalScore"]) == ("PASSED", 4.0)
+    assert "tabAwayEvents" not in result
+
+    # A return can finish an existing event even if the final answer was submitted meanwhile.
+    assert client.post(base + "/tab-away", headers=owner, json=dict(event, durationMs=3200)).status_code == 204
+    detail_url = f"/api/ai/admin/verification/{result['id']}"
+    assert client.get(detail_url, headers=owner).status_code == 403
+    detail = client.get(detail_url, headers=ADMIN).json()
+    assert detail["answers"][0]["questionId"] == question["id"]
+    events = {item["id"]: item for item in detail["tabAwayEvents"]}
+    assert len(events) == 2
+    assert events[event["id"]]["durationMs"] == 3200 and events[second["id"]]["durationMs"] == 1750
+    assert events[event["id"]]["questionId"] == question["id"]
 
 
 def test_unreadable_answers_go_to_admin_who_approves(client, live):

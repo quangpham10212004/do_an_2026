@@ -7,10 +7,10 @@ nhãn chuẩn ở scripts/eval/cv/gold.csv. Nhãn chuẩn của mỗi CV:
               chỉ một người => của người đó; chưa ai chấm => draft_skills (báo cáo ghi PROVISIONAL)
   - số năm  : trung bình rater1_years / rater2_years (làm tròn) hoặc của người duy nhất, ngược lại draft_years
 
-Engine: RULE_BASED luôn chạy (trích văn bản bằng extractor production + rule_based.parse); DEEPSEEK chỉ khi có
-DEEPSEEK_API_KEY (deepseek_parser.parse; CV nào phải fallback được đếm riêng, không tính vào chỉ số DeepSeek).
+Engine: RULE_BASED luôn chạy (trích văn bản bằng extractor production + rule_based.parse); OPENAI chỉ khi có
+OPENAI_API_KEY (openai_parser.parse; CV nào phải fallback được đếm riêng, không tính vào chỉ số OpenAI).
 
-Chỉ số: precision / recall / F1 kỹ năng (micro trên toàn bộ cặp CV–kỹ năng; mục tiêu F1 ≥ 0.8 với DeepSeek, ≥ 0.6
+Chỉ số: precision / recall / F1 kỹ năng (micro trên toàn bộ cặp CV–kỹ năng; mục tiêu F1 ≥ 0.8 với OpenAI, ≥ 0.6
 rule-based), số năm kinh nghiệm khớp ±1 (CV không có kinh nghiệm: nhãn 0, parser trả null được coi là 0).
 
     python scripts/eval/cv/run_eval.py          # ghi docs/eval-cv.md
@@ -32,7 +32,7 @@ from app.cv.extractor import extract_text  # noqa: E402
 from app.cv.skills import SKILL_VARIANTS  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
-TARGETS = {"RULE_BASED": 0.6, "DEEPSEEK": 0.8}
+TARGETS = {"RULE_BASED": 0.6, "OPENAI": 0.8}
 DICTIONARY = {n for n, _ in SKILL_VARIANTS}
 
 
@@ -64,9 +64,9 @@ def gold_of(row: dict) -> tuple[list[str], int, str]:
 def parse_with(engine: str, text: str):
     if engine == "RULE_BASED":
         return rule_based.parse(text), False
-    from app.cv import deepseek_parser
-    from app.llm.deepseek import get_client
-    return deepseek_parser.parse(get_client(), text)
+    from app.cv import openai_parser
+    from app.llm.openai import get_client
+    return openai_parser.parse(get_client("cv"), text)
 
 
 def evaluate(rows: list[dict], engine: str) -> dict:
@@ -90,12 +90,12 @@ def evaluate(rows: list[dict], engine: str) -> dict:
              "gold_years": gold_years, "pred_years": parsed.years_experience,
              "years_within_1": abs(years - gold_years) <= 1, "fallback": fallback}
         details.append(d)
-        if engine == "DEEPSEEK" and fallback:
+        if engine == "OPENAI" and fallback:
             continue
         tp_all, fp_all, fn_all = tp_all + len(tp), fp_all + len(fp), fn_all + len(fn)
         fn_counter.update(fn)
         fp_counter.update(fp)
-    counted = [d for d in details if not (engine == "DEEPSEEK" and d["fallback"])]
+    counted = [d for d in details if not (engine == "OPENAI" and d["fallback"])]
     p = tp_all / (tp_all + fp_all) if tp_all + fp_all else 0.0
     r = tp_all / (tp_all + fn_all) if tp_all + fn_all else 0.0
     f1 = 2 * p * r / (p + r) if p + r else 0.0
@@ -115,7 +115,7 @@ def group_f1(details: list[dict], field: str) -> list[str]:
     return lines
 
 
-def report(rows: list[dict], results: list[dict], deepseek_ran: bool) -> str:
+def report(rows: list[dict], results: list[dict], openai_ran: bool) -> str:
     rb = results[0]
     sources = rb["sources"]
     out = ["# Đánh giá CV parsing (US-29, PRD 6.2 Evaluation)", ""]
@@ -143,7 +143,7 @@ def report(rows: list[dict], results: list[dict], deepseek_ran: bool) -> str:
         "",
         "- Văn bản trích bằng `app/cv/extractor.py` (pypdf) như khi người dùng upload, rồi parse bằng engine.",
         "- Kỹ năng so khớp không phân biệt hoa thường / dấu chấm / khoảng trắng. Precision, recall, F1 tính **micro** trên "
-        "toàn bộ cặp (CV, kỹ năng). Mục tiêu: F1 ≥ 0.8 (DeepSeek), ≥ 0.6 (rule-based).",
+        "toàn bộ cặp (CV, kỹ năng). Mục tiêu: F1 ≥ 0.8 (OpenAI), ≥ 0.6 (rule-based).",
         "- Số năm kinh nghiệm: đúng khi |dự đoán − nhãn| ≤ 1; parser trả null được coi là 0 năm.",
         "",
         "## 3. Kết quả",
@@ -155,8 +155,8 @@ def report(rows: list[dict], results: list[dict], deepseek_ran: bool) -> str:
         target = TARGETS[res["engine"]]
         out.append(f"| {res['engine']} | {res['n']} | {res['precision']:.3f} | {res['recall']:.3f} | **{res['f1']:.3f}** | "
                    f"≥ {target} — {'đạt' if res['f1'] >= target else 'CHƯA đạt'} | {res['years_ok']}/{res['n']} | {res['fallbacks']} |")
-    if not deepseek_ran:
-        out.append("| DEEPSEEK | — | — | — | **chưa chạy** (không có `DEEPSEEK_API_KEY`) | ≥ 0.8 | — | — |")
+    if not openai_ran:
+        out.append("| OPENAI | — | — | — | **chưa chạy** (không có `OPENAI_API_KEY`) | ≥ 0.8 | — | — |")
     for i, res in enumerate(results, 1):
         out += ["", f"### 3.{i} {res['engine']} — theo bố cục", ""] + group_f1(res["details"], "layout")
         out += ["", f"### 3.{i}b {res['engine']} — theo ngôn ngữ", ""] + group_f1(res["details"], "lang")
@@ -199,7 +199,7 @@ def report(rows: list[dict], results: list[dict], deepseek_ran: bool) -> str:
         "",
         "```bash",
         "python scripts/eval/cv/run_eval.py                              # rule-based; ghi docs/eval-cv.md",
-        "DEEPSEEK_API_KEY=sk-... python scripts/eval/cv/run_eval.py      # thêm DeepSeek",
+        "OPENAI_API_KEY=sk-... python scripts/eval/cv/run_eval.py      # thêm OpenAI",
         "python scripts/eval/cv/make_cvs.py                              # chỉ khi sửa cv_data.py (cần fpdf2)",
         "```",
         "",
@@ -216,7 +216,7 @@ def main() -> None:
     ap.add_argument("--no-report", action="store_true")
     args = ap.parse_args()
     rows = read_csv(pathlib.Path(args.gold))
-    engines = ["RULE_BASED"] + (["DEEPSEEK"] if os.getenv("DEEPSEEK_API_KEY") else [])
+    engines = ["RULE_BASED"] + (["OPENAI"] if os.getenv("OPENAI_API_KEY") else [])
     results = []
     for engine in engines:
         res = evaluate(rows, engine)
@@ -224,12 +224,12 @@ def main() -> None:
         write_csv(HERE / f"results_{engine.lower()}.csv", res["details"])
         print(f"{engine}: P={res['precision']:.3f} R={res['recall']:.3f} F1={res['f1']:.3f} "
               f"(mục tiêu {TARGETS[engine]}), năm ±1 = {res['years_ok']}/{res['n']}, fallback {res['fallbacks']}")
-    if "DEEPSEEK" not in engines:
-        print("DEEPSEEK: không chạy (chưa đặt DEEPSEEK_API_KEY)")
+    if "OPENAI" not in engines:
+        print("OPENAI: không chạy (chưa đặt OPENAI_API_KEY)")
     if results[0]["sources"].get("DRAFT"):
         print("PROVISIONAL: nhãn đang dùng draft_* (rater1/rater2 trống)")
     if not args.no_report:
-        pathlib.Path(args.report).write_text(report(rows, results, "DEEPSEEK" in engines), encoding="utf-8")
+        pathlib.Path(args.report).write_text(report(rows, results, "OPENAI" in engines), encoding="utf-8")
         print(f"Đã ghi báo cáo: {args.report}")
 
 

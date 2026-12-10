@@ -74,6 +74,9 @@ async def detail(admin: AuthUser, result_id: UUID) -> dict:
     if row is None:
         raise errors.not_found("VERIFICATION_REVIEW_NOT_FOUND", "Không tìm thấy hồ sơ cần xem xét.")
     details, track = json.loads(row["details"]), json.loads(row["track"])
+    session = await pool.fetchval("SELECT details FROM mentor_live_interviews WHERE id=$1", row["interview_id"])
+    interview = json.loads(session)
+    tab_away_events = sorted(interview.get("tabAwayEvents", {}).values(), key=lambda event: event["startedAt"])
     answers = await pool.fetch("SELECT * FROM mentor_live_answers WHERE interview_id=$1 ORDER BY position",
                                row["interview_id"])
     attempt = await pool.fetchval("SELECT count(*) FROM mentor_live_results WHERE track_id=$1 AND submitted_at<=$2",
@@ -82,7 +85,9 @@ async def detail(admin: AuthUser, result_id: UUID) -> dict:
     views = []
     for a in answers:
         evaluation = json.loads(a["evaluation"])
+        question = interview["plan"][a["position"]]
         views.append(dict(id=a["id"], topic=a["topic"], question=a["question"], transcript=a["transcript"],
+                          questionId=question["id"],
                           durationSeconds=a["duration_seconds"], videoUrl=_video_url(a, admin, at),
                           note=evaluation.get("feedback")))
     if any(v["videoUrl"] for v in views):
@@ -100,7 +105,8 @@ async def detail(admin: AuthUser, result_id: UUID) -> dict:
         domain=details["domain"], mentorProfileHref=f"/mentors/{row['mentor_id']}", status=status,
         totalScore=float(row["total_score"]), passScore=live.PASS_SCORE, criteria=details["criteria"],
         ai=dict(recommendation=details["recommendation"], confidence=details["confidence"], reason=details["reason"]),
-        answers=views, durationLabel=live.duration_label(sum(a["duration_seconds"] for a in answers)),
+        answers=views, tabAwayEvents=tab_away_events,
+        durationLabel=live.duration_label(sum(a["duration_seconds"] for a in answers)),
         submittedAt=row["submitted_at"].isoformat(), attempt=f"Lần {attempt}",
         keepUntil=max(keep).isoformat() if keep else None, decision=decision)
 

@@ -12,7 +12,7 @@ from app.cv import repository as cv_repo
 from app.interview import planner, question_bank
 from app.interview.planner import PlannedTopic, _Plan
 from tests.conftest import auth
-from tests.test_deepseek import FakeDeepSeek
+from tests.test_openai import FakeOpenAI
 from tests.test_voice_interview import post_transcript, start_voice
 
 
@@ -64,46 +64,46 @@ def test_candidate_profile_keeps_confirmed_cv_and_drops_injected_or_long_fields(
 
 # ---------- soạn kế hoạch ----------
 
-def test_without_deepseek_the_mentor_plan_is_the_question_bank():
+def test_without_openai_the_mentor_plan_is_the_question_bank():
     p = asyncio.run(planner.mentor_plan({"domain": "backend", "skills": ["Java"]}, None))
     assert p.engine == engines.RULE_BASED and {t.source for t in p.topics} == {"BANK"}
     assert [t.name for t in p.topics] == [t.name for t in question_bank.topics_for("backend", ["Java"])[:config.VOICE_INTERVIEW_TOPICS]]
 
 
 @pytest.fixture
-def deepseek(monkeypatch) -> FakeDeepSeek:
-    fake = FakeDeepSeek()
-    monkeypatch.setattr(planner, "get_client", fake.client)
-    monkeypatch.setattr(planner.engines, "select", lambda preferred: engines.DEEPSEEK)
+def openai(monkeypatch) -> FakeOpenAI:
+    fake = FakeOpenAI()
+    monkeypatch.setattr(planner, "get_client", lambda task: fake.client())
+    monkeypatch.setattr(planner.engines, "select", lambda preferred: engines.OPENAI)
     return fake
 
 
-def test_mentor_plan_from_deepseek_keeps_the_fixed_mentoring_topic(deepseek):
-    deepseek.reply(json.dumps({"topics": [topic(1), topic(2, "CV"), topic(3)]}))
+def test_mentor_plan_from_openai_keeps_the_fixed_mentoring_topic(openai):
+    openai.reply(json.dumps({"topics": [topic(1), topic(2, "CV"), topic(3)]}))
     p = asyncio.run(planner.mentor_plan({"domain": "backend", "skills": ["Java"], "bio": "8 năm"}, CV))
-    assert p.engine == engines.DEEPSEEK and p.prompt_version == planner.PROMPT_VERSION
+    assert p.engine == engines.OPENAI and p.prompt_version == planner.PROMPT_VERSION
     assert len(p.topics) == config.VOICE_INTERVIEW_TOPICS
     assert p.topics[2].name == question_bank.MENTORING_TOPIC.name and p.topics[2].source == "BANK"
-    sent = json.loads(deepseek.requests[0].content)["messages"][1]["content"]
+    sent = json.loads(openai.requests[0].content)["messages"][1]["content"]
     assert "MentorHub" in sent and "<candidate_profile>" in sent  # CV đã xác nhận đi vào dưới dạng dữ liệu
 
 
-def test_invalid_deepseek_plan_falls_back_to_the_bank(deepseek):
-    deepseek.reply(json.dumps({"topics": [topic(1)]}))  # thiếu chủ đề
+def test_invalid_openai_plan_falls_back_to_the_bank(openai):
+    openai.reply(json.dumps({"topics": [topic(1)]}))  # thiếu chủ đề
     p = asyncio.run(planner.mentor_plan({"domain": "backend", "skills": ["Java"]}, None))
     assert p.engine == engines.RULE_BASED and {t.source for t in p.topics} == {"BANK"}
 
 
 # ---------- CV chỉ khi đồng ý gửi AI bên ngoài ----------
 
-async def _insert_cv(user_id, consent, confirmed):
+async def _insert_cv(user_id, consent, confirmed, provider=None):
     conn = await asyncpg.connect(config.AI_DB_URL)
     try:
         await conn.execute(
             """INSERT INTO cv_documents (user_id, file_name, storage_path, raw_text, parsed_json, engine, consent_external_ai,
-                                         confirmed_fields)
-               VALUES ($1, 'cv.pdf', '/tmp/cv.pdf', '', '{}', 'RULE_BASED', $2, $3::jsonb)""",
-            user_id, consent, None if confirmed is None else confirmed.model_dump_json(by_alias=True))
+                                         confirmed_fields, external_ai_provider)
+               VALUES ($1, 'cv.pdf', '/tmp/cv.pdf', '', '{}', 'RULE_BASED', $2, $3::jsonb, $4)""",
+            user_id, consent, None if confirmed is None else confirmed.model_dump_json(by_alias=True), provider)
     finally:
         await conn.close()
 
@@ -117,11 +117,13 @@ async def _confirmed(user_id):
 
 
 def test_cv_is_used_only_with_consent_and_after_confirmation(db):
-    no_consent, unconfirmed, ok = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    no_consent, prior_provider, unconfirmed, ok = [uuid.uuid4() for _ in range(4)]
     asyncio.run(_insert_cv(no_consent, False, CV))
-    asyncio.run(_insert_cv(unconfirmed, True, None))
-    asyncio.run(_insert_cv(ok, True, CV))
+    asyncio.run(_insert_cv(prior_provider, True, CV))
+    asyncio.run(_insert_cv(unconfirmed, True, None, "OPENAI"))
+    asyncio.run(_insert_cv(ok, True, CV, "OPENAI"))
     assert asyncio.run(_confirmed(no_consent)) is None
+    assert asyncio.run(_confirmed(prior_provider)) is None
     assert asyncio.run(_confirmed(unconfirmed)) is None
     assert asyncio.run(_confirmed(ok)).projects[0].name == "MentorHub"
 

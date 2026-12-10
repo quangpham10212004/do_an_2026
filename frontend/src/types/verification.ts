@@ -113,6 +113,13 @@ export interface VerifyAnswerInput {
   media?: Blob | null;
 }
 
+export interface VerifyTabAwayInput {
+  id: string;
+  questionId: string;
+  answerOffsetMs: number;
+  durationMs?: number;
+}
+
 /** Kết quả sau mỗi câu trả lời: câu kế tiếp (null khi đã nộp bài). */
 export interface VerifyAnswerResult {
   interview: VerifyInterview;
@@ -178,6 +185,7 @@ export interface VerifyQueue {
 
 export interface VerifyAdminAnswer {
   id: string;
+  questionId: string;
   topic: string;
   question: string;
   transcript: string;
@@ -186,6 +194,12 @@ export interface VerifyAdminAnswer {
   videoUrl: string | null;
   /** AI nhận xét riêng câu này. */
   note?: string | null;
+}
+
+export interface VerifyTabAwayEvent extends Omit<VerifyTabAwayInput, "durationMs"> {
+  topic: string;
+  startedAt: string;
+  durationMs: number | null;
 }
 
 export type VerifyDecision = "APPROVE" | "REJECT";
@@ -203,6 +217,7 @@ export interface VerifyAdminDetail {
   criteria: VerifyCriterion[];
   ai: { recommendation: VerifyRecommendation; confidence: VerifyConfidence; reason: string };
   answers: VerifyAdminAnswer[];
+  tabAwayEvents: VerifyTabAwayEvent[];
   durationLabel: string;
   submittedAt: string | null;
   attempt: string;

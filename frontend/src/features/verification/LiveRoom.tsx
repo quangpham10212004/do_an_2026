@@ -5,14 +5,15 @@ import { useRouter } from "next/navigation";
 import { Bot, LogOut, Mic, RotateCcw, Send, Video, VideoOff, Volume2, VolumeX, WifiOff } from "lucide-react";
 import { Alert, Button, ButtonLink, Checkbox, Loading } from "@/components/ui";
 import { ApiError, errorMessage } from "@/lib/api";
-import type { VerifyAnswerInput, VerifyInterview } from "@/types/verification";
+import type { VerifyAnswerInput, VerifyInterview, VerifyTabAwayInput } from "@/types/verification";
 import { verifyApi } from "./api";
 import { mediaErrorText } from "./DeviceCheck";
-import { confirmedAnswer, LiveTranscript, openLiveVoice, recordAnswer, type LiveVoiceEvent } from "./liveVoice";
+import { confirmedAnswer, LiveTranscript, openLiveVoice, recordAnswer, spokenLine, type LiveVoiceEvent } from "./liveVoice";
 import { clock, shortDateTime, timeLeft } from "./utils";
 
 type Stage = "loading" | "prepare" | "live" | "expired" | "gone";
 type Phase = "connecting" | "conversation" | "saving" | "retry" | "complete" | "submitting" | "disconnected";
+type TabAwayReport = { interviewId: string; event: VerifyTabAwayInput; sending?: boolean };
 
 const lastAi = (iv: VerifyInterview) => [...iv.turns].reverse().find((turn) => turn.role === "ai")?.text;
 const connectionLost = "Đã mất kết nối giọng nói. Bạn có thể kết nối lại từ câu hỏi chưa gửi.";
@@ -33,6 +34,7 @@ export default function LiveRoom() {
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [muted, setMuted] = useState(false);
   const [online, setOnline] = useState(true);
+  const [showTabReminder, setShowTabReminder] = useState(false);
 
   const interviewRef = useRef<VerifyInterview | null>(null);
   const phaseRef = useRef<Phase>("connecting");
@@ -51,6 +53,8 @@ export default function LiveRoom() {
   const latestMs = useRef(0);
   const pendingRef = useRef<{ answer: VerifyAnswerInput; delegationId: string | null; timedOut: boolean } | null>(null);
   const postingRef = useRef(false);
+  const tabAwayRef = useRef<{ startedAt: number; report: TabAwayReport } | null>(null);
+  const tabReportsRef = useRef(new Map<string, TabAwayReport>());
   const logRef = useRef<HTMLDivElement>(null);
 
   function changePhase(next: Phase) {
@@ -77,6 +81,23 @@ export default function LiveRoom() {
     streamRef.current = null;
   }, []);
 
+  const sendTabAwayReports = useCallback((report?: TabAwayReport) => {
+    const queue = tabReportsRef.current;
+    if (report) queue.set(report.event.id, report);
+    for (const [id, pending] of queue) {
+      if (pending.sending) continue;
+      pending.sending = true;
+      void verifyApi.tabAway(pending.interviewId, pending.event).then(() => {
+        if (queue.get(id) === pending) queue.delete(id);
+      }).catch((error) => {
+        pending.sending = false;
+        if (error instanceof ApiError && error.status < 500 && error.status !== 429 && queue.get(id) === pending) {
+          queue.delete(id);
+        }
+      });
+    }
+  }, []);
+
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("id");
     if (!id) { setStage("gone"); return; }
@@ -98,7 +119,7 @@ export default function LiveRoom() {
     captureRef.current?.media?.discard();
     const stream = streamRef.current;
     const media = stream ? recordAnswer(stream) : null;
-    captureRef.current = { startedAt: Date.now(), media, transcript: new LiveTranscript(), afterMs: latestMs.current };
+    captureRef.current = { startedAt: performance.now(), media, transcript: new LiveTranscript(), afterMs: latestMs.current };
     setTranscript("");
     setRecording(!!media);
   }
@@ -136,7 +157,7 @@ export default function LiveRoom() {
       handledDelegations.add(id);
       voiceRef.current?.send("session.thinking.append", "", id);
       if (phaseRef.current === "conversation" && captureRef.current && event.offset_ms >= captureRef.current.afterMs) {
-        void saveAnswer(id);
+        void saveAnswer({ id, offsetMs: event.offset_ms });
       }
       return;
     }
@@ -206,6 +227,7 @@ export default function LiveRoom() {
       if (!mic) throw new Error("Không tìm thấy micro để kết nối.");
       const connection = openLiveVoice(
         mic,
+        (next.topicIndex === 0 ? lastAi(next) : null) ?? next.question.text,
         (offer) => verifyApi.connectVoice(next.id, questionId, offer, consent),
         (event) => { if (voiceRef.current === connection) receive(event, handledDelegations); },
         () => { if (voiceRef.current === connection) loseConnection(connectionLost); },
@@ -246,8 +268,7 @@ export default function LiveRoom() {
     if (!connection) return false;
     captionsRef.current = new LiveTranscript();
     setCaption("");
-    const content = `Hãy nói ngay bằng tiếng Việt lời thoại sau, rồi lắng nghe: ${line}`;
-    return !!connection.send("session.instructions.append", content, delegationId);
+    return !!connection.send("session.instructions.append", spokenLine(line), delegationId);
   }
 
   async function postAnswer() {
@@ -296,7 +317,7 @@ export default function LiveRoom() {
     }
   }
 
-  async function saveAnswer(delegationId: string | null = null, timedOut = false) {
+  async function saveAnswer(delegation: { id: string; offsetMs: number } | null = null, timedOut = false) {
     const current = interviewRef.current;
     const capture = captureRef.current;
     if (phaseRef.current !== "conversation" || !current?.question || !capture) return;
@@ -306,10 +327,12 @@ export default function LiveRoom() {
     await new Promise((resolve) => setTimeout(resolve, 900));
     if (run !== runRef.current) return;
     const draft = capture.transcript.text.trim();
-    const confirmed = confirmedAnswer(draft);
-    if (delegationId && !confirmed) {
+    const confirmed = delegation
+      ? capture.transcript.answerForDelegation(captionsRef.current, delegation.offsetMs)
+      : confirmedAnswer(draft);
+    if (delegation && !confirmed) {
       if (voiceRef.current) {
-        voiceRef.current.send("session.thinking.append", "Ứng dụng chưa xác nhận đã có câu trả lời hoàn chỉnh. Hãy tiếp tục lắng nghe.", delegationId);
+        voiceRef.current.send("session.thinking.append", "Ứng dụng chưa ghi nhận xác nhận của ứng viên. Hãy lắng nghe họ nói tiếp; nếu ý chưa rõ, hỏi lại câu xác nhận.", delegation.id);
         changePhase("conversation");
       } else {
         stopMedia();
@@ -324,9 +347,9 @@ export default function LiveRoom() {
     if (run !== runRef.current) return;
     const answer = {
       questionId: current.question.id, transcript: confirmed ?? draft, media,
-      durationSeconds: Math.max(1, (Date.now() - capture.startedAt) / 1000),
+      durationSeconds: Math.max(1, (performance.now() - capture.startedAt) / 1000),
     };
-    pendingRef.current = { answer, delegationId, timedOut };
+    pendingRef.current = { answer, delegationId: delegation?.id ?? null, timedOut };
     await postAnswer();
   }
 
@@ -341,9 +364,47 @@ export default function LiveRoom() {
     const heartbeat = setInterval(() => {
       const id = interviewRef.current?.id;
       if (id) void verifyApi.heartbeat(id, remainingRef.current).catch(() => {});
+      sendTabAwayReports();
     }, 15_000);
     return () => { clearInterval(tick); clearInterval(heartbeat); };
-  }, [clockRunning, updateRemaining]);
+  }, [clockRunning, sendTabAwayReports, updateRemaining]);
+
+  useEffect(() => {
+    if (stage !== "live") return;
+    function onVisibility() {
+      const at = performance.now();
+      if (document.hidden) {
+        const current = interviewRef.current;
+        const capture = captureRef.current;
+        if (!current?.question || !capture || tabAwayRef.current) return;
+        const report = { interviewId: current.id, event: {
+          id: crypto.randomUUID(), questionId: current.question.id,
+          answerOffsetMs: Math.min(1_800_000, Math.round(at - capture.startedAt)),
+        } };
+        tabAwayRef.current = { startedAt: at, report };
+        sendTabAwayReports(report);
+      } else if (tabAwayRef.current) {
+        const { startedAt, report } = tabAwayRef.current;
+        tabAwayRef.current = null;
+        const durationMs = Math.min(86_400_000, Math.round(at - startedAt));
+        sendTabAwayReports({ ...report, event: { ...report.event, durationMs } });
+        if (phaseRef.current === "conversation") setShowTabReminder(true);
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    onVisibility();
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [phase, sendTabAwayReports, stage]);
+
+  useEffect(() => {
+    if (online) sendTabAwayReports();
+  }, [online, sendTabAwayReports]);
+
+  useEffect(() => {
+    if (!showTabReminder) return;
+    const timer = setTimeout(() => setShowTabReminder(false), 6000);
+    return () => clearTimeout(timer);
+  }, [showTabReminder]);
 
   const finishAtDeadline = useRef<() => void>(() => {});
   finishAtDeadline.current = () => {
@@ -421,10 +482,11 @@ export default function LiveRoom() {
           <ul className="vf-list">
             <li>Còn lại {clock(iv.remainingSeconds)} cho cả buổi.</li>
             <li>Dùng tai nghe và ngồi nơi đủ sáng để ghi hình câu trả lời.</li>
-            <li>Khi trả lời xong, hãy nói &quot;Tôi đã trả lời xong&quot; hoặc bấm nút gửi.</li>
+            <li>Khi AI hỏi bạn đã xong chưa, hãy xác nhận bằng lời. Bạn cũng có thể bấm Gửi câu trả lời.</li>
+            <li>Hệ thống ghi lại thời gian rời tab khi trả lời để quản trị viên xem lại.</li>
           </ul>
           {question && iv.remainingSeconds > 0 && <Checkbox
-            label="Tôi đồng ý để OpenAI (Mỹ) xử lý âm thanh buổi phỏng vấn."
+            label="Tôi đồng ý để OpenAI (Mỹ) xử lý âm thanh và bản chép lời buổi phỏng vấn."
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
           />}
@@ -447,7 +509,7 @@ export default function LiveRoom() {
     submitting: "Đang nộp bài…",
     disconnected: "Mất kết nối",
   }[phase];
-  const canSend = !!transcript.trim() || (recording && Date.now() - (captureRef.current?.startedAt ?? Date.now()) >= 3000);
+  const canSend = !!transcript.trim() || (recording && performance.now() - (captureRef.current?.startedAt ?? Infinity) >= 3000);
 
   return (
     <div className="vf-live">
@@ -464,6 +526,7 @@ export default function LiveRoom() {
       </div>
 
       {!online && <div className="vf-live-banner" role="status"><WifiOff aria-hidden="true" /> Mất kết nối. Bạn có thể tiếp tục trong {timeLeft(iv.resumeDeadline)} nữa.</div>}
+      {showTabReminder && <p className="vf-live-banner" role="status">Hãy ở lại tab phỏng vấn khi đang trả lời.</p>}
       {error && <div className="mt-3"><Alert tone="danger">{error}</Alert></div>}
       {prepError && <div className="mt-3"><Alert tone="warning">{prepError}</Alert></div>}
 

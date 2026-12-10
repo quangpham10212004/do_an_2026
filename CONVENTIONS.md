@@ -83,8 +83,8 @@ người sở hữu feature duyệt trước, miễn là không đổi lời g�
 - Kiểm tra quyền: role bằng `@PreAuthorize` (Java) / `Depends(require_role(...))` (Python); quyền sở hữu
   bằng `CurrentUser.requireAccess(ownerId)` (Java) / `AuthUser.require_access(owner_id)` (Python).
 - Không commit secret. Mọi cấu hình qua biến môi trường (`.env`, xem `.env.example`).
-- Nội dung do người dùng nhập khi đưa vào prompt LLM phải được bọc trong thẻ (`<answer>`, `<cv>`) và
-  system prompt phải yêu cầu coi đó là dữ liệu. `DEEPSEEK_API_KEY` chỉ cấu hình cho ai-service.
+- Nội dung do người dùng nhập khi đưa vào prompt LLM phải nằm trong trường JSON hoặc thẻ riêng (`<answer>`, `<cv>`) và
+  system prompt phải yêu cầu coi đó là dữ liệu. `OPENAI_API_KEY` chỉ cấu hình cho ai-service.
 
 ## 5. Cấu trúc thư mục mỗi service (Java/Spring Boot)
 
@@ -129,9 +129,9 @@ matching-service/
 ```
 
 ai-service tổ chức theo tính năng: `app/interview/`, `app/cv/`, `app/enrichment/`. Mỗi thư mục tính năng có
-`models.py` (model của engine), `rule_based.py`, `deepseek_*.py`, `engine.py` (chọn engine + fallback),
+`models.py` (model của engine), `rule_based.py`, `openai_*.py`, `engine.py` (chọn engine + fallback),
 `repository.py` (SQL), `service.py` (luồng nghiệp vụ), `views.py` (model response). Phần dùng chung:
-`app/llm/deepseek.py`, `app/db.py` (pool asyncpg tới `ai_db`), `app/clients/` (gọi service khác),
+`app/llm/openai.py`, `app/db.py` (pool asyncpg tới `ai_db`), `app/clients/` (gọi service khác),
 `app/storage.py` (file CV), `app/security.py`, `app/routers/`.
 
 Quy ước code: engine LLM luôn phải có fallback rule-based; engine chạy đồng bộ nên được gọi qua
@@ -195,4 +195,4 @@ kết quả (giống quy tắc `TransactionTemplate` ở các service Java).
 - AI Interview do **Thắng** phụ trách: toàn bộ ở `ai-service/app/interview` (luồng + dữ liệu).
 - CV Parsing + Chatbot enrichment do **Quang** phụ trách: toàn bộ ở `ai-service/app/cv`, `app/enrichment`;
   cập nhật hồ sơ qua `POST /api/profile/mentee/{userId}/enrichment-chat`.
-- Nhà cung cấp LLM: **DeepSeek API** (JSON Output mode), cấu hình bằng `DEEPSEEK_*` chỉ ở ai-service.
+- Nhà cung cấp LLM: **OpenAI API** (Chat Completions với Structured Outputs và GPT-Live), cấu hình bằng `OPENAI_*` chỉ ở ai-service.

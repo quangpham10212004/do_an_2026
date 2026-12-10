@@ -27,6 +27,7 @@ class TurnRecord(CamelModel):
     question: str
     answer: str | None = None
     score: float | None = None
+    feedback: str | None = None
     flags: list[str] = []
 
 

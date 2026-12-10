@@ -15,7 +15,7 @@ _Sinh tự động bởi `scripts/eval/cv/run_eval.py` ngày 2026-11-27 — ch�
 ## 2. Phương pháp
 
 - Văn bản trích bằng `app/cv/extractor.py` (pypdf) như khi người dùng upload, rồi parse bằng engine.
-- Kỹ năng so khớp không phân biệt hoa thường / dấu chấm / khoảng trắng. Precision, recall, F1 tính **micro** trên toàn bộ cặp (CV, kỹ năng). Mục tiêu: F1 ≥ 0.8 (DeepSeek), ≥ 0.6 (rule-based).
+- Kỹ năng so khớp không phân biệt hoa thường / dấu chấm / khoảng trắng. Precision, recall, F1 tính **micro** trên toàn bộ cặp (CV, kỹ năng). Mục tiêu: F1 ≥ 0.8 (OpenAI), ≥ 0.6 (rule-based).
 - Số năm kinh nghiệm: đúng khi |dự đoán − nhãn| ≤ 1; parser trả null được coi là 0 năm.
 
 ## 3. Kết quả
@@ -23,7 +23,7 @@ _Sinh tự động bởi `scripts/eval/cv/run_eval.py` ngày 2026-11-27 — ch�
 | Engine | CV | Precision | Recall | F1 | Mục tiêu F1 | Năm KN ±1 | Fallback |
 |---|---|---|---|---|---|---|---|
 | RULE_BASED | 20 | 0.993 | 0.933 | **0.962** | ≥ 0.6 — đạt | 20/20 | 0 |
-| DEEPSEEK | — | — | — | **chưa chạy** (không có `DEEPSEEK_API_KEY`) | ≥ 0.8 | — | — |
+| OPENAI | — | — | — | **chưa chạy** (không có `OPENAI_API_KEY`) | ≥ 0.8 | — | — |
 
 ### 3.1 RULE_BASED — theo bố cục
 
@@ -83,7 +83,7 @@ _Sinh tự động bởi `scripts/eval/cv/run_eval.py` ngày 2026-11-27 — ch�
 
 ```bash
 python scripts/eval/cv/run_eval.py                              # rule-based; ghi docs/eval-cv.md
-DEEPSEEK_API_KEY=sk-... python scripts/eval/cv/run_eval.py      # thêm DeepSeek
+OPENAI_API_KEY=sk-... python scripts/eval/cv/run_eval.py      # thêm OpenAI
 python scripts/eval/cv/make_cvs.py                              # chỉ khi sửa cv_data.py (cần fpdf2)
 ```
 
