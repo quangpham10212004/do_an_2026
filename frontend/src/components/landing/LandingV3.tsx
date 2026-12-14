@@ -41,7 +41,6 @@ export default function LandingV3() {
           <nav className="lv3-links" aria-label="Điều hướng chính">
             <Link href="/mentors">Tìm mentor</Link>
             <Link href="/matching">AI Matching</Link>
-            <Link href="/blog">Learning Hub</Link>
             <Link href="/register?role=mentor">Trở thành mentor</Link>
           </nav>
           <div className="lv3-nav-cta">
@@ -59,7 +58,7 @@ export default function LandingV3() {
           <div className="lv3-hero-copy">
             <div className="lv3-eyebrow"><Sparkles aria-hidden="true" />Mentor đã qua phỏng vấn AI, không phải ai cũng được dạy</div>
             <h1>
-              Học code cùng mentor thật,{" "}
+              Được hướng dẫn bởi các mentor, kỹ sư công nghệ giàu kinh nghiệm,{" "}
               <span className="lv3-underline">
                 đúng người
                 <svg viewBox="0 0 300 20" preserveAspectRatio="none" aria-hidden="true"><path d="M4 13 C 60 4, 120 4, 170 10 S 260 16, 296 6" /></svg>

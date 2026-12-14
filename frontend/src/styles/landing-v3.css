@@ -31,7 +31,7 @@
 .lv3-hero-copy { flex: 1 1 500px; min-width: 0; }
 .lv3-eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 600; color: var(--g); }
 .lv3-eyebrow svg { width: 16px; height: 16px; color: var(--gb); }
-.lv3 h1 { margin: 20px 0 0; font-size: clamp(42px, 5.4vw, 66px); line-height: 1.08; font-weight: 800; letter-spacing: -0.035em; color: var(--ink); }
+.lv3 h1 { margin: 20px 0 0; font-size: clamp(34px, 3.9vw, 50px); line-height: 1.15; font-weight: 800; letter-spacing: -0.035em; color: var(--ink); }
 .lv3-underline { position: relative; display: inline-block; white-space: nowrap; }
 .lv3-underline svg { position: absolute; left: -2%; bottom: -10px; width: 104%; height: 18px; }
 .lv3-underline path { stroke: var(--gb); stroke-width: 5; fill: none; stroke-linecap: round; }
@@ -70,9 +70,9 @@
 .lv3-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); padding-inline: 0; }
 .lv3-stats-grid > div { padding: 28px 24px; text-align: center; border-right: 1px solid var(--line); }
 .lv3-stats-grid > div:last-child { border-right: 0; }
-.lv3-stats-grid b { display: block; font-size: 40px; font-weight: 800; }
+.lv3-stats-grid b { display: block; font-size: 40px; line-height: 1.2; font-weight: 800; }
 .lv3-stats-grid b.is-green { color: var(--g); }
-.lv3-stats-grid span { font-size: 14px; color: var(--mut); }
+.lv3-stats-grid span { display: block; margin-top: 8px; font-size: 14px; line-height: 20px; color: var(--mut); }
 
 .lv3-kicker { font-size: 14px; font-weight: 600; color: var(--g); }
 .lv3 h2 { margin: 12px 0 0; font-size: clamp(32px, 3.6vw, 46px); line-height: 1.12; font-weight: 800; letter-spacing: -0.03em; color: var(--ink); }

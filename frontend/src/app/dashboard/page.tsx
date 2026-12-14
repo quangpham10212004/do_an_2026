@@ -201,7 +201,6 @@ function quickItems(isMentor: boolean, userId: string): QuickItem[] {
         { href: "/mentoring/sessions", label: "Phiên học", icon: "session" },
         { href: "/wallet", label: "Ví", note: "Nạp và lịch sử", icon: "wallet" },
         { href: "/messages", label: "Tin nhắn", icon: "chat" },
-        { href: "/blog", label: "Learning Hub", icon: "book" },
         { href: "/referral", label: "Giới thiệu", note: "Nhận thưởng", icon: "gift" },
       ];
 }

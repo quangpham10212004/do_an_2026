@@ -17,12 +17,19 @@ export default function AuthCard({ title, description, children, footer }: {
   return (
     <div className="auth auth-split">
       <aside className="auth-aside" aria-hidden="true">
-        <div className="auth-aside-title">Học lập trình cùng mentor thật sự</div>
+        <span className="auth-blob auth-blob-a" />
+        <span className="auth-blob auth-blob-b" />
+        <div className="auth-aside-brand"><span className="auth-aside-logo">&lt;M/&gt;</span><span>Mentor<b>Hub</b></span></div>
+        <div>
+          <div className="auth-aside-title">Học lập trình cùng mentor thật sự</div>
+          <p className="auth-aside-sub">Tải CV, nói mục tiêu, AI tìm đúng người dẫn đường cho bạn.</p>
+        </div>
         <ul>
           {PERKS.map((p) => (
             <li key={p.title}><ColorIcon name={p.icon} size={44} /><span><b>{p.title}</b>{p.note}</span></li>
           ))}
         </ul>
+        <div className="auth-aside-chip"><i />Hồ sơ miễn phí · Có buổi thử 15 phút</div>
       </aside>
       <div className="card auth-card">
         <div className="card-body">

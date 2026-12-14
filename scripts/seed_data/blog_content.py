@@ -95,7 +95,7 @@ Hãy tự hỏi: nếu thành phần này chết thì sao? Nhà tuyển dụng r
 Đừng đưa microservice, sharding, multi-region vào ngay từ đầu. Bắt đầu đơn giản, rồi *chỉ ra nút thắt cổ chai* và nâng cấp đúng chỗ.
 
 ### Cách luyện
-Chọn một sản phẩm quen thuộc (rút gọn URL, chat, bảng tin), đặt đồng hồ 45 phút, tự trả lời thành tiếng rồi nhờ mentor nhận xét. Khoá "System Design cho phỏng vấn" trong Learning Hub có sẵn quy trình bốn bước để bạn bám theo.""",
+Chọn một sản phẩm quen thuộc (rút gọn URL, chat, bảng tin), đặt đồng hồ 45 phút, tự trả lời thành tiếng rồi nhờ mentor nhận xét.""",
     },
     {
         "author": "mentor.react@demo.local",

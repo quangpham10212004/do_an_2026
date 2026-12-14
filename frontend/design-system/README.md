@@ -1,4 +1,4 @@
-MentorHub connects programming learners (mentees) with vetted mentors: AI Matching, AI Interview for mentor vetting, CV-driven goal setting, paid sessions and a Learning Hub. The interface is a calm, professional work tool. People come here to make decisions about their career and their money, so every screen should feel trustworthy, legible and quiet. The interface itself is in Vietnamese.
+MentorHub connects programming learners (mentees) with vetted mentors: AI Matching, AI Interview for mentor vetting, CV-driven goal setting, paid sessions and a blog. The interface is a calm, professional work tool. People come here to make decisions about their career and their money, so every screen should feel trustworthy, legible and quiet. The interface itself is in Vietnamese.
 
 ## Principles
 
@@ -14,7 +14,7 @@ MentorHub connects programming learners (mentees) with vetted mentors: AI Matchi
 - Buttons say exactly what happens. Confirmations repeat the verb: "Huỷ phiên học" opens a dialog whose confirm button says "Huỷ phiên".
 - Errors say what went wrong and how to fix it: "Email này đã được đăng ký. Đăng nhập hoặc dùng email khác."
 - Money: `300.000 đ`, `300.000 đ/giờ`, `Miễn phí`. Dates: `10/10/2026`, times `14:30`, shown in the viewer's time zone.
-- No emoji in UI chrome. Product names keep their English form: AI Matching, AI Interview, Learning Hub.
+- No emoji in UI chrome. Product names keep their English form: AI Matching, AI Interview.
 
 ## Colour
 
