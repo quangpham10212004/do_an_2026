@@ -163,6 +163,7 @@ async def get_matches(
             matched_skills=m["matched_skills"],
             reasons=m["reasons"],
             schedule_fit=m.get("schedule_fit", 0.0),
+            skill_match=m.get("skill_match", 0.0),
             responsiveness=m.get("responsiveness", 0.5),
             median_response_hours=(float(m["median_response_hours"])
                                    if m.get("median_response_hours") is not None else None),

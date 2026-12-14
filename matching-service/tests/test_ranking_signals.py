@@ -88,3 +88,9 @@ def test_effective_rating_cold_start():
     assert rs.effective_rating(5.0, 2, 4.1) == 4.1
     assert rs.effective_rating(5.0, 2, None) == rs.FALLBACK_MEDIAN_RATING
     assert rs.effective_rating(3.0, 10, 4.1) == 3.0
+
+
+
+def test_contains_term_needs_whole_word():
+    assert rs.contains_term("Learn CI/CD with GitHub Actions", "ci/cd")
+    assert not rs.contains_term("Tôi muốn học Google Cloud", "go")

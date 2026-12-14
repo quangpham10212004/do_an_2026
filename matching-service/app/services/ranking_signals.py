@@ -10,7 +10,9 @@ US-35 (PRD-MATCH-3, PRD-MATCH-4) — tín hiệu xếp hạng ngoài độ tươ
   (trung tính, không phạt mentor mới).
 - cold_start_rating: mentor < 3 đánh giá dùng trung vị rating của nền tảng (không phải 0, không phải rating
   của 1–2 lượt đánh giá đầu) và được gắn nhãn "Mentor mới".
+(Tín hiệu khớp kỹ năng của hybrid re-ranking nằm ở skill_match.py.)
 """
+import re
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -121,6 +123,12 @@ def responsiveness(median_response_hours) -> float:
     if hours <= SLOW_HOURS:
         return 0.5
     return 0.0
+
+
+def contains_term(text: str, term: str) -> bool:
+    """`term` xuất hiện trong `text` như một từ trọn vẹn (không khớp "Go" trong "Google"), không phân biệt hoa thường."""
+    pattern = r"(?<![\w])" + re.escape(term.lower()) + r"(?![\w])"
+    return re.search(pattern, text.lower()) is not None
 
 
 def is_new_mentor(rating_count: int | None) -> bool:

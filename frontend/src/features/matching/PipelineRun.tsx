@@ -11,6 +11,7 @@ const STEP_MS = 800;
 
 const WEIGHT_LABELS: Record<keyof PipelineWeights, string> = {
   similarity: "Tương đồng",
+  skillMatch: "Khớp kỹ năng",
   transition: "Từng chuyển ngách",
   rating: "Đánh giá",
   experience: "Kinh nghiệm",

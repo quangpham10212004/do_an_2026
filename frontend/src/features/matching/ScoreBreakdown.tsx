@@ -4,6 +4,7 @@ const pct = (x: number) => Math.round(x * 100);
 
 export const PART_META: { key: keyof PipelineWeights; label: string }[] = [
   { key: "similarity", label: "Tương đồng hồ sơ" },
+  { key: "skillMatch", label: "Khớp kỹ năng" },
   { key: "transition", label: "Từng chuyển ngách" },
   { key: "rating", label: "Đánh giá" },
   { key: "experience", label: "Kinh nghiệm" },

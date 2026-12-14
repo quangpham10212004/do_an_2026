@@ -30,8 +30,9 @@ components:
           type: number
           format: float
           description: >
-            US-35 (PRD-MATCH-3) — 0.6·similarity + 0.15·rating/5 + 0.1·min(years/10,1) + 0.1·scheduleFit + 0.05·responsiveness
-            (trọng số cấu hình bằng MATCH_WEIGHT_*). Mentor < 3 đánh giá dùng trung vị rating nền tảng (PRD-MATCH-4).
+            US-35 (PRD-MATCH-3) — hybrid re-rank: 0.6·similarity + 0.225·skillMatch + 0.075·rating/5 + 0.025·min(years/10,1)
+            + 0.025·scheduleFit + 0.05·responsiveness (trọng số chọn bằng scripts/eval/matching/optimize.py, cấu hình bằng
+            MATCH_WEIGHT_*). Mentor < 3 đánh giá dùng trung vị rating nền tảng (PRD-MATCH-4).
         rating: { type: number, format: float }
         ratingCount: { type: integer }
         yearsExperience: { type: integer }
@@ -44,13 +45,20 @@ components:
             US-35 — tỉ lệ khung giờ mong muốn của mentee trong 14 ngày tới (preferredDays × preferredTimeOfDay theo múi giờ
             mentee; không đặt = mọi ngày 06–23) có ≥ 60 phút trùng lịch rảnh hằng tuần của mentor (múi giờ mentor) sau khi
             trừ ngoại lệ. Phiên đã đặt không bị trừ (dữ liệu ở mentoring-service).
+        skillMatch:
+          type: number
+          description: >
+            Hybrid re-ranking — độ khớp kỹ năng (0–1) dạng từ khoá, bổ sung cho similarityScore (semantic). Kỹ năng muốn
+            học = learningSkills ∪ kỹ năng nhắc trong mục tiêu, so theo mã chuẩn qua bảng đồng nghĩa Việt–Anh (k8s =
+            Kubernetes, học máy = Machine Learning); kỹ năng mentee đã có không tính. Điểm = 1 − 0.5^n, n = số kỹ năng
+            mentor khớp.
         responsiveness: { type: number, enum: [0, 0.5, 1], description: "1 nếu trung vị phản hồi ≤ 24 giờ, 0.5 nếu ≤ 72 giờ hoặc chưa có dữ liệu, 0 nếu chậm hơn" }
         medianResponseHours: { type: number, nullable: true }
         newMentor: { type: boolean, description: "< 3 đánh giá — nhãn 'Mentor mới'" }
         ratingUsed: { type: number, description: Rating dùng để xếp hạng (thật hoặc trung vị nền tảng) }
         scoreParts:
           type: object
-          description: Phần đóng góp của từng tín hiệu (similarity, rating, experience, scheduleFit, responsiveness); cộng lại = finalScore
+          description: Phần đóng góp của từng tín hiệu (similarity, skillMatch, rating, experience, scheduleFit, responsiveness; transition ở chế độ chuyển ngách); cộng lại = finalScore
           additionalProperties: { type: number }
         headline: { type: string, nullable: true }
         overBudget: { type: boolean, default: false, description: "Giá vượt ngân sách maxRate: vẫn được gợi ý nhưng đứng cuối danh sách" }
@@ -101,7 +109,7 @@ components:
         weights:
           type: object
           additionalProperties: { type: number }
-          example: { similarity: 0.6, rating: 0.15, experience: 0.1, scheduleFit: 0.1, responsiveness: 0.05 }
+          example: { similarity: 0.6, skillMatch: 0.225, rating: 0.075, experience: 0.025, scheduleFit: 0.025, responsiveness: 0.05 }
         tookMs:
           type: number
           default: 0

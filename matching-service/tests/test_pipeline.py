@@ -40,21 +40,38 @@ def test_re_rank_orders_by_final_score():
 
 
 def test_re_rank_formula():
-    """C12 (similarity), C13 (rating), C14 (experience), C15 (scheduleFit), C16 (responsiveness) — công thức đầy đủ."""
+    """C12 (similarity), skillMatch, C13 (rating), C14 (experience), C15 (scheduleFit), C16 (responsiveness)."""
     [c] = re_rank([mentor(distance=0.2, rating=4.0, rating_count=3, years_experience=20, schedule_fit=0.5,
-                          median_response_hours=10)])
-    # US-35: 0.6*0.8 + 0.15*(4/5) + 0.1*1.0 + 0.1*0.5 + 0.05*1 = 0.48 + 0.12 + 0.1 + 0.05 + 0.05
-    assert c["similarity_score"] == 0.8
-    assert abs(c["final_score"] - 0.80) < 1e-6
+                          skill_match=0.5, median_response_hours=10)])
+    # 0.6*0.8 + 0.225*0.5 + 0.075*(4/5) + 0.025*1.0 + 0.025*0.5 + 0.05*1 = 0.48 + 0.1125 + 0.06 + 0.025 + 0.0125 + 0.05
+    assert c["similarity_score"] == 0.8 and c["skill_match"] == 0.5
+    assert abs(c["final_score"] - 0.74) < 1e-6
     assert abs(sum(c["score_parts"].values()) - c["final_score"]) < 1e-3
-    assert c["score_parts"]["scheduleFit"] == 0.05 and c["score_parts"]["responsiveness"] == 0.05
+    assert c["score_parts"]["skillMatch"] == 0.1125
+    assert c["score_parts"]["scheduleFit"] == 0.0125 and c["score_parts"]["responsiveness"] == 0.05
+
+
+def test_default_weights_sum_to_one_and_content_dominates():
+    from app.services.matching_pipeline import WEIGHTS
+    assert abs(sum(WEIGHTS.values()) - 1.0) < 1e-9
+    assert WEIGHTS["similarity"] + WEIGHTS["skillMatch"] >= 0.6
+    assert min(WEIGHTS.values()) > 0
 
 
 def test_re_rank_uses_neutral_rating_for_unrated_mentor():
     [c] = re_rank([mentor(distance=0.0, rating=0.0, rating_count=0, years_experience=0)])
-    # chưa có trung vị nền tảng → NEUTRAL_RATING; thiếu dữ liệu phản hồi → responsiveness 0.5
-    assert abs(c["final_score"] - (0.6 + 0.15 * NEUTRAL_RATING / 5 + 0.05 * 0.5)) < 1e-6
+    # chưa có trung vị nền tảng → NEUTRAL_RATING; thiếu dữ liệu phản hồi → responsiveness 0.5; thiếu skill_match → 0
+    assert abs(c["final_score"] - (0.6 + 0.075 * NEUTRAL_RATING / 5 + 0.05 * 0.5)) < 1e-6
     assert c["new_mentor"] is True
+
+
+def test_skill_match_lifts_mentor_who_teaches_the_goal_over_semantic_decoy():
+    """Hybrid re-ranking: mồi "chung chung" tương đồng semantic nhỉnh hơn nhưng không dạy kỹ năng mentee nêu tên."""
+    ranked = re_rank([
+        mentor(mentor_id="decoy", distance=0.30, skill_match=0.0),
+        mentor(mentor_id="teacher", distance=0.36, skill_match=1.0),
+    ])
+    assert [m["mentor_id"] for m in ranked] == ["teacher", "decoy"]
 
 
 def test_cold_start_uses_platform_median_below_three_reviews():

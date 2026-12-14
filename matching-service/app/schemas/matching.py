@@ -48,6 +48,8 @@ class RankedMentor(CamelModel):
     reasons: list[str]
     # US-35 — tín hiệu xếp hạng mới + phần đóng góp từng tín hiệu (cộng lại = finalScore)
     schedule_fit: float = 0.0
+    # Hybrid re-ranking — độ khớp kỹ năng dạng từ khoá (0–1), bổ sung cho similarity_score (semantic).
+    skill_match: float = 0.0
     responsiveness: float = 0.5
     median_response_hours: float | None = None
     new_mentor: bool = False

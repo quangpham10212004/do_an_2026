@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-US-26 — chụp gợi ý top-10 của AI Matching cho 30 mentee đánh giá → CSV để chấm nhãn.
+US-26 — chụp gợi ý của AI Matching cho các mentee đánh giá (tập gốc + tập khó) → CSV để chấm nhãn.
 
 Hai nguồn:
 
@@ -40,11 +40,13 @@ from app.config import EMBEDDING_MODEL as CURRENT_MODEL  # noqa: E402
 
 MONOLINGUAL_MODEL = "all-MiniLM-L6-v2"
 MULTILINGUAL_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
-TOP_K = 10
 SUGGESTION_FIELDS = ["mentee", "rank", "mentor", "score", "rater1", "rater2", "draft_label",
                      "mentee_name", "goal_language", "mentee_goal", "mentor_name", "mentor_skills"]
 FEATURE_FIELDS = ["mentee", "mentor", "model", "similarity", "rating", "rating_count", "years_experience",
-                  "availability_overlap", "responsiveness", "rating_used"]
+                  "availability_overlap", "responsiveness", "rating_used", "skill_match", "cross_encoder"]
+# Đối chứng: cross-encoder đa ngôn ngữ chấm lại từng cặp (mentee, mentor) — kỹ thuật re-ranking phổ biến trong truy hồi
+# văn bản. Chỉ chạy khi truyền --cross-encoder (tải ~470 MB, chậm hơn nhiều so với re-rank tuyến tính).
+DEFAULT_CROSS_ENCODER = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
 RATER_FIELDS = ["mentee", "mentor", "mentee_goal", "mentor_skills", "label"]
 
 
@@ -63,9 +65,33 @@ def dot(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(a, b))
 
 
+def cross_encoder_scores(model_name: str) -> dict[tuple[str, str], float]:
+    """Điểm cross-encoder cho mọi cặp cùng lĩnh vực, trên đúng văn bản chuẩn hoá đưa vào embedding."""
+    import time
+    from sentence_transformers import CrossEncoder
+
+    pt = _profile_text()
+    mentors = dataset.mentor_dicts()
+    pairs, keys = [], []
+    for e in dataset.mentee_dicts():
+        for m in mentors:
+            if m["domain"] == e["domain"]:
+                pairs.append((pt.normalize_mentee(e), pt.normalize_mentor(m)))
+                keys.append((e["key"], m["key"]))
+    model = CrossEncoder(model_name, max_length=256)
+    started = time.perf_counter()
+    scores = model.predict(pairs, batch_size=32)
+    ms = (time.perf_counter() - started) * 1000
+    print(f"  cross-encoder {model_name}: {len(pairs)} cặp, {ms / len(pairs):.1f} ms/cặp (CPU)")
+    (HERE / "out").mkdir(exist_ok=True)
+    (HERE / "out" / "cross_encoder.json").write_text(json.dumps(
+        {"model": model_name, "pairs": len(pairs), "ms_per_pair": round(ms / len(pairs), 2)}), encoding="utf-8")
+    return {k: round(float(s), 6) for k, s in zip(keys, scores)}
+
+
 def offline_features(models: list[str]) -> list[dict]:
     """Một dòng cho mỗi (mentee, mentor cùng lĩnh vực, model)."""
-    from app.services import ranking_signals
+    from app.services import ranking_signals, skill_match
 
     pt = _profile_text()
     mentors = dataset.mentor_dicts()
@@ -78,6 +104,7 @@ def offline_features(models: list[str]) -> list[dict]:
         vectors = embed_all(model_name, mentor_texts + mentee_texts)
         mv, ev = vectors[:len(mentors)], vectors[len(mentors):]
         for e, e_vec in zip(mentees, ev):
+            wanted = skill_match.wanted_skills(e)
             for m, m_vec in zip(mentors, mv):
                 if m["domain"] != e["domain"]:  # hard filter domainMismatch
                     continue
@@ -87,7 +114,9 @@ def offline_features(models: list[str]) -> list[dict]:
                              "rating_count": m["rating_count"], "years_experience": m["years_experience"],
                              "availability_overlap": round(dataset.availability_overlap(m, e), 4),
                              "responsiveness": ranking_signals.responsiveness(m["median_response_hours"]),
-                             "rating_used": ranking_signals.effective_rating(m["rating"], m["rating_count"], None)})
+                             "rating_used": ranking_signals.effective_rating(m["rating"], m["rating_count"], None),
+                             "skill_match": skill_match.skill_match(e, m["skills"], wanted)[0],
+                             "cross_encoder": ""})
     return rows
 
 
@@ -112,7 +141,8 @@ def api_features(ids_path: pathlib.Path) -> tuple[list[dict], dict[str, list[dic
                          "similarity": r["similarityScore"], "rating": r["rating"], "rating_count": r["ratingCount"],
                          "years_experience": r["yearsExperience"],
                          "availability_overlap": r["scheduleFit"], "responsiveness": r["responsiveness"],
-                         "rating_used": r["ratingUsed"]})
+                         "rating_used": r["ratingUsed"], "skill_match": r.get("skillMatch", 0.0),
+                         "cross_encoder": ""})
             ranking.setdefault(e["key"], []).append({"mentor_id": key, "final_score": r["finalScore"]})
     if len({row["model"] for row in rows}) > 1:
         raise SystemExit("API trả về nhiều model embedding trong cùng một lần capture.")
@@ -131,7 +161,7 @@ def production_ranking(features: list[dict], model: str) -> dict[str, list[dict]
         by_mentee.setdefault(f["mentee"], []).append({
             "mentor_id": f["mentor"], "distance": 1 - float(f["similarity"]), "rating": float(f["rating"]),
             "rating_count": int(f["rating_count"]), "years_experience": int(f["years_experience"]),
-            "schedule_fit": f["availability_overlap"],
+            "schedule_fit": f["availability_overlap"], "skill_match": f["skill_match"],
             "median_response_hours": mentors[f["mentor"]]["median_response_hours"]})
     return {k: re_rank(sorted(v, key=lambda candidate: candidate["mentor_id"])) for k, v in by_mentee.items()}
 
@@ -162,6 +192,8 @@ def main(argv=None) -> int:
     parser.add_argument("--out", default=str(HERE / "out"))
     parser.add_argument("--ids", default=str(HERE / "out" / "ids.json"), help="(api) file do seed_eval.py ghi")
     parser.add_argument("--rater-sheet", type=pathlib.Path, help="đường dẫn CSV chấm độc lập")
+    parser.add_argument("--cross-encoder", nargs="?", const=DEFAULT_CROSS_ENCODER, default=None, metavar="MODEL",
+                        help=f"(offline) thêm điểm cross-encoder đối chứng; mặc định {DEFAULT_CROSS_ENCODER}")
     args = parser.parse_args(argv)
     out = pathlib.Path(args.out)
     if args.rater_sheet:
@@ -175,6 +207,10 @@ def main(argv=None) -> int:
     if args.source == "offline":
         comparison_model = MONOLINGUAL_MODEL if CURRENT_MODEL == MULTILINGUAL_MODEL else MULTILINGUAL_MODEL
         features = offline_features([CURRENT_MODEL, comparison_model])
+        if args.cross_encoder:
+            ce = cross_encoder_scores(args.cross_encoder)
+            for f in features:
+                f["cross_encoder"] = ce[(f["mentee"], f["mentor"])]
         ranking = production_ranking(features, CURRENT_MODEL)
     else:
         features, ranking = api_features(pathlib.Path(args.ids))
@@ -185,7 +221,8 @@ def main(argv=None) -> int:
     rows = []
     for e_key in sorted(ranking):
         e = mentees[e_key]
-        for rank, c in enumerate(ranking[e_key][:TOP_K], start=1):
+        # Ghi MỌI mentor cùng lĩnh vực (không chỉ top-10): biến thể khác đưa mentor khác lên top thì cặp đó vẫn có nhãn.
+        for rank, c in enumerate(ranking[e_key], start=1):
             m = mentors[c["mentor_id"]]
             r1, r2 = existing.get((e_key, m["key"]), ("", ""))
             rows.append({"mentee": e_key, "rank": rank, "mentor": m["key"], "score": c["final_score"],

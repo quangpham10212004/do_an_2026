@@ -55,21 +55,80 @@ def test_resolve_label_prefers_two_raters_then_one_then_draft():
     assert metrics.resolve_label("", "", "") == (0.0, "draft")
 
 
-def test_weighted_score_matches_production_formula():
+def test_weighted_score_matches_old_formula():
     f = {"similarity": "0.8", "rating": "4.5", "rating_count": "10", "years_experience": "20",
          "availability_overlap": "0.5", "responsiveness": "1"}
-    assert metrics.weighted_score(f, metrics.CURRENT_WEIGHTS) == pytest.approx(0.815)
-    assert metrics.weighted_score({**f, "rating_count": "2"}, metrics.CURRENT_WEIGHTS) == pytest.approx(0.785)
-    assert metrics.weighted_score({**f, "responsiveness": ""}, metrics.CURRENT_WEIGHTS) == pytest.approx(0.790)
-    assert metrics.weighted_score({**f, "responsiveness": "0"}, metrics.CURRENT_WEIGHTS) == pytest.approx(0.765)
+    assert metrics.weighted_score(f, metrics.OLD_WEIGHTS) == pytest.approx(0.815)
+    assert metrics.weighted_score({**f, "rating_count": "2"}, metrics.OLD_WEIGHTS) == pytest.approx(0.785)
+    assert metrics.weighted_score({**f, "responsiveness": ""}, metrics.OLD_WEIGHTS) == pytest.approx(0.790)
+    assert metrics.weighted_score({**f, "responsiveness": "0"}, metrics.OLD_WEIGHTS) == pytest.approx(0.765)
 
 
-def test_ablation_has_four_variants_with_language_breakdown():
+def test_weighted_score_matches_production_re_rank():
+    """CURRENT_WEIGHTS lấy từ matching-service; điểm offline phải bằng final_score của re_rank production."""
+    pytest.importorskip("asyncpg")
+    from app.services.matching_pipeline import re_rank
+    f = {"similarity": "0.8", "rating": "4.0", "rating_count": "3", "years_experience": "20",
+         "availability_overlap": "0.5", "responsiveness": "1", "skill_match": "0.5"}
+    [c] = re_rank([{"mentor_id": "x", "distance": 0.2, "rating": 4.0, "rating_count": 3, "years_experience": 20,
+                    "schedule_fit": 0.5, "skill_match": 0.5, "median_response_hours": 10}])
+    assert metrics.weighted_score(f, metrics.CURRENT_WEIGHTS) == pytest.approx(c["final_score"], abs=1e-4)
+    assert sum(metrics.CURRENT_WEIGHTS.values()) == pytest.approx(1.0)
+
+
+def test_evaluate_reports_baselines_and_subsets():
     suggestions, features = metrics.load(HERE / "out")
     result = metrics.evaluate(suggestions, features)
-    assert list(result["variants"]) == ["similarity", "similarity_rating", "similarity_rating_experience", "full"]
-    for subsets in result["variants"].values():
-        assert {name: values["n"] for name, values in subsets.items()} == {"all": 30, "vi": 17, "en": 13}
+    assert list(result["variants"]) == ["similarity", "similarity_rating", "similarity_rating_experience", "full",
+                                        "hybrid"]
+    assert set(result["baselines"]) == {"random", "bm25", "skill"}
+    sizes = result["subset_sizes"]
+    assert sizes["all"] == sizes["literal"] + sizes["hard"] == len(dataset.mentee_dicts())
+    assert sizes["hard"] == sizes["synonym"] + sizes["paraphrase"] + sizes["crosslang"]
+    assert sizes["vi"] + sizes["en"] == sizes["all"]
+    # Mọi cách xếp hạng có nội dung phải vượt baseline ngẫu nhiên
+    rnd = result["baselines"]["random"]["all"]["ndcg10"]
+    assert result["baselines"]["bm25"]["all"]["ndcg10"] > rnd
+    assert all(v["all"]["ndcg10"] > rnd for v in result["variants"].values())
+
+
+def test_paraphrase_goals_do_not_leak_skill_names():
+    """Tập paraphrase không được lộ tên/đồng nghĩa kỹ năng của mentor phù hợp nhất (nếu lộ thì từ khoá cũng làm được)."""
+    assert dataset.paraphrase_leaks() == []
+
+
+def test_mrr_hand_computed():
+    assert metrics.mrr([0, 1, 2, 2]) == pytest.approx(1 / 3)
+    assert metrics.mrr([0, 0]) == 0.0
+
+
+def test_bm25_prefers_rare_matching_terms():
+    docs = {"a": "kafka java", "b": "java java", "c": "python"}
+    s = metrics.bm25_scores("kafka", docs, list(docs.values()))
+    assert s["a"] > 0 and s["b"] == 0 and s["c"] == 0
+    s = metrics.bm25_scores("java kafka", docs, list(docs.values()))
+    assert s["a"] > s["b"] > s["c"] == 0
+
+
+def test_weighted_kappa():
+    assert metrics.weighted_kappa([0, 1, 2, 2], [0, 1, 2, 2]) == pytest.approx(1.0)
+    # Bất đồng tối đa và đối xứng: kappa âm
+    assert metrics.weighted_kappa([0, 2, 0, 2], [2, 0, 2, 0]) < 0
+    # Lệch 1 bậc bị phạt nhẹ hơn lệch 2 bậc
+    near = metrics.weighted_kappa([0, 1, 2, 1, 0, 2], [1, 1, 2, 1, 0, 2])
+    far = metrics.weighted_kappa([0, 1, 2, 1, 0, 2], [2, 1, 2, 1, 0, 2])
+    assert 0 < far < near < 1
+    assert metrics.weighted_kappa([], []) is None
+
+
+def test_merge_ratings_fills_columns_and_rejects_unknown_pairs():
+    import merge_ratings
+    rows = [{"mentee": "e01", "mentor": "b1", "rater1": "", "rater2": ""},
+            {"mentee": "e01", "mentor": "b2", "rater1": "1", "rater2": ""}]
+    assert merge_ratings.merge(rows, {"rater1": {("e01", "b1"): "2"}, "rater2": {("e01", "b2"): "0"}}) == 2
+    assert rows[0]["rater1"] == "2" and rows[1] == {"mentee": "e01", "mentor": "b2", "rater1": "1", "rater2": "0"}
+    with pytest.raises(ValueError):
+        merge_ratings.merge(rows, {"rater1": {("e99", "b1"): "2"}})
 
 
 def test_rank_by_orders_by_score_with_deterministic_ties():

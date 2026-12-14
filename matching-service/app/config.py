@@ -32,12 +32,15 @@ INDEX_SYNC_ENABLED = os.getenv("INDEX_SYNC_ENABLED", "true").lower() == "true"
 INDEX_SYNC_INTERVAL = float(os.getenv("INDEX_SYNC_INTERVAL", "60"))  # giây
 INDEX_SYNC_BATCH = int(os.getenv("INDEX_SYNC_BATCH", "200"))  # số hồ sơ embed lại mỗi vòng
 
-# US-35 (PRD-MATCH-3) — trọng số xếp hạng: similarity, rating, kinh nghiệm, độ khớp lịch, tốc độ phản hồi.
-# Mặc định theo PRD (0.6 / 0.15 / 0.1 / 0.1 / 0.05); đổi bằng biến môi trường, không cần sửa code.
+# US-35 (PRD-MATCH-3) — trọng số re-rank: semantic similarity, khớp kỹ năng (hybrid lexical), rating, kinh nghiệm,
+# độ khớp lịch, tốc độ phản hồi. Mặc định = nghiệm của tối ưu có ràng buộc + kiểm chứng chéo
+# (scripts/eval/matching/optimize.py → out/optimize.md), thay cho bộ đặt tay cũ 0.6/0.15/0.1/0.1/0.05 (bộ cũ làm
+# NDCG@10 thấp hơn hẳn xếp hạng chỉ bằng similarity: 0.643 so với 0.831 trên bộ đánh giá 56 mentee × 79 mentor). Đổi bằng biến môi trường.
 MATCH_WEIGHT_SIMILARITY = float(os.getenv("MATCH_WEIGHT_SIMILARITY", "0.6"))
-MATCH_WEIGHT_RATING = float(os.getenv("MATCH_WEIGHT_RATING", "0.15"))
-MATCH_WEIGHT_EXPERIENCE = float(os.getenv("MATCH_WEIGHT_EXPERIENCE", "0.1"))
-MATCH_WEIGHT_SCHEDULE = float(os.getenv("MATCH_WEIGHT_SCHEDULE", "0.1"))
+MATCH_WEIGHT_SKILL = float(os.getenv("MATCH_WEIGHT_SKILL", "0.225"))
+MATCH_WEIGHT_RATING = float(os.getenv("MATCH_WEIGHT_RATING", "0.075"))
+MATCH_WEIGHT_EXPERIENCE = float(os.getenv("MATCH_WEIGHT_EXPERIENCE", "0.025"))
+MATCH_WEIGHT_SCHEDULE = float(os.getenv("MATCH_WEIGHT_SCHEDULE", "0.025"))
 MATCH_WEIGHT_RESPONSIVENESS = float(os.getenv("MATCH_WEIGHT_RESPONSIVENESS", "0.05"))
 # Chế độ chuyển ngách: phần trọng số dành cho tín hiệu "mentor từng chuyển đúng hướng" — lấy bớt từ similarity
 # (tổng vẫn 1,00) nên không cần nằm trong kiểm tra tổng ở weight_errors().
@@ -51,7 +54,7 @@ def is_prod() -> bool:
     return APP_ENV == "prod"
 
 
-# G2 (docs/design-ai-matching-spec.md D-tổng trọng số) — finalScore chỉ có nghĩa khi 5 trọng số
+# G2 (docs/design-ai-matching-spec.md D-tổng trọng số) — finalScore chỉ có nghĩa khi 6 trọng số
 # cộng lại đúng 1,00; sai lệch (vd. đặt biến môi trường thiếu cẩn thận) làm điểm vượt khỏi [0, 1]
 # mà không ai nhận ra. Kiểm tra lúc khởi động, không tự chuẩn hoá — người đặt biến môi trường cần
 # biết ngay khi tổng sai, không phải lặng lẽ sửa giúp.
@@ -62,6 +65,7 @@ def weight_errors() -> list[str]:
     """Tên các biến MATCH_WEIGHT_* khi tổng của chúng lệch 1,00 quá _WEIGHT_TOLERANCE (rỗng = an toàn)."""
     weights = {
         "MATCH_WEIGHT_SIMILARITY": MATCH_WEIGHT_SIMILARITY,
+        "MATCH_WEIGHT_SKILL": MATCH_WEIGHT_SKILL,
         "MATCH_WEIGHT_RATING": MATCH_WEIGHT_RATING,
         "MATCH_WEIGHT_EXPERIENCE": MATCH_WEIGHT_EXPERIENCE,
         "MATCH_WEIGHT_SCHEDULE": MATCH_WEIGHT_SCHEDULE,

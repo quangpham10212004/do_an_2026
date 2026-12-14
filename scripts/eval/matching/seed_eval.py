@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-US-26 — seed bộ dữ liệu đánh giá (dataset.py: 37 mentor, 30 mentee) vào hệ thống đang chạy để chụp gợi ý từ API
+US-26 — seed bộ dữ liệu đánh giá (dataset.py: 79 mentor, 30 mentee) vào hệ thống đang chạy để chụp gợi ý từ API
 thật (`capture.py --source api`). Seed riêng thay vì mở rộng seed_demo.py để không làm rối dữ liệu demo.
 
 Mentor được duyệt nhanh bằng endpoint nội bộ (như seed_demo.py) và nhận rating/số lượt đánh giá của bộ dữ liệu qua

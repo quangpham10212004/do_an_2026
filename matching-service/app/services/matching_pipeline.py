@@ -7,8 +7,10 @@ Pipeline AI Matching mentor-mentee (FR-4.3 → FR-4.6, US-17 PRD-MATCH-1/2):
                            loại phiên, rating — match_filters.py)
     2. Top-K retrieval   : CHỈ trong các mentor đó, lấy K mentor có vector gần mentee nhất
                            (cosine, pgvector <=>) trong matching_db
-    3. Re-rank           : điểm cuối = 0.6·similarity + 0.15·rating/5 + 0.1·kinh nghiệm + 0.1·scheduleFit
-                           + 0.05·responsiveness (US-35, PRD-MATCH-3; trọng số cấu hình được — config.py).
+    3. Re-rank (hybrid)  : điểm cuối = 0.6·similarity + 0.225·skillMatch + 0.075·rating/5 + 0.025·kinh nghiệm
+                           + 0.025·scheduleFit + 0.05·responsiveness (US-35, PRD-MATCH-3). skillMatch = khớp kỹ năng
+                           (từ khoá + bảng đồng nghĩa Việt–Anh, skill_match.py) bổ sung cho semantic similarity. Trọng số là nghiệm của tối ưu có ràng buộc +
+                           kiểm chứng chéo (scripts/eval/matching/optimize.py), cấu hình được — config.py.
                            Mentor < 3 đánh giá dùng trung vị rating nền tảng (PRD-MATCH-4, ranking_signals.py)
     4. Explain           : sinh lý do đề xuất để kết quả không phải "hộp đen" (NFR-6)
 
@@ -23,7 +25,6 @@ vector nào phải truyền qua mạng.
 Các hàm thuần (re_rank, explain, match_filters.*) không truy cập DB để test độc lập.
 """
 import asyncio
-import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -38,21 +39,25 @@ from app.services import feedback_service
 from app.services import index_service
 from app.services import match_filters
 from app.services import ranking_signals as signals
+from app.services import skill_match
 from app.services.match_filters import MatchFilters
 
 # K mặc định: số mentor hợp lệ gần nhất về vector được đưa vào re-rank (re-rank cộng thêm rating và
 # kinh nghiệm nên lấy dư so với limit).
 DEFAULT_K = 50
 
-# Trọng số re-rank (US-35, PRD-MATCH-3) — lý do lựa chọn ở docs/ai-features.md: độ tương đồng nội dung vẫn là
-# tín hiệu chính; rating, kinh nghiệm, độ khớp lịch rảnh và tốc độ phản hồi phân định các mentor tương đồng gần nhau.
+# Trọng số re-rank (US-35, PRD-MATCH-3) — lý do lựa chọn ở docs/ai-features.md: nội dung (semantic similarity +
+# khớp kỹ năng) là phần chính; rating, kinh nghiệm, độ khớp lịch rảnh và tốc độ phản hồi phân định các mentor tương
+# đồng gần nhau. Giá trị chọn bằng scripts/eval/matching/optimize.py.
 WEIGHT_SIMILARITY = config.MATCH_WEIGHT_SIMILARITY
+WEIGHT_SKILL = config.MATCH_WEIGHT_SKILL
 WEIGHT_RATING = config.MATCH_WEIGHT_RATING
 WEIGHT_EXPERIENCE = config.MATCH_WEIGHT_EXPERIENCE
 WEIGHT_SCHEDULE = config.MATCH_WEIGHT_SCHEDULE
 WEIGHT_RESPONSIVENESS = config.MATCH_WEIGHT_RESPONSIVENESS
 WEIGHTS = {
     "similarity": WEIGHT_SIMILARITY,
+    "skillMatch": WEIGHT_SKILL,
     "rating": WEIGHT_RATING,
     "experience": WEIGHT_EXPERIENCE,
     "scheduleFit": WEIGHT_SCHEDULE,
@@ -316,20 +321,22 @@ async def rank_by_similarity(mentee_id: str, mentor_ids: list, k: int, query_vec
 
 def re_rank(candidates: list[dict], platform_median: float | None = None, weights: dict | None = None) -> list[dict]:
     """
-    Điểm cuối (US-35) = Σ trọng số × tín hiệu ∈ [0, 1]. Ứng viên thiếu schedule_fit (vd. script đánh giá offline)
-    tính 0; thiếu median_response_hours tính responsiveness trung tính 0.5. score_parts = phần đóng góp của từng tín
-    hiệu (cộng lại = final_score) để giao diện giải thích điểm.
+    Điểm cuối (US-35) = Σ trọng số × tín hiệu ∈ [0, 1]. Ứng viên thiếu schedule_fit / skill_match (vd. script đánh
+    giá offline) tính 0; thiếu median_response_hours tính responsiveness trung tính 0.5. score_parts = phần đóng góp
+    của từng tín hiệu (cộng lại = final_score) để giao diện giải thích điểm.
     """
     w = weights or WEIGHTS
     for c in candidates:
         # Với vector đã chuẩn hoá, cosine distance ∈ [0, 2]; kẹp similarity về [0, 1]
         similarity = max(0.0, min(1.0, 1 - float(c["distance"])))
+        skill = max(0.0, min(1.0, float(c.get("skill_match") or 0.0)))
         rating = signals.effective_rating(c.get("rating"), c.get("rating_count", 0), platform_median)
         experience_norm = min(max(c.get("years_experience") or 0, 0) / MAX_YEARS_EXPERIENCE_NORM, 1.0)
         fit = float(c.get("schedule_fit") or 0.0)
         responsive = signals.responsiveness(c.get("median_response_hours"))
         parts = {
             "similarity": w["similarity"] * similarity,
+            "skillMatch": w.get("skillMatch", 0.0) * skill,
             "rating": w["rating"] * (rating / 5),
             "experience": w["experience"] * experience_norm,
             "scheduleFit": w.get("scheduleFit", 0.0) * fit,
@@ -338,6 +345,7 @@ def re_rank(candidates: list[dict], platform_median: float | None = None, weight
         if "transition" in w:
             parts["transition"] = w["transition"] * float(c.get("transition_fit") or 0.0)
         c["similarity_score"] = round(similarity, 4)
+        c["skill_match"] = round(skill, 4)
         c["rating_used"] = round(rating, 2)
         c["new_mentor"] = signals.is_new_mentor(c.get("rating_count", 0))
         c["schedule_fit"] = round(fit, 4)
@@ -392,22 +400,24 @@ async def schedule_inputs(mentor_ids: list, now: datetime) -> tuple[dict, dict]:
 
 
 def _contains_term(text: str, term: str) -> bool:
-    pattern = r"(?<![\w])" + re.escape(term.lower()) + r"(?![\w])"
-    return re.search(pattern, text.lower()) is not None
+    return signals.contains_term(text, term)
 
 
 def explain(candidate: dict, mentee: dict) -> tuple[list[str], list[str]]:
     """FR-4.6 — sinh lý do đề xuất dễ hiểu. Trả về (reasons, matched_skills)."""
     mentor_skills: list[str] = list(candidate.get("skills") or [])
-    mentee_skills = {s.lower() for s in (mentee.get("skills") or [])}
+    # So theo mã chuẩn (skill_match.canonical) để "ReactJS" của mentor khớp "React" của mentee, "k8s" khớp "Kubernetes".
+    mentee_skills = {skill_match.canonical(s) for s in (mentee.get("skills") or [])}
     goal = mentee.get("goal") or ""
+    goal_terms = skill_match.terms_in_text(goal)
 
-    learning = {s.lower() for s in (mentee.get("learning_skills") or [])}
+    learning = {skill_match.canonical(s) for s in (mentee.get("learning_skills") or [])}
 
-    matched = [s for s in mentor_skills if s.lower() in mentee_skills]
+    matched = [s for s in mentor_skills if skill_match.canonical(s) in mentee_skills]
     # Kỹ năng mentee muốn HỌC mà mentor có: tín hiệu mạnh hơn "cùng biết" vì chính là thứ mentee tìm mentor để học.
-    teaches = [s for s in mentor_skills if s not in matched and s.lower() in learning]
-    goal_hits = [s for s in mentor_skills if s not in matched and s not in teaches and goal and _contains_term(goal, s)]
+    teaches = [s for s in mentor_skills if s not in matched and skill_match.canonical(s) in learning]
+    goal_hits = [s for s in mentor_skills if s not in matched and s not in teaches and goal
+                 and (skill_match.canonical(s) in goal_terms or _contains_term(goal, s))]
     matched_skills = matched + teaches + goal_hits
 
     reasons: list[str] = []
@@ -500,6 +510,15 @@ async def _retrieve_and_rank(mentee: dict, pool: list[dict], k: int, platform_me
     t1 = time.perf_counter()
     now = datetime.now(timezone.utc)
     availability, blocked = await schedule_inputs([r["mentor_id"] for r in nearest], now)
+    # Lượt tìm lĩnh vực phụ có kỹ năng/mục tiêu riêng: khớp kỹ năng và lời giải thích đối chiếu đúng với những gì đã đưa
+    # vào truy vấn (query_text), không lấy kỹ năng của lĩnh vực chính; kỹ năng "muốn học" thuộc lĩnh vực chính nên bỏ qua.
+    explain_mentee = mentee
+    if intent is not None and intent.skills:
+        explain_mentee = {**mentee, "skills": list(intent.skills), "learning_skills": None,
+                          "goal": intent.goal_text or mentee.get("goal")}
+    elif switch:
+        explain_mentee = {**mentee, "goal": intent.goal_text or mentee.get("goal")}
+    wanted = skill_match.wanted_skills(explain_mentee)
     candidates = []
     for r in nearest:
         c = dict(by_id[r["mentor_id"]])
@@ -509,16 +528,11 @@ async def _retrieve_and_rank(mentee: dict, pool: list[dict], k: int, platform_me
             d.lower() for d in (c.get("previous_domains") or [])] else 0.0
         c["schedule_fit"] = signals.schedule_fit(now, mentee, c.get("timezone"), availability.get(r["mentor_id"], []),
                                                  blocked.get(r["mentor_id"], []))
+        c["skill_match"], _ = skill_match.skill_match(explain_mentee, c.get("skills"), wanted)
         candidates.append(c)
     ranked = re_rank(candidates, platform_median, switch_weights() if switch else None)
     t2 = time.perf_counter()
     reason_count = 0
-    # Lượt tìm lĩnh vực phụ có kỹ năng/mục tiêu riêng: lời giải thích đối chiếu đúng với những gì đã đưa vào truy vấn
-    # (query_text), không lấy kỹ năng của lĩnh vực chính; kỹ năng "muốn học" thuộc lĩnh vực chính nên bỏ qua.
-    explain_mentee = mentee
-    if intent is not None and intent.skills:
-        explain_mentee = {**mentee, "skills": list(intent.skills), "learning_skills": None,
-                          "goal": intent.goal_text or mentee.get("goal")}
     for c in ranked:
         c["reasons"], c["matched_skills"] = explain(c, explain_mentee)
         reason_count += len(c["reasons"])

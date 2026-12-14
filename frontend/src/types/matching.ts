@@ -17,6 +17,8 @@ export interface RankedMentor {
   reasons: string[];
   /** US-35 — tỉ lệ khung giờ mong muốn của mentee (14 ngày tới) trùng lịch rảnh mentor, 0–1. */
   scheduleFit: number;
+  /** Hybrid re-ranking — độ khớp kỹ năng mentor với kỹ năng bạn muốn học / nêu trong mục tiêu, 0–1. */
+  skillMatch: number;
   /** 1 = phản hồi ≤ 24 giờ, 0.5 = ≤ 72 giờ hoặc chưa có dữ liệu, 0 = chậm hơn. */
   responsiveness: number;
   medianResponseHours: number | null;
@@ -40,6 +42,8 @@ export type ExclusionReason = "notVerified" | "unavailable" | "noSchedule" | "fu
 
 export interface PipelineWeights {
   similarity: number;
+  /** Hybrid re-ranking: khớp kỹ năng dạng từ khoá. */
+  skillMatch: number;
   rating: number;
   experience: number;
   /** US-35 */

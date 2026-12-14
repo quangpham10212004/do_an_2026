@@ -102,12 +102,12 @@ def test_matching_returns_camel_case_contract(client, fake_pipeline):
     m = body["mentors"][0]
     assert {"mentorId", "displayName", "similarityScore", "finalScore", "yearsExperience", "reasons", "matchedSkills"} <= m.keys()
     assert body["pipeline"]["excluded"] == {"notVerified": 4}
-    # US-35 — trọng số mới theo PRD-MATCH-3
-    assert body["pipeline"]["weights"] == {"similarity": 0.6, "rating": 0.15, "experience": 0.1,
-                                           "scheduleFit": 0.1, "responsiveness": 0.05}
+    # US-35 — trọng số hybrid re-rank chọn bằng scripts/eval/matching/optimize.py
+    assert body["pipeline"]["weights"] == {"similarity": 0.6, "skillMatch": 0.225, "rating": 0.075, "experience": 0.025,
+                                           "scheduleFit": 0.025, "responsiveness": 0.05}
     # US-36 — danh sách được ghi nhật ký, impressionId trả về cho phản hồi "Không phù hợp"
     assert body["impressionId"] == "0f0f0f0f-0000-4000-8000-000000000abc"
-    assert {"scheduleFit", "responsiveness", "newMentor", "scoreParts"} <= m.keys()
+    assert {"scheduleFit", "skillMatch", "responsiveness", "newMentor", "scoreParts"} <= m.keys()
 
 
 def test_matching_echoes_effective_filters_and_excluded_by(client, fake_pipeline):
@@ -333,10 +333,12 @@ def test_weight_errors_default_sums_to_one():
 
 def test_weight_errors_rejects_wrong_total(monkeypatch):
     """G2 — tổng MATCH_WEIGHT_* lệch 1,00 thì bị báo lỗi, dù không ở prod."""
-    monkeypatch.setattr(config, "MATCH_WEIGHT_SIMILARITY", 0.7)  # tổng thành 1.1
+    monkeypatch.setattr(config, "MATCH_WEIGHT_SIMILARITY", 0.7)  # 0.6 → 0.7: tổng thành 1.1
     problems = config.weight_errors()
     assert any("MATCH_WEIGHT_SIMILARITY=0.7" in p for p in problems)
-    assert any(p.startswith("tổng=1.1") for p in problems)
+    assert any("MATCH_WEIGHT_SKILL=0.225" in p for p in problems)
+    totals = [float(p.split("=", 1)[1]) for p in problems if p.startswith("tổng=")]
+    assert totals == [pytest.approx(1.1)]
 
 
 def test_weight_errors_blocks_startup(monkeypatch):
