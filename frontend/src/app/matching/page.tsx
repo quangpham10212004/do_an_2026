@@ -426,6 +426,11 @@ function Matching({ user }: { user: SessionUser }) {
         <IntentBar key={chosen} value={intent} domains={domains} busy={busy} onOtherDomain={setOtherDomain}
           onChange={(next) => { setOtherDomain(null); search(lastFilters.current, next); }} />
       )}
+      {data?.intent.mode !== "SWITCH" && data?.intent.goalText && (
+        <Alert tone="info">
+          Đang xếp hạng theo nhu cầu bạn vừa nhập: <b>“{data.intent.goalText}”</b>, kết hợp kỹ năng trong hồ sơ.
+        </Alert>
+      )}
       {data?.intent.mode === "SWITCH" && data.intent.targetDomain && (
         <Alert tone="info">
           Đang tìm mentor <b>{domainLabel(data.intent.targetDomain)}</b> bằng kỹ năng và mục tiêu riêng của lĩnh vực này

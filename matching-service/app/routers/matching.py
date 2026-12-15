@@ -113,7 +113,8 @@ async def get_matches(
     # Lĩnh vực phải nằm trong hồ sơ mentee; pipeline kiểm tra và đổi thành CURRENT (lĩnh vực chính) hoặc SWITCH (lĩnh vực phụ).
     match_intent = pipeline.MatchIntent(
         mode="SWITCH" if chosen else "CURRENT", target_domain=chosen,
-        goal_text=(goalText or "").strip() or None if chosen else None,
+        # Câu mentee gõ ở ô "Bạn muốn học gì lúc này?" dùng cho MỌI lượt tìm, kể cả lĩnh vực chính.
+        goal_text=(goalText or "").strip() or None,
     )
     requested = {
         match_filters.MAX_RATE: maxRate,

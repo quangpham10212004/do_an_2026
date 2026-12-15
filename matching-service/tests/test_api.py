@@ -167,6 +167,16 @@ def test_switch_intent_reaches_pipeline_and_is_echoed(client, fake_pipeline):
     assert body["pipeline"]["weights"]["transition"] > 0
 
 
+def test_goal_text_reaches_pipeline_for_primary_domain(client, fake_pipeline):
+    """Ô "Bạn muốn học gì lúc này?" không chọn lĩnh vực phụ: câu nhập vẫn tới pipeline (trước đây bị bỏ)."""
+    res = client.get(f"/api/matching/mentors?menteeId={MENTEE_ID}&goalText=luyện phỏng vấn Java",
+                     headers={"Authorization": f"Bearer {token(MENTEE_ID, 'MENTEE')}"})
+    assert res.status_code == 200
+    sent = fake_pipeline[-1]["intent"]
+    assert not sent.is_switch and sent.goal_text == "luyện phỏng vấn Java" and sent.custom_query
+    assert fake_pipeline[-1]["domain"] is None
+
+
 def test_domain_param_is_passed_to_pipeline(client, fake_pipeline):
     res = client.get(f"/api/matching/mentors?menteeId={MENTEE_ID}&domain=DevOps",
                      headers={"Authorization": f"Bearer {token(MENTEE_ID, 'MENTEE')}"})

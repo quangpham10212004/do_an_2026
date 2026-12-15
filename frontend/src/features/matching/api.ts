@@ -35,10 +35,9 @@ export const matchingApi = {
     p.set("limit", String(limit));
     p.set("useProfileDefaults", String(useProfileDefaults));
     // Lĩnh vực mentee chọn trong hồ sơ (chính hoặc phụ); bỏ trống = lĩnh vực chính.
-    if (intent?.targetDomain) {
-      p.set("domain", intent.targetDomain);
-      if (intent.goalText) p.set("goalText", intent.goalText);
-    }
+    if (intent?.targetDomain) p.set("domain", intent.targetDomain);
+    // Nhu cầu mentee gõ ở ô "Bạn muốn học gì lúc này?": gửi cho mọi lượt tìm, kể cả lĩnh vực chính.
+    if (intent?.goalText) p.set("goalText", intent.goalText);
     return api<MatchResult>(`/api/matching/mentors?${p.toString()}`);
   },
   // US-36 — "Không phù hợp": ẩn mentor 30 ngày

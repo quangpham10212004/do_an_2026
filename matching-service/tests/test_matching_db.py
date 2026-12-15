@@ -425,6 +425,27 @@ async def test_current_intent_has_no_transition_signal(conn):
     assert result["stats"]["stages"]["retrieve"]["query_text"] is None
 
 
+async def test_goal_text_steers_ranking_in_primary_domain(conn):
+    """
+    Lĩnh vực chính + câu mentee vừa gõ: vector truy vấn dựng từ hồ sơ với mục tiêu là câu nhập (không dùng vector hồ sơ
+    đã lập chỉ mục), nên đổi câu nhập làm đổi thứ hạng; không có tín hiệu transition vì không chuyển ngách.
+    """
+    kafka = await add_mentor(conn, bio="Chuyên gia Kafka, xử lý luồng sự kiện và hệ thống phân tán")
+    react = await add_mentor(conn, bio="Chuyên gia giao diện React, Next.js và CSS cho frontend")
+    mentee = await add_mentee(conn)
+    await index_service.reconcile(batch=500)
+
+    intent = matching_pipeline.MatchIntent(goal_text="Muốn làm giao diện web bằng React và Next.js")
+    result = await matching_pipeline.match_mentors_for_mentee(mentee, limit=5, intent=intent)
+
+    assert ids(result) == {kafka, react}
+    assert str(result["mentors"][0]["mentor_id"]) == react
+    assert "transition" not in result["mentors"][0]["score_parts"]
+    query = result["stats"]["stages"]["retrieve"]["query_text"]
+    assert "Domain: backend" in query and "Muốn làm giao diện web bằng React" in query
+    assert not result["intent"].is_switch and result["intent"].goal_text
+
+
 async def test_over_budget_mentors_come_last_not_dropped(conn):
     """
     C11 — vượt ngân sách không còn là lý do loại: mentor trong ngân sách đứng đầu (dù sát mentee kém hơn), mentor vượt

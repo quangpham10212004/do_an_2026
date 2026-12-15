@@ -84,6 +84,11 @@ class MatchIntent:
     def is_switch(self) -> bool:
         return self.mode == INTENT_SWITCH and bool(self.target_domain)
 
+    @property
+    def custom_query(self) -> bool:
+        """Vector truy vấn phải dựng riêng (lĩnh vực phụ, hoặc mentee vừa gõ nhu cầu), không dùng vector hồ sơ đã lập chỉ mục."""
+        return self.is_switch or bool(self.goal_text)
+
 
 def switch_weights() -> dict:
     """Trọng số chế độ chuyển ngách: tách TRANSITION khỏi similarity để tổng vẫn bằng 1,00."""
@@ -94,7 +99,7 @@ def switch_weights() -> dict:
 def query_text(mentee: dict, intent: MatchIntent) -> str:
     """Văn bản đưa vào embedding làm truy vấn: mục tiêu mới + kỹ năng nền, cùng cấu trúc với hồ sơ mentee."""
     return profile_text.normalize_mentee({
-        "domain": intent.target_domain,
+        "domain": intent.target_domain or mentee.get("domain"),
         "skills": list(intent.skills) or mentee.get("skills"),
         # Kỹ năng muốn học thuộc lĩnh vực chính; lĩnh vực phụ đã có kỹ năng riêng nên không trộn vào.
         "learning_skills": None if intent.skills else mentee.get("learning_skills"),
@@ -162,7 +167,8 @@ def resolve_intent(mentee: dict, domain: str | None, intent: MatchIntent | None 
     wanted = (domain or (intent.target_domain if intent is not None and intent.is_switch else None) or "").strip().lower()
     primary = (mentee.get("domain") or "").strip().lower()
     if not wanted or wanted == primary:
-        return MatchIntent()
+        # Lĩnh vực chính: vẫn giữ câu nhu cầu mentee vừa gõ (nếu có) để dựng vector truy vấn.
+        return MatchIntent(goal_text=intent.goal_text if intent is not None else None)
     extras = {(e["domain"] or "").lower(): e for e in mentee.get("extra_domains") or []}
     extra = extras.get(wanted)
     if extra is None:
@@ -501,7 +507,7 @@ async def _retrieve_and_rank(mentee: dict, pool: list[dict], k: int, platform_me
     t0 = time.perf_counter()
     switch = intent is not None and intent.is_switch
     query_vector = None
-    if switch:
+    if intent is not None and intent.custom_query:
         text = query_text(mentee, intent)
         t["query_text"] = text
         query_vector = await asyncio.to_thread(index_service.embed_text, text)
@@ -516,7 +522,7 @@ async def _retrieve_and_rank(mentee: dict, pool: list[dict], k: int, platform_me
     if intent is not None and intent.skills:
         explain_mentee = {**mentee, "skills": list(intent.skills), "learning_skills": None,
                           "goal": intent.goal_text or mentee.get("goal")}
-    elif switch:
+    elif intent is not None and intent.custom_query:
         explain_mentee = {**mentee, "goal": intent.goal_text or mentee.get("goal")}
     wanted = skill_match.wanted_skills(explain_mentee)
     candidates = []
