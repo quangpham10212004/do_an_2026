@@ -42,7 +42,7 @@ app:
   security:
     jwt-secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789-abcdefghijklmnopqrstuvwxyz}
     internal-api-key: ${INTERNAL_API_KEY:dev-internal-key}
-    public-paths: ""
+    public-paths: "/api/mentoring/mentors/completed-counts"   # số phiên đã hoàn thành, hiện cho cả khách
   # US-46 (NFR-10)
   rate-limit:
     messages-per-minute: ${MESSAGE_RATE_LIMIT_PER_MINUTE:30}
@@ -88,7 +88,7 @@ app:
     expire-interval: PT1M
   requests:                        # US-14 / US-15 — yêu cầu mentoring
     max-pending: 3                  # mỗi mentee tối đa 3 yêu cầu PENDING (409 TOO_MANY_PENDING_REQUESTS)
-    expire-after: ${REQUEST_EXPIRE_AFTER:PT24H}   # PENDING không được mentor phản hồi sau 24 giờ → EXPIRED (bản chốt v2.0 §5)
+    expire-after: ${REQUEST_EXPIRE_AFTER:PT72H}   # PENDING không được mentor phản hồi sau 24 giờ → EXPIRED (bản chốt v2.0 §5)
     expire-interval: PT5M           # chu kỳ job hết hạn yêu cầu
     inactivity-warn-after: P30D     # US-31 — ACCEPTED không có phiên 30 ngày → nhắc "Bạn có muốn tiếp tục?"
     inactivity-end-after: P7D       # ... thêm 7 ngày vẫn không có phiên mới → ENDED (INACTIVE, SYSTEM)

@@ -333,20 +333,20 @@ def us14(ctx):
 
 
 def us15(ctx):
-    print("US-15 — Yêu cầu hết hạn sau 24 giờ")
+    print("US-15 — Yêu cầu hết hạn sau 72 giờ")
     mentor = approved_mentor(ctx["admin"]["accessToken"], "expiry", 150000)
     accepted_mentee(mentor, "expiry-active")   # mentor có 1 mentee đang hướng dẫn
     before = call("GET", f"{PROFILE}/internal/mentor/{mentor['userId']}", internal=True)["activeMenteeCount"]
     me = mentee_with_profile("expiry")
     r = send_request(me, mentor)
-    dev(f"requests/{r['id']}/shift", {"createdHoursAgo": 23})
+    dev(f"requests/{r['id']}/shift", {"createdHoursAgo": 71})
     dev("jobs/request-expiry")
     mine = {x["id"]: x for x in call("GET", f"{MENTORING}/api/mentoring/requests", token=me["accessToken"])}
-    check("US-15", "PENDING 23 giờ → vẫn PENDING", mine[r["id"]]["status"] == "PENDING", mine[r["id"]]["status"])
-    dev(f"requests/{r['id']}/shift", {"createdHoursAgo": 25})
+    check("US-15", "PENDING 71 giờ → vẫn PENDING", mine[r["id"]]["status"] == "PENDING", mine[r["id"]]["status"])
+    dev(f"requests/{r['id']}/shift", {"createdHoursAgo": 73})
     dev("jobs/request-expiry")
     mine = {x["id"]: x for x in call("GET", f"{MENTORING}/api/mentoring/requests", token=me["accessToken"])}
-    check("US-15", "PENDING quá 24 giờ không phản hồi → EXPIRED (kèm expiredAt)",
+    check("US-15", "PENDING quá 72 giờ không phản hồi → EXPIRED (kèm expiredAt)",
           mine[r["id"]]["status"] == "EXPIRED" and mine[r["id"]]["expiredAt"], mine[r["id"]])
     after = call("GET", f"{PROFILE}/internal/mentor/{mentor['userId']}", internal=True)["activeMenteeCount"]
     check("US-15", "active_mentee_count của mentor không đổi", before == after == 1, (before, after))

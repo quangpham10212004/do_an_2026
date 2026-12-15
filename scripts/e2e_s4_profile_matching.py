@@ -133,9 +133,9 @@ def us35():
     res = matches(c["mentee"])
     by = {m["mentorId"]: m for m in res["mentors"]}
     ev, mo, ra = (by.get(c[k]["userId"]) for k in ("evening", "morning", "rated"))
-    check("US-35", "Trọng số theo PRD: 0.6/0.15/0.1/0.1/0.05",
-          res["pipeline"]["weights"] == {"similarity": 0.6, "rating": 0.15, "experience": 0.1, "scheduleFit": 0.1,
-                                         "responsiveness": 0.05}, res["pipeline"]["weights"])
+    check("US-35", "Trọng số mặc định đã tối ưu: 0.6/0.225/0.075/0.025/0.025/0.05",
+          res["pipeline"]["weights"] == {"similarity": 0.6, "skillMatch": 0.225, "rating": 0.075, "experience": 0.025,
+                                         "scheduleFit": 0.025, "responsiveness": 0.05}, res["pipeline"]["weights"])
     check("US-35", "Đủ 3 mentor trong kết quả", ev and mo and ra)
     if not (ev and mo and ra):
         return

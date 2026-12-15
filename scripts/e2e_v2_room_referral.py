@@ -76,6 +76,12 @@ def mentee_with_request(mentor, name, funds=2_000_000):
     return me
 
 
+def referral_vouchers(token):
+    """Số voucher giới thiệu 30.000đ đang dùng được (thưởng giới thiệu là voucher, không cộng vào ví)."""
+    rows = call("GET", f"{PAYMENT}/api/payment/vouchers/me", token=token)
+    return sum(1 for v in rows if v["status"] == "ACTIVE" and float(v["amount"]) == 30000)
+
+
 def book(me, mentor, start, referral=None):
     body = {"menteeId": me["userId"], "mentorId": mentor["userId"], "scheduledAt": start.isoformat(), "durationMinutes": 60,
             "sessionType": "CODE_REVIEW", "agenda": AGENDA}
@@ -241,14 +247,15 @@ def main():
     paydev("jobs/referral-eval")
     ov = call("GET", f"{PAYMENT}/api/payment/referrals/me", token=owner["accessToken"])
     check("Chưa đủ 7 ngày → vẫn REGISTERED, chưa thưởng", any(r["sessionId"] == sr["id"] and r["status"] == "REGISTERED" for r in ov["referrals"]) and float(wallet(owner)["promo"]) == promo_before)
+    vouchers_before = referral_vouchers(owner["accessToken"])
     paydev(f"earnings/{sr['id']}/age", {"days": 8})
     paydev("jobs/referral-eval")
     ov = call("GET", f"{PAYMENT}/api/payment/referrals/me", token=owner["accessToken"])
     row = next(r for r in ov["referrals"] if r["sessionId"] == sr["id"])
-    check("Sau 7 ngày không hoàn tiền → QUALIFIED, +30.000 khuyến mãi", row["status"] == "QUALIFIED" and float(row["rewardAmount"]) == 30000
-          and float(wallet(owner)["promo"]) == promo_before + 30000, (row["status"], wallet(owner)["promo"]))
+    check("Sau 7 ngày không hoàn tiền → QUALIFIED, nhận voucher 30.000đ", row["status"] == "QUALIFIED" and float(row["rewardAmount"]) == 30000
+          and referral_vouchers(owner["accessToken"]) == vouchers_before + 1, (row["status"], referral_vouchers(owner["accessToken"])))
     paydev("jobs/referral-eval")
-    check("Chạy lại job không thưởng hai lần", float(wallet(owner)["promo"]) == promo_before + 30000)
+    check("Chạy lại job không thưởng hai lần", referral_vouchers(owner["accessToken"]) == vouchers_before + 1)
 
     # buổi bị hoàn tiền trong 7 ngày → huỷ thưởng
     owner2 = mentee_with_request(mentor, "owner2")

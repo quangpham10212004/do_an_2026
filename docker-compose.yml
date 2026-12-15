@@ -115,8 +115,9 @@ services:
   # ---------- Object storage ----------
   # Console quản trị: http://localhost:9001 (minioadmin / minioadmin). Một bucket, tách theo prefix:
   # cv/ · verification/ (video phỏng vấn, tự xoá sau 61 ngày) · avatars/ · attachments/ · blog-covers/
+  # Image minio/minio, minio/mc không còn kéo được trên Docker Hub; dùng bản fork cộng đồng pgsty (cùng API, có sẵn mc).
   minio:
-    image: minio/minio:RELEASE.2024-10-13T13-34-11Z
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
@@ -131,7 +132,7 @@ services:
       retries: 20
 
   minio-init:
-    image: minio/mc:RELEASE.2024-10-08T09-37-26Z
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
     depends_on:
       minio: { condition: service_healthy }
     environment:
@@ -381,9 +382,10 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       # Rate limit: request/phút mỗi IP và mỗi user (authenticated)
-      RATE_LIMIT_IP_RPS: ${RATE_LIMIT_IP_RPS:-60}
+      RATE_LIMIT_IP_RPS: ${RATE_LIMIT_IP_RPS:-600}
+      GATEWAY_PROXY_SECRET: ${GATEWAY_PROXY_SECRET:-dev-proxy-secret}
       RATE_LIMIT_IP_WINDOW: ${RATE_LIMIT_IP_WINDOW:-60}
-      RATE_LIMIT_USER_RPS: ${RATE_LIMIT_USER_RPS:-120}
+      RATE_LIMIT_USER_RPS: ${RATE_LIMIT_USER_RPS:-300}
       RATE_LIMIT_USER_WINDOW: ${RATE_LIMIT_USER_WINDOW:-60}
       # Circuit breaker
       CB_FAILURE_THRESHOLD: ${CB_FAILURE_THRESHOLD:-5}
@@ -411,6 +413,9 @@ services:
     environment:
       # Frontend gọi gateway thay vì gọi thẳng từng service
       GATEWAY_URL: http://gateway-service:8080
+      GATEWAY_PROXY_SECRET: ${GATEWAY_PROXY_SECRET:-dev-proxy-secret}
+      # Số reverse proxy tin cậy đứng trước frontend (0 = lấy IP kết nối, bỏ X-Forwarded-For client tự đặt)
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
       # Giữ lại các biến cũ cho backward compat — route.ts ưu tiên GATEWAY_URL nếu có
       AUTH_SERVICE_URL: http://auth-service:8081
       PROFILE_SERVICE_URL: http://profile-service:8082

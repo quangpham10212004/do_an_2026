@@ -12,6 +12,7 @@ Header được thêm vào upstream:
   X-Gateway-User-Id — user_id từ JWT (downstream service dùng thay vì decode lại)
   X-Gateway-Roles   — roles cách nhau dấu phẩy
 """
+import hmac
 import logging
 import uuid
 
@@ -31,7 +32,7 @@ router = APIRouter()
 # Headers truyền từ client xuống upstream
 _FORWARD_REQ_HEADERS = {
     "authorization", "content-type", "accept",
-    "idempotency-key", "range", "x-request-id", "x-forwarded-for",
+    "idempotency-key", "range", "x-request-id",
 }
 # Headers truyền từ upstream lên client
 _FORWARD_RES_HEADERS = {
@@ -42,8 +43,13 @@ _FORWARD_RES_HEADERS = {
 
 
 def _client_ip(request: Request) -> str:
+    """
+    X-Forwarded-For chỉ được tin khi request đến từ frontend BFF (mang đúng X-Proxy-Secret); ai gọi thẳng
+    gateway mà tự đặt header này vẫn bị tính theo địa chỉ kết nối, nên không né được rate limit.
+    """
     forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
+    secret = request.headers.get("x-proxy-secret", "")
+    if forwarded and hmac.compare_digest(secret.encode(), settings.gateway_proxy_secret.encode()):
         return forwarded.split(",")[0].strip()
     return request.client.host if request.client else "unknown"
 
@@ -62,7 +68,7 @@ async def proxy(service: str, path: str, request: Request) -> Response:
     full_path = f"/api/{service}/{path}"
 
     # ── 1. Chặn /internal/ ──────────────────────────────────────────────────
-    if security.is_internal(full_path):
+    if security.is_internal(full_path) or security.has_dot_segment(full_path):
         return _error(403, "FORBIDDEN", "Đường dẫn /internal không được phép truy cập từ bên ngoài")
 
     # ── 2. Kiểm tra service có tồn tại không ───────────────────────────────
@@ -70,10 +76,14 @@ async def proxy(service: str, path: str, request: Request) -> Response:
         return _error(404, "NOT_FOUND", f"Service '{service}' không tồn tại")
 
     # ── 3. JWT validation ───────────────────────────────────────────────────
+    # Đường dẫn công khai vẫn kiểm token nếu client gửi kèm: token hết hạn phải trả 401 để frontend làm mới,
+    # không được lặng lẽ hạ người đã đăng nhập xuống thành khách.
+    public = security.is_public(full_path, request.method)
+    authorization = request.headers.get("authorization")
     claims: security.TokenClaims | None = None
-    if not security.is_public(full_path):
+    if not public or (authorization and not full_path.startswith("/api/auth/")):
         try:
-            claims = security.decode_token(request.headers.get("authorization"))
+            claims = security.decode_token(authorization)
             if claims is None:
                 return _error(401, "UNAUTHORIZED", "Bạn cần đăng nhập")
         except security.AuthError as e:
@@ -135,6 +145,7 @@ async def proxy(service: str, path: str, request: Request) -> Response:
         if name.lower() in _FORWARD_REQ_HEADERS:
             headers[name] = value
     headers["x-request-id"] = request_id
+    headers["x-forwarded-for"] = ip   # ghi đè bằng IP đã xác định, không chuyển tiếp giá trị client tự đặt
     # Truyền danh tính đã xác thực xuống downstream (không cần service tự verify lại JWT)
     if claims:
         headers["x-gateway-user-id"] = claims.user_id
@@ -174,7 +185,7 @@ async def proxy(service: str, path: str, request: Request) -> Response:
     # Streaming (video verification)
     is_stream = (
         service == "ai"
-        and path.startswith("verification/videos/")
+        and path.startswith(("verification/videos/", "verification/answer-videos/"))
         and path.endswith("/stream")
     )
     if is_stream:

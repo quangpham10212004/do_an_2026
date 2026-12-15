@@ -37,7 +37,7 @@ public class ProfileController {
                                                   @RequestParam(defaultValue = "false") boolean includeUnverified,
                                                   @RequestParam(defaultValue = "0") int page,
                                                   @RequestParam(defaultValue = "12") int size) {
-        boolean all = includeUnverified && CurrentUser.get().isAdmin();
+        boolean all = includeUnverified && CurrentUser.viewer().isAdmin();
         return profileService.searchMentors(domain, q, all, page, size);
     }
 
@@ -46,12 +46,20 @@ public class ProfileController {
         MentorProfileResponse res = profileService.getMentor(userId);
         // US-04: link họp chỉ chủ hồ sơ/admin thấy; mentee nhận link qua phiên đã xác nhận (mentoring-service).
         // US-27: lý do đình chỉ cũng chỉ chủ hồ sơ/admin thấy.
-        return CurrentUser.get().canAccess(userId) ? res : res.forPublicViewer();
+        AuthUser viewer = CurrentUser.viewer();
+        if (viewer.isGuest()) {
+            // Khách chỉ thấy mentor đã xác thực, không kèm CV.
+            if (!"APPROVED".equals(res.verificationStatus())) {
+                throw new ApiException(HttpStatus.NOT_FOUND, "MENTOR_NOT_FOUND", "Không tìm thấy mentor này");
+            }
+            return res.forGuest();
+        }
+        return viewer.canAccess(userId) ? res : res.forPublicViewer();
     }
 
     @GetMapping("/mentors/extras")
     public List<ProfileService.MentorExtra> mentorExtras(@RequestParam List<UUID> ids) {
-        return profileService.mentorExtras(ids, CurrentUser.get().isAdmin());
+        return profileService.mentorExtras(ids, CurrentUser.viewer().isAdmin());
     }
 
     /** US-04 — cài đặt đặt lịch (link họp, buffer, báo trước, ngôn ngữ, loại phiên, múi giờ). */

@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 import BrandMark from "./BrandMark";
 
 const NAV = [
-  { href: "/#tinh-nang", label: "Tính năng" },
-  { href: "/#cach-hoat-dong", label: "Cách hoạt động" },
-  { href: "/#vai-tro", label: "Vai trò" },
-  { href: "/#blog", label: "Blog" },
+  // Cùng các mục với thanh điều hướng trang chủ (LandingV3).
+  { href: "/mentors", label: "Tìm mentor" },
+  { href: "/blog", label: "Blog" },
+  { href: "/register?role=mentor", label: "Trở thành mentor" },
   { href: "/login", label: "Đăng nhập" },
 ];
 
@@ -14,15 +14,15 @@ const FOOTER_GROUPS = [
   {
     title: "Mentee",
     links: [
-      { href: "/#mentee", label: "Lợi ích" },
-      { href: "/#cach-hoat-dong", label: "Cách hoạt động" },
+      { href: "/#vai-tro", label: "Lợi ích" },
+      { href: "/#cac-buoc", label: "Cách hoạt động" },
       { href: "/register?role=mentee", label: "Đăng ký" },
     ],
   },
   {
     title: "Mentor",
     links: [
-      { href: "/#mentor", label: "Lợi ích" },
+      { href: "/#vai-tro", label: "Lợi ích" },
       { href: "/#tinh-nang", label: "Xác thực mentor" },
       { href: "/register?role=mentor", label: "Đăng ký" },
     ],
@@ -30,7 +30,7 @@ const FOOTER_GROUPS = [
   {
     title: "Khác",
     links: [
-      { href: "/#ket-qua", label: "Về chúng tôi" },
+      { href: "/mentors", label: "Danh sách mentor" },
       { href: "/blog", label: "Blog" },
       { href: "/terms", label: "Điều khoản" },
       { href: "/privacy", label: "Chính sách bảo mật" },
@@ -69,7 +69,7 @@ export function SiteFooter() {
             <div key={title}>
               <h3 className="footer-col-title">{title}</h3>
               <ul className="footer-links">
-                {links.map(({ href, label }) => <li key={href}><Link href={href}>{label}</Link></li>)}
+                {links.map(({ href, label }) => <li key={label}><Link href={href}>{label}</Link></li>)}
               </ul>
             </div>
           ))}

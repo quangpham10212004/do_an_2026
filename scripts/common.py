@@ -296,6 +296,24 @@ def complete_voice_interview(token, answer="", starts_ms=None):
     return live_interview(token, answer)
 
 
+def legacy_voice_interview(token, answer=STRONG_VOICE_ANSWER):
+    """Luồng phỏng vấn giọng nói cũ (vòng 1 + vòng 2), API vẫn còn: bắt đầu → nộp bản chép lời → tải + chốt video."""
+    interview = start_voice_interview(token)["interview"]
+    done = call("POST", f"{AI}/api/ai/interviews/{interview['id']}/voice-transcript",
+                voice_transcript(interview["maxTurns"], answer), token=token)
+    upload_video_chunks(token, interview["id"])
+    finish_video(token, interview["id"])
+    return call("GET", f"{AI}/api/ai/interviews/{interview['id']}", token=token) or done
+
+
+def legacy_approve(admin_token, mentor_token, interview, note="Duyet cho e2e: mentor thu nghiem"):
+    """Duyệt đủ hai vòng của luồng cũ: PASS vòng 1 → đề xuất giờ → mentor chọn → chấm phiếu, APPROVE."""
+    round1_review(admin_token, interview, "PASS", note)
+    propose_slots(admin_token, interview["applicationId"])
+    choose_first_slot(mentor_token)
+    return round2_decision(admin_token, interview["applicationId"], "APPROVE", GOOD_ROUND2_SCORES, note)
+
+
 def round1_review(admin_token, interview, decision, note=None):
     """Admin duyệt vòng 1 của đợt chứa buổi `interview`: decision = PASS | REJECT | RETAKE."""
     return call("POST", f"{AI}/api/ai/admin/verification/applications/{interview['applicationId']}/round1-review",
@@ -314,7 +332,7 @@ def propose_slots(admin_token, application_id, days=3, count=2):
 
 
 def choose_first_slot(mentor_token):
-    slots = call("GET", f"{AI}/api/ai/verification/status", token=mentor_token)["slots"]
+    slots = call("GET", f"{AI}/api/ai/verification/legacy-status", token=mentor_token)["slots"]
     return call("POST", f"{AI}/api/ai/verification/slots/{slots[0]['id']}/choose", token=mentor_token)
 
 

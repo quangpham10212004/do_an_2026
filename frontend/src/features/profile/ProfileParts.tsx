@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Heart, MessageSquare, PenLine, UserPlus, UserCheck } from "lucide-react";
 import { Button, avatarTone } from "@/components/ui";
 import { blogApi } from "@/features/learning/blogApi";
+import { useAuth } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import type { BlogAuthor, BlogPostSummary } from "@/types";
 import type { LucideIcon } from "lucide-react";
@@ -62,11 +63,12 @@ export function Section({ id, icon: Icon, title, actions, children, foot }: {
 export function FollowButton({ userId, self, onChange }: { userId: string; self: boolean; onChange?: (a: BlogAuthor) => void }) {
   const [author, setAuthor] = useState<BlogAuthor | null>(null);
   const [busy, setBusy] = useState(false);
+  const { user } = useAuth();
   useEffect(() => {
     blogApi.author(userId).then(setAuthor).catch(() => setAuthor(null));
   }, [userId]);
   useEffect(() => { if (author) onChange?.(author); }, [author, onChange]);
-  if (self || !author) return null;
+  if (self || !user || !author) return null;   // khách không theo dõi được
   const toggle = async () => {
     setBusy(true);
     try {

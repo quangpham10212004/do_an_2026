@@ -105,6 +105,15 @@ public final class ProfileDtos {
          * Người xem không phải chủ hồ sơ/admin: bỏ link họp và (US-27) lý do đình chỉ — mentee chỉ thấy
          * trạng thái "Tạm ngưng", lý do nội bộ của admin không công khai.
          */
+        /** Khách chưa đăng nhập: như người xem công khai, thêm ẩn đường dẫn CV và lịch nghỉ riêng. */
+        public MentorProfileResponse forGuest() {
+            return new MentorProfileResponse(userId, displayName, skills, domain, bio, yearsExperience, null,
+                    portfolioLinks, hourlyRate, capacity, activeMenteeCount, isAvailable, rating, ratingCount,
+                    verificationStatus, status, onLeaveUntil, null, null, bufferMinutes, minNoticeHours,
+                    languages, sessionTypes, timezone, availability, List.of(), headline, avatarUrl, null,
+                    medianResponseHours, trialEnabled, previousDomains);
+        }
+
         public MentorProfileResponse forPublicViewer() {
             String reason = "SUSPENDED".equals(status) ? null : statusReason;
             return new MentorProfileResponse(userId, displayName, skills, domain, bio, yearsExperience, cvFileUrl,

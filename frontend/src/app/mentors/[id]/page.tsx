@@ -4,7 +4,8 @@ import { DomainTag } from "@/components/ui/ColorIcon";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { BlogAuthor } from "@/types";
-import RequireAuth from "@/components/RequireAuth";
+import { useAuth } from "@/lib/auth";
+import GuestMentorProfile from "./GuestMentorProfile";
 import { ArrowRight, BadgeCheck, CalendarDays, CalendarPlus, Clock, Compass, Globe, Send, Sparkles, UserRound } from "lucide-react";
 import { Alert, Badge, ButtonLink, Card, CardBody, CardHeader, Chip, Chips, DescriptionList, Loading, Stars, StatusBadge } from "@/components/ui";
 import { domainLabel } from "@/features/profile/api";
@@ -266,5 +267,7 @@ function MentorDetail({ user, id }: { user: SessionUser; id: string }) {
 }
 
 export default function MentorDetailPage({ params }: { params: { id: string } }) {
-  return <RequireAuth>{(user) => <MentorDetail user={user} id={params.id} />}</RequireAuth>;
+  const { ready, user } = useAuth();
+  if (!ready) return <Loading />;
+  return user ? <MentorDetail user={user} id={params.id} /> : <GuestMentorProfile id={params.id} />;
 }

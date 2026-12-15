@@ -2,10 +2,12 @@
 Xác thực JWT tại gateway — verify chữ ký + expiry, trả user_id và roles.
 Không gọi auth-service (stateless): gateway chỉ cần JWT_SECRET giống auth-service.
 
-Public paths (không cần JWT): /api/auth/login, /api/auth/register, ...
+Public paths (không cần JWT): đăng nhập/đăng ký và các đường dẫn mà chính service đích cũng cho ẩn danh
+(app.security.public-paths của từng service, hoặc service tự kiểm chữ ký / token trên query).
 Internal paths (/internal/**): được chặn hoàn toàn, không bao giờ forward.
 """
 import logging
+import re
 from dataclasses import dataclass
 
 import jwt
@@ -29,6 +31,32 @@ PUBLIC_PREFIXES: tuple[str, ...] = (
     "/health",
 )
 
+# Công khai theo đúng (method, đường dẫn): phải khớp với app.security.public-paths của service đích.
+_READ = ("GET", "HEAD")
+_SEG = r"[^/]+"
+PUBLIC_ROUTES: tuple[tuple[tuple[str, ...], re.Pattern[str]], ...] = tuple(
+    (methods, re.compile(pattern)) for methods, pattern in (
+        (_READ, rf"/api/profile/avatars/{_SEG}"),                          # thẻ <img> không gửi token
+        (_READ, rf"/api/profile/mentor/{_SEG}/domains/public"),
+        (_READ, rf"/api/learning/blog/covers/{_SEG}"),
+        (_READ, rf"/api/payment/referrals/codes/{_SEG}"),                  # kiểm tra mã trước khi đăng ký
+        (("POST",), r"/api/payment/momo/ipn"),                             # cổng thanh toán, service kiểm chữ ký
+        (_READ + ("POST",), r"/api/payment/vnpay/ipn"),
+        # Khách xem mentor và blog (service đích tự ẩn phần riêng tư)
+        (_READ, r"/api/profile/mentors"),
+        (_READ, r"/api/profile/mentors/extras"),
+        (_READ, r"/api/mentoring/mentors/completed-counts"),
+        (_READ, rf"/api/profile/mentor/{_SEG}"),
+        (_READ, r"/api/learning/blog/posts"),
+        (_READ, rf"/api/learning/blog/posts/{_SEG}"),
+        (_READ, rf"/api/learning/blog/posts/{_SEG}/comments"),
+        (_READ, r"/api/learning/blog/tags"),
+        (_READ, rf"/api/learning/blog/authors/{_SEG}"),
+        (_READ, rf"/api/ai/verification/videos/{_SEG}/stream"),            # thẻ <video>: ai-service kiểm ?token=
+        (_READ, rf"/api/ai/verification/answer-videos/{_SEG}/stream"),
+    )
+)
+
 
 @dataclass
 class TokenClaims:
@@ -43,8 +71,15 @@ class AuthError(Exception):
         self.message = message
 
 
-def is_public(path: str) -> bool:
-    return any(path.startswith(p) for p in PUBLIC_PREFIXES)
+def is_public(path: str, method: str = "GET") -> bool:
+    if any(path.startswith(p) for p in PUBLIC_PREFIXES):
+        return True
+    return any(method.upper() in methods and pattern.fullmatch(path) for methods, pattern in PUBLIC_ROUTES)
+
+
+def has_dot_segment(path: str) -> bool:
+    """`.` / `..` sẽ bị httpx chuẩn hoá khi forward, tức đường dẫn được kiểm khác đường dẫn được gọi."""
+    return any(part in (".", "..") for part in path.split("/"))
 
 
 def is_internal(path: str) -> bool:

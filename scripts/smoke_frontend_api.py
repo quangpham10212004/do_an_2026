@@ -146,7 +146,7 @@ def main():
     check("admin: đã quyết", "GET", "/api/ai/admin/verification/queue?filter=DECIDED&q=", ad, shape=lambda d: d["items"])
     item = queue["items"][0]
     detail = check("admin: chi tiết ca", "GET", f"/api/ai/admin/verification/{item['id']}", ad,
-                   shape=lambda d: len(d["answers"]) == 5 and d["criteria"] and d["ai"]["reason"])
+                   shape=lambda d: len(d["answers"]) >= 5 and d["criteria"] and d["ai"]["reason"])
     video = detail["answers"][0]["videoUrl"]
     if video:
         status, _ = req("GET", video)

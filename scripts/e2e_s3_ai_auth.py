@@ -16,7 +16,7 @@ import urllib.parse
 import uuid
 from zoneinfo import ZoneInfo
 
-from common import AI, AUTH, PROFILE, ApiError, call, complete_voice_interview, round1_review, start_voice_interview
+from common import AI, AUTH, PROFILE, ApiError, call, legacy_voice_interview, round1_review, start_voice_interview
 
 RUN = uuid.uuid4().hex[:6]
 ADMIN_EMAIL, ADMIN_PASSWORD = "admin@mmp.local", "Admin@123"
@@ -53,7 +53,7 @@ def start(token, ack=True):
 
 
 def finish(token, answer=WEAK):
-    return complete_voice_interview(token, answer)
+    return legacy_voice_interview(token, answer)
 
 
 def eligibility(token):
@@ -180,7 +180,7 @@ def main():
           and actions.index("USER_UNLOCKED") < actions.index("USER_LOCKED"), actions)
 
     try:
-        out = subprocess.run(["docker", "exec", "do_an_2026-auth-db-1", "psql", "-U", "postgres", "-d", "auth_db", "-c",
+        out = subprocess.run(["docker", "compose", "exec", "-T", "auth-db", "psql", "-U", "postgres", "-d", "auth_db", "-c",
                               f"UPDATE audit_log SET action = 'X' WHERE target_id = '{RUN}'"],
                              capture_output=True, text=True, timeout=30)
         check("audit_log append-only: UPDATE trực tiếp trong DB bị trigger chặn",

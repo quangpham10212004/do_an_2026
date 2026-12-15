@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     jwt_secret: str = "dev-only-secret-change-me-0123456789-abcdefghijklmnopqrstuvwxyz"
     internal_api_key: str = "dev-internal-key"
     app_env: str = "dev"  # dev | prod
+    # Chia sẻ với frontend BFF: chỉ request mang đúng giá trị này mới được tin X-Forwarded-For.
+    gateway_proxy_secret: str = "dev-proxy-secret"
 
     # --- Redis ---
     redis_host: str = "redis"
@@ -31,10 +33,10 @@ class Settings(BaseSettings):
 
     # --- Rate limit ---
     # Giới hạn tổng quát: mọi IP — sliding window
-    rate_limit_ip_rps: int = 60          # request/phút mỗi IP (toàn bộ endpoint)
+    rate_limit_ip_rps: int = 600         # request/phút mỗi IP (toàn bộ endpoint); nhiều người có thể chung một IP (NAT)
     rate_limit_ip_window: int = 60       # giây
     # Giới hạn theo user_id (authenticated) — ngăn scraping theo tài khoản
-    rate_limit_user_rps: int = 120       # request/phút mỗi user
+    rate_limit_user_rps: int = 300       # request/phút mỗi user; một trang quản trị gọi tới ~40 API
     rate_limit_user_window: int = 60
 
     # --- Circuit breaker ---
@@ -54,6 +56,8 @@ UPSTREAM: dict[str, str] = {
     "auth":      settings.auth_service_url,
     "profile":   settings.profile_service_url,
     "mentoring": settings.mentoring_service_url,
+    # /api/notifications/preferences do mentoring-service phục vụ (sở hữu thông báo)
+    "notifications": settings.mentoring_service_url,
     "payment":   settings.payment_service_url,
     "learning":  settings.learning_service_url,
     "matching":  settings.matching_service_url,
@@ -64,5 +68,7 @@ UPSTREAM: dict[str, str] = {
 if settings.app_env == "prod":
     if settings.jwt_secret == "dev-only-secret-change-me-0123456789-abcdefghijklmnopqrstuvwxyz":
         log.warning("SECURITY: JWT_SECRET đang dùng giá trị dev mặc định — BẮT BUỘC đổi trước khi triển khai!")
+    if settings.gateway_proxy_secret == "dev-proxy-secret":
+        log.warning("SECURITY: GATEWAY_PROXY_SECRET đang dùng giá trị dev mặc định — đổi trước khi triển khai!")
     if settings.internal_api_key == "dev-internal-key":
         log.warning("SECURITY: INTERNAL_API_KEY đang dùng giá trị dev mặc định — BẮT BUỘC đổi trước khi triển khai!")

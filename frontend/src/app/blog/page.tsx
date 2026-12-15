@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import RequireAuth from "@/components/RequireAuth";
 import WorkspaceHeading from "@/components/shell/WorkspaceHeading";
 import { PenLine, Search, X } from "lucide-react";
 import { Alert, Button, ButtonLink, Chip, Chips, EmptyState, Input, Loading, Pagination, Tabs } from "@/components/ui";
@@ -21,7 +20,7 @@ const PAGE_SIZE = 10;
 const POPULAR_POOL = 50;
 type Tab = "latest" | "popular" | "following";
 
-function BlogHome({ meId }: { meId: string }) {
+function BlogHome({ meId }: { meId: string | null }) {
   const params = useSearchParams();
   const [author, setAuthor] = useState(params.get("author") ?? "");
   const [tab, setTab] = useState<Tab>("latest");
@@ -45,10 +44,11 @@ function BlogHome({ meId }: { meId: string }) {
   }, []);
 
   useEffect(() => {
+    if (!meId) return;
     blogApi.myFollowing()
       .then((list) => { setFollowing(list); setFollowedIds(new Set(list.map((a) => a.authorId))); })
       .catch(() => setFollowing([]));
-  }, [tab]);
+  }, [tab, meId]);
 
   useEffect(() => {
     let active = true;
@@ -109,7 +109,7 @@ function BlogHome({ meId }: { meId: string }) {
             <Input aria-label="Tìm bài viết" placeholder="Tìm theo tiêu đề hoặc nội dung" value={q} onChange={(e) => setQ(e.target.value)} />
             <Button type="submit" icon={Search}>Tìm</Button>
           </form>
-          <ButtonLink href="/blog/write" icon={PenLine} className="workspace-hero-action">Viết bài</ButtonLink>
+          {meId && <ButtonLink href="/blog/write" icon={PenLine} className="workspace-hero-action">Viết bài</ButtonLink>}
         </div>
       </WorkspaceHeading>
 
@@ -118,7 +118,7 @@ function BlogHome({ meId }: { meId: string }) {
           <Tabs value={tab} onChange={(t) => { setTab(t); setPage(0); }} tabs={[
             { id: "latest", label: "Mới nhất" },
             { id: "popular", label: "Phổ biến" },
-            { id: "following", label: "Đang theo dõi" },
+            ...(meId ? [{ id: "following" as const, label: "Đang theo dõi" }] : []),
           ]} />
           {tab !== "following" && author && (
             <Chips>
@@ -161,7 +161,7 @@ function BlogHome({ meId }: { meId: string }) {
                 <div className="sc-posts">
                   {data.items.map((p, i) => <BlogCard key={p.id} post={p} featured={featured && i === 0} views={views[p.id]}
                     following={followedIds.has(p.authorId)} followBusy={followBusy === p.authorId}
-                    onToggleFollow={p.authorId === meId ? undefined : () => toggleFollow(p.authorId)} />)}
+                    onToggleFollow={!meId || p.authorId === meId ? undefined : () => toggleFollow(p.authorId)} />)}
                 </div>
                 <Pagination page={data.page} totalPages={Math.ceil(data.total / data.size)} onChange={setPage} summary={`${data.total} bài viết`} />
               </>
@@ -194,16 +194,14 @@ function BlogHome({ meId }: { meId: string }) {
 }
 
 function BlogGate() {
-  const { user } = useAuth();
-  return user ? <BlogHome meId={user.userId} /> : null;
+  const { ready, user } = useAuth();
+  return ready ? <BlogHome meId={user?.userId ?? null} /> : <Loading />;
 }
 
 export default function BlogPage() {
   return (
-    <RequireAuth loginHref="/login?next=/blog">
-      <Suspense fallback={<Loading />}>
-        <BlogGate />
-      </Suspense>
-    </RequireAuth>
+    <Suspense fallback={<Loading />}>
+      <BlogGate />
+    </Suspense>
   );
 }

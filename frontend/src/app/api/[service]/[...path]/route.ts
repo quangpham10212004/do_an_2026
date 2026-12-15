@@ -55,6 +55,8 @@ async function proxy(request: Request, { params }: RouteContext): Promise<Respon
   // NFR-10: truyền IP thật của browser xuống gateway để rate limit theo IP
   const clientIp = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip");
   if (clientIp) headers.set("x-forwarded-for", clientIp);
+  // Gateway chỉ tin x-forwarded-for của request mang đúng secret này (client-ip.js đã ghi đè giá trị client tự đặt)
+  if (GATEWAY_URL) headers.set("x-proxy-secret", process.env.GATEWAY_PROXY_SECRET || "dev-proxy-secret");
 
   const hasBody = !["GET", "HEAD"].includes(request.method);
   try {

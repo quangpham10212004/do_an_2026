@@ -199,10 +199,9 @@ def main():
     # ---------------- US-18 ----------------
     print("\nUS-18 — excludedBy để nới điều kiện")
     res = search(limit=10, useProfileDefaults=False, maxRate=0, language="vi")
-    # v2.0 không còn mentor miễn phí: mentor tiếng Anh trượt cả giá lẫn ngôn ngữ (không tính riêng cho bộ lọc nào);
-    # 35 mentor tiếng Việt chỉ trượt giá.
-    check("Kết quả ít: excludedBy chỉ ra bộ lọc giá loại nhiều nhất (35), ngôn ngữ 0",
-          res["mentors"] == [] and res["excludedBy"] == {"maxRate": 35, "language": 0}, res["excludedBy"])
+    # Mentor tiếng Anh đặt giá 0 nên chỉ trượt ngôn ngữ; 35 mentor tiếng Việt chỉ trượt giá.
+    check("Kết quả ít: excludedBy chỉ ra bộ lọc giá loại nhiều nhất (35), ngôn ngữ 1",
+          res["mentors"] == [] and res["excludedBy"] == {"maxRate": 35, "language": 1}, res["excludedBy"])
     res = search(limit=10, useProfileDefaults=False, language="vi")
     check("Nới bộ lọc giá (bỏ maxRate) => đủ 10 kết quả", len(res["mentors"]) == 10, len(res["mentors"]))
 

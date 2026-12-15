@@ -19,6 +19,13 @@ public final class CurrentUser {
         return user;
     }
 
+    /** Người xem của các endpoint đọc công khai: khách chưa đăng nhập là một người không có vai trò, không sở hữu gì. */
+    public static AuthUser viewer() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getPrincipal() instanceof AuthUser user
+                ? user : new AuthUser(AuthUser.GUEST_ID, null, AuthUser.ROLE_GUEST);
+    }
+
     /** Ném 403 nếu người gọi không phải chủ tài nguyên / admin / service nội bộ. */
     public static AuthUser requireAccess(UUID ownerId) {
         AuthUser user = get();

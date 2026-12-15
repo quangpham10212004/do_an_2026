@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import RequireAuth from "@/components/RequireAuth";
+import { useAuth } from "@/lib/auth";
 import WorkspaceHeading from "@/components/shell/WorkspaceHeading";
 import { BadgeCheck, ChevronLeft, ChevronRight, Search, SlidersHorizontal, Sparkles, Star, Users, X } from "lucide-react";
 import { Alert, Avatar, Badge, Button, ButtonLink, Checkbox, Chip, Chips, EmptyState, Input, Loading, Select, StatusBadge } from "@/components/ui";
@@ -103,7 +103,7 @@ const SORTS: [string, string][] = [["rating", "Đánh giá cao nhất"], ["price
 type FilterPatch = Partial<{ q: string; domain: string; budget: string; tod: string; days: string; type: string; rating: string; lang: string; open: string; sort: string; all: string; page: number }>;
 type Chipdef = [label: string, text: string, clear: FilterPatch];
 
-function MentorBrowser({ user }: { user: SessionUser }) {
+function MentorBrowser({ user }: { user: SessionUser | null }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -120,7 +120,7 @@ function MentorBrowser({ user }: { user: SessionUser }) {
   const openOnly = g("open") === "1";
   const sort = g("sort") || "rating";
   const page = Math.max(0, Number(params.get("page")) || 0);
-  const isAdmin = user.role === "ADMIN";
+  const isAdmin = user?.role === "ADMIN";
   const includeUnverified = isAdmin && params.get("all") === "1";
 
   const [keyword, setKeyword] = useState(q);
@@ -224,7 +224,7 @@ function MentorBrowser({ user }: { user: SessionUser }) {
   return (
     <>
       <WorkspaceHeading
-        title={user.role === "MENTEE" ? "Tìm mentor" : "Danh sách mentor"}
+        title={user?.role === "ADMIN" || user?.role === "MENTOR" ? "Danh sách mentor" : "Tìm mentor"}
         description={isAdmin ? "Tra cứu toàn bộ hồ sơ mentor trên hệ thống." : "Tìm mentor đã xác thực theo lĩnh vực, ngân sách hoặc lịch học của bạn."}
       >
         <form className="workspace-search" role="search" onSubmit={submit}>
@@ -238,7 +238,7 @@ function MentorBrowser({ user }: { user: SessionUser }) {
         </form>
       </WorkspaceHeading>
       <div className="workspace-container workspace-content workspace-directory">
-        {user.role === "MENTEE" && <FindMentorTabs current="mentors" />}
+        {user?.role === "MENTEE" && <FindMentorTabs current="mentors" />}
 
         <div className="pf-grid workspace-directory-grid">
           <aside className="pf-side" aria-label="Bộ lọc">
@@ -325,13 +325,13 @@ function MentorBrowser({ user }: { user: SessionUser }) {
                     <EmptyState icon={Users} title={filtered ? "Không có mentor nào khớp bộ lọc" : "Chưa có mentor nào được xác thực"}
                       action={filtered
                         ? <Button size="sm" variant="primary" onClick={clearAll}>Xoá bộ lọc</Button>
-                        : user.role === "MENTEE" && <ButtonLink href="/matching" icon={Sparkles} size="sm">Thử AI Matching</ButtonLink>}>
+                        : user?.role === "MENTEE" && <ButtonLink href="/matching" icon={Sparkles} size="sm">Thử AI Matching</ButtonLink>}>
                       {filtered ? "Thử bỏ bớt ngày học hoặc tăng ngân sách tối đa." : "Mentor xuất hiện ở đây sau khi được quản trị viên duyệt."}
                     </EmptyState>
                   </div>
                 ) : (
                   <div className="mb-grid">
-                    {shown.map((m) => <MentorCardView key={m.userId} m={m} x={extras[m.userId]} showStatus={isAdmin} canRequest={user.role === "MENTEE"} />)}
+                    {shown.map((m) => <MentorCardView key={m.userId} m={m} x={extras[m.userId]} showStatus={isAdmin} canRequest={user?.role === "MENTEE"} />)}
                   </div>
                 )}
                 {totalPages > 1 && (
@@ -347,13 +347,11 @@ function MentorBrowser({ user }: { user: SessionUser }) {
 }
 
 export default function MentorsPage() {
+  const { ready, user } = useAuth();
+  if (!ready) return <Loading />;
   return (
-    <RequireAuth>
-      {(user) => (
-        <Suspense fallback={<Loading />}>
-          <MentorBrowser user={user} />
-        </Suspense>
-      )}
-    </RequireAuth>
+    <Suspense fallback={<Loading />}>
+      <MentorBrowser user={user} />
+    </Suspense>
   );
 }

@@ -20,7 +20,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 
 
 def read_sheet(path: pathlib.Path) -> dict[tuple[str, str], str]:
-    with path.open(encoding="utf-8") as fh:
+    with path.open(encoding="utf-8-sig") as fh:   # Excel lưu CSV kèm BOM
         rows = list(csv.DictReader(fh))
     out = {}
     for r in rows:

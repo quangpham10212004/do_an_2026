@@ -41,6 +41,7 @@ export default function LandingV3() {
           <nav className="lv3-links" aria-label="Điều hướng chính">
             <Link href="/mentors">Tìm mentor</Link>
             <Link href="/matching">AI Matching</Link>
+            <Link href="/blog">Blog</Link>
             <Link href="/register?role=mentor">Trở thành mentor</Link>
           </nav>
           <div className="lv3-nav-cta">

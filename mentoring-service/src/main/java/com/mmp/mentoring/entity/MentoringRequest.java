@@ -10,7 +10,7 @@ import java.util.UUID;
 public class MentoringRequest {
 
     /**
-     * PENDING → ACCEPTED | REJECTED | CANCELLED | EXPIRED (US-15: không phản hồi sau {@code app.requests.expire-after}, 24 giờ);
+     * PENDING → ACCEPTED | REJECTED | CANCELLED | EXPIRED (US-15: không phản hồi sau {@code app.requests.expire-after}, 72 giờ);
      * ACCEPTED → ENDED (US-31 kết thúc quan hệ mentoring). Trạng thái COMPLETED cũ đã được migration V12 / V23 đổi sang ENDED.
      */
     public enum Status { PENDING, ACCEPTED, REJECTED, CANCELLED, EXPIRED, ENDED }

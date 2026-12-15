@@ -62,6 +62,12 @@ def wait_indexed(user_id, token, after=None, timeout=30):
     return None
 
 
+def referral_vouchers(token):
+    """Số voucher giới thiệu 30.000đ đang dùng được (thưởng giới thiệu là voucher, không cộng vào ví)."""
+    rows = call("GET", f"{PAYMENT}/api/payment/vouchers/me", token=token)
+    return sum(1 for v in rows if v["status"] == "ACTIVE" and float(v["amount"]) == 30000)
+
+
 def register(role, name, referral=None):
     email = f"e2e.{role.lower()}.{name}.{RUN}@test.local"
     res = call("POST", f"{AUTH}/api/auth/register",
@@ -354,14 +360,14 @@ def main():
     call("POST", f"{MENTORING}/api/mentoring/sessions/{rs['id']}/complete", token=mentor_token)
     call("POST", f"{MENTORING}/api/mentoring/sessions/{rs['id']}/attendance", {"answer": "HELD"}, token=mentee_token)
     time.sleep(3)   # final-state COMPLETED tới payment-service qua outbox
-    promo_before = float(call("GET", f"{PAYMENT}/api/payment/wallet", token=referred_token)["promo"])
+    vouchers_before = referral_vouchers(referred_token)
     call("POST", f"{PAYMENT}/internal/dev/earnings/{rs['id']}/age", {"days": 8}, internal=True)
     call("POST", f"{PAYMENT}/internal/dev/jobs/referral-eval", {}, internal=True)
     ov = call("GET", f"{PAYMENT}/api/payment/referrals/me", token=referred_token)
     row = next((r for r in ov["referrals"] if r["sessionId"] == rs["id"]), None)
-    promo_after = float(call("GET", f"{PAYMENT}/api/payment/wallet", token=referred_token)["promo"])
-    check(10, "Buổi hợp lệ qua 7 ngày không hoàn tiền → referral QUALIFIED, người giới thiệu +30.000đ khuyến mãi",
-          row is not None and row["status"] == "QUALIFIED" and promo_after == promo_before + 30000, (row, promo_before, promo_after))
+    vouchers_after = referral_vouchers(referred_token)
+    check(10, "Buổi hợp lệ qua 7 ngày không hoàn tiền → referral QUALIFIED, người giới thiệu nhận voucher 30.000đ",
+          row is not None and row["status"] == "QUALIFIED" and vouchers_after == vouchers_before + 1, (row, vouchers_before, vouchers_after))
     call("PUT", f"{PROFILE}/api/profile/mentee/{referrer['userId']}", {
         "displayName": "E2E Referrer", "domain": "backend", "goal": "Hoc Java Spring Boot backend", "skills": ["Java"], "portfolioLinks": []},
         token=referrer["accessToken"])

@@ -50,6 +50,7 @@ public class EmailClient {
             // Kết quả AI Interview (ai-service gửi qua /internal/notifications) — luôn gửi
             Map.entry("MENTOR_APPROVED", "ACCOUNT"),
             Map.entry("MENTOR_REJECTED", "ACCOUNT"),
+            Map.entry("VERIFICATION_DECISION", "ACCOUNT"),   // admin duyệt kết quả xác thực (ai-service)
             Map.entry("INTERVIEW_RETAKE_REQUESTED", "ACCOUNT"),
             // Xác thực mentor vòng 2: admin đề xuất khung giờ / đã chốt giờ phỏng vấn (trang trong app là nguồn chính, email chỉ nhắc)
             Map.entry("MENTOR_ROUND1_PASSED", "ACCOUNT"),

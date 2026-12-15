@@ -3,7 +3,6 @@
 import { isSubmitKey } from "@/lib/keys";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import RequireAuth from "@/components/RequireAuth";
 import { ArrowLeft, Bookmark, Flag, Heart, MessageSquare, Pencil, Share2, Trash2 } from "lucide-react";
 import { Alert, Badge, Button, ButtonLink, EmptyState, FlashAlerts, Loading, Textarea, useDialog, type Flash } from "@/components/ui";
 import AuthorAvatar, { authorHref } from "@/features/learning/AuthorAvatar";
@@ -17,7 +16,8 @@ import { errorMessage } from "@/lib/api";
 import { formatDate, formatDateTime } from "@/lib/format";
 import type { BlogAuthor, BlogComment, BlogPostDetail, BlogPostSummary, SessionUser } from "@/types";
 
-function Post({ slug, me }: { slug: string; me: SessionUser }) {
+function Post({ slug, me }: { slug: string; me: SessionUser | null }) {
+  const meId = me?.userId;
   const [post, setPost] = useState<BlogPostDetail | null | undefined>(undefined);
   const [author, setAuthor] = useState<BlogAuthor | null>(null);
   const [more, setMore] = useState<BlogPostSummary[]>([]);
@@ -37,11 +37,11 @@ function Post({ slug, me }: { slug: string; me: SessionUser }) {
         blogApi.author(p.authorId).then(setAuthor).catch(() => setAuthor(null));
         blogApi.posts({ author: p.authorId, size: 4 }).then((r) => setMore(r.items.filter((x) => x.id !== p.id).slice(0, 3))).catch(() => setMore([]));
         if (p.status === "PUBLISHED") loadComments(p.id);
-        if (p.status === "PUBLISHED" && p.authorId !== me.userId) blogX.recordView(p.id).catch(() => {});
+        if (meId && p.status === "PUBLISHED" && p.authorId !== meId) blogX.recordView(p.id).catch(() => {});
         blogX.views([p]).then((v) => setViews(v[p.id] ?? null)).catch(() => setViews(null));
       })
       .catch((e: unknown) => { setFlash({ error: errorMessage(e) }); setPost(null); });
-  }, [slug, loadComments, me.userId]);
+  }, [slug, loadComments, meId]);
 
   async function run(fn: () => Promise<unknown>, ok?: string) {
     setFlash({});
@@ -56,9 +56,10 @@ function Post({ slug, me }: { slug: string; me: SessionUser }) {
   if (post === undefined) return <Loading />;
   if (!post) return <Alert action={<ButtonLink href="/blog" size="sm">Về Blog</ButtonLink>}>{flash.error || "Không tìm thấy bài viết."}</Alert>;
 
-  const mine = post.authorId === me.userId;
+  const mine = post.authorId === meId;
   const published = post.status === "PUBLISHED";
   const profileHref = authorHref(post.authorId, post.authorRole);
+  const loginHref = `/login?next=${encodeURIComponent(`/blog/${slug}`)}`;
 
   const toggleLike = () => run(async () => {
     const s = await blogApi.like(post.id, !post.liked);
@@ -94,7 +95,7 @@ function Post({ slug, me }: { slug: string; me: SessionUser }) {
       {dialog}
       <Link href="/blog" className="page-header-back"><ArrowLeft aria-hidden="true" />Blog</Link>
       <div className="sc-read">
-        {published && (
+        {published && me && (
           <div className="sc-rail" role="group" aria-label="Tương tác với bài viết">
             <button type="button" className="sc-rail-btn" aria-pressed={post.liked} aria-label={post.liked ? "Bỏ thích bài viết" : "Thích bài viết"} onClick={toggleLike}><Heart aria-hidden="true" /></button>
             <span className="n" aria-label={`${post.likeCount} lượt thích`}>{post.likeCount}</span>
@@ -138,7 +139,7 @@ function Post({ slug, me }: { slug: string; me: SessionUser }) {
                 )}
               </div>
               <Markdown source={post.contentMd} />
-              {published && (
+              {published && me && (
                 <div className="sc-reactions">
                   <Button icon={Heart} variant={post.liked ? "primary" : "secondary"} aria-pressed={post.liked} onClick={toggleLike}>{post.liked ? "Đã thích" : "Thích"} · {post.likeCount}</Button>
                   <span className="text-small text-ink-muted">Bài viết có ích với bạn?</span>
@@ -162,6 +163,7 @@ function Post({ slug, me }: { slug: string; me: SessionUser }) {
             <section id="binh-luan" className="pf-section">
               <div className="pf-section-head"><h2><span className="pf-ico"><MessageSquare aria-hidden="true" /></span>Bình luận ({post.commentCount})</h2></div>
               <div className="pf-section-body flex flex-col gap-5">
+                {!me ? <p className="text-small text-ink-muted"><Link href={loginHref}>Đăng nhập</Link> để thích, lưu và bình luận bài viết.</p> : (
                 <form className="sc-comment-form" onSubmit={(e) => { e.preventDefault(); if (text.trim()) submitComment(); }}>
                   <AuthorAvatar userId={me.userId} name={me.fullName ?? "Bạn"} size="sm" />
                   <div className="grow">
@@ -174,6 +176,7 @@ function Post({ slug, me }: { slug: string; me: SessionUser }) {
                     </div>
                   </div>
                 </form>
+                )}
                 {comments.length === 0 ? <EmptyState icon={MessageSquare} title="Chưa có bình luận" /> : (
                   <ul className="flex flex-col gap-4">
                     {comments.map((c) => (
@@ -188,11 +191,11 @@ function Post({ slug, me }: { slug: string; me: SessionUser }) {
                           {c.status === "REMOVED" ? <p className="mt-1 text-small italic text-ink-muted">Bình luận đã bị gỡ.</p> : (
                             <>
                               <p className="mt-1 whitespace-pre-wrap break-words">{c.body}</p>
-                              <div className="mt-1 flex flex-wrap gap-1">
+                              {me && <div className="mt-1 flex flex-wrap gap-1">
                                 {!c.parentId && <Button size="sm" variant="ghost" onClick={() => setReplyTo(c)}>Trả lời</Button>}
                                 {c.authorId !== me.userId && <Button size="sm" variant="ghost" onClick={() => report("bình luận", (r) => blogApi.reportComment(c.id, r))}>Báo cáo</Button>}
                                 {(c.authorId === me.userId || mine) && <Button size="sm" variant="danger-quiet" icon={Trash2} onClick={() => removeComment(c)}>Gỡ</Button>}
-                              </div>
+                              </div>}
                             </>
                           )}
                         </div>
@@ -232,10 +235,6 @@ function Post({ slug, me }: { slug: string; me: SessionUser }) {
 }
 
 export default function BlogPostPage({ params }: { params: { slug: string } }) {
-  const { user } = useAuth();
-  return (
-    <RequireAuth loginHref={`/login?next=${encodeURIComponent(`/blog/${params.slug}`)}`}>
-      {user && <Post slug={params.slug} me={user} />}
-    </RequireAuth>
-  );
+  const { ready, user } = useAuth();
+  return ready ? <Post slug={params.slug} me={user} /> : <Loading />;
 }

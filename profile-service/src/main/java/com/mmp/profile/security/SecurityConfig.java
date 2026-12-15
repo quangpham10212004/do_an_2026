@@ -41,6 +41,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers("/health", "/actuator/health/**", "/error", "/metrics").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/profile/mentor/*/domains/public").permitAll();
+                    // Khách xem danh sách và hồ sơ mentor đã xác thực (ProfileController ẩn phần riêng tư).
+                    auth.requestMatchers(HttpMethod.GET, "/api/profile/mentors", "/api/profile/mentors/extras",
+                            "/api/profile/mentor/*").permitAll();
                     publicPaths.stream().filter(p -> !p.isBlank())
                             .forEach(p -> auth.requestMatchers(p.trim()).permitAll());
                     auth.requestMatchers("/internal/**").hasRole(AuthUser.ROLE_INTERNAL);

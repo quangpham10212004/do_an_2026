@@ -28,7 +28,7 @@ public class BlogController {
     public BlogPostPage posts(@RequestParam(required = false) String tag, @RequestParam(required = false) String q,
                               @RequestParam(required = false) UUID author, @RequestParam(defaultValue = "0") int page,
                               @RequestParam(defaultValue = "10") int size) {
-        return blog.list(CurrentUser.get(), tag, q, author, page, size);
+        return blog.list(CurrentUser.viewer(), tag, q, author, page, size);
     }
 
     @PostMapping("/posts")
@@ -39,7 +39,7 @@ public class BlogController {
 
     @GetMapping("/posts/{slug}")
     public BlogPostDetail bySlug(@PathVariable String slug) {
-        return blog.bySlug(CurrentUser.get(), slug);
+        return blog.bySlug(CurrentUser.viewer(), slug);
     }
 
     @GetMapping("/posts/{id}/edit")
@@ -54,7 +54,7 @@ public class BlogController {
 
     @GetMapping("/posts/views")
     public Map<UUID, Long> views(@RequestParam List<UUID> ids) {
-        return blog.viewCounts(CurrentUser.get(), ids);
+        return blog.viewCounts(CurrentUser.viewer(), ids);
     }
 
     @PostMapping("/posts/{id}/view")
@@ -127,7 +127,7 @@ public class BlogController {
 
     @GetMapping("/posts/{id}/comments")
     public List<BlogComment> comments(@PathVariable UUID id) {
-        return blog.comments(CurrentUser.get(), id);
+        return blog.comments(CurrentUser.viewer(), id);
     }
 
     @PostMapping("/posts/{id}/comments")
@@ -146,7 +146,7 @@ public class BlogController {
 
     @GetMapping("/authors/{id}")
     public BlogAuthor author(@PathVariable UUID id) {
-        return blog.author(CurrentUser.get(), id);
+        return blog.author(CurrentUser.viewer(), id);
     }
 
     @GetMapping("/me/following")

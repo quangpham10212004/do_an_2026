@@ -152,6 +152,27 @@ def misses(res: dict) -> list[str]:
     return lines
 
 
+def agreement(rows: list[dict]) -> dict:
+    """Đồng thuận giữa hai người chấm trên thang 5 — trần thực tế để so với độ lệch của AI."""
+    pairs = [(a / 2, b / 2) for a, b in ((num(r.get("rater1")), num(r.get("rater2"))) for r in rows)
+             if a is not None and b is not None]
+    if not pairs:
+        return {"n": 0}
+    band = lambda x: live.band(rubric.round1(x))  # noqa: E731
+    return {"n": len(pairs), "mae": sum(abs(a - b) for a, b in pairs) / len(pairs),
+            "within": sum(abs(a - b) <= TOLERANCE for a, b in pairs) / len(pairs),
+            "same_outcome": sum(band(a) == band(b) for a, b in pairs) / len(pairs)}
+
+
+def agreement_text(rows: list[dict]) -> str:
+    a = agreement(rows)
+    if not a["n"]:
+        return ("Chưa có câu nào đủ hai người chấm (xem `scripts/eval/HUONG-DAN-CHAM.md`), nên chưa biết hai người "
+                "chấm với nhau lệch bao nhiêu.")
+    return (f"{a['n']} câu có đủ hai người chấm: MAE giữa hai người **{a['mae']:.2f}**/5, trong ±{TOLERANCE:g}: "
+            f"**{pct(a['within'])}**, cùng kết quả PASSED/UNCLEAR/FAILED: **{pct(a['same_outcome'])}**.")
+
+
 def report(rows: list[dict], results: list[dict], openai_ran: bool) -> str:
     sources = results[0]["sources"]
     provisional = sources.get("DRAFT", 0) > 0 or sources.get("ONE_RATER", 0) > 0
@@ -175,6 +196,7 @@ def report(rows: list[dict], results: list[dict], openai_ran: bool) -> str:
         "cho **điểm câu 0–10** theo rubric 4 tiêu chí (kỹ thuật 40%, kinh nghiệm 30%, giao tiếp 15%, hướng dẫn 15%) — "
         "xem bảng mô tả mức điểm ở `docs/ai-features.md` §2.5.",
         f"- Nguồn nhãn lần chạy này: " + ", ".join(f"{k} = {v}" for k, v in sorted(sources.items())) + ".",
+        "- Đồng thuận người chấm: " + agreement_text(rows),
         "",
         "## 2. Phương pháp",
         "",

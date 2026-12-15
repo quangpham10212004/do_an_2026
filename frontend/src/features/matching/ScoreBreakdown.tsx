@@ -42,7 +42,6 @@ export default function ScoreBreakdown({ m }: { m: Scored }) {
           <span key={p.key}><i />{p.label} <span className="tabular">+{pct(p.value)}</span></span>
         ))}
       </div>
-      <p className="text-[12px] text-ink-subtle">Điểm AI gồm {parts.length} thành phần; thiết kế rút gọn còn 4 tiêu chí (Kỹ năng, Mục tiêu, Lịch rảnh, Ngân sách) khi backend trả điểm theo nhóm đó.</p>
     </div>
   );
 }

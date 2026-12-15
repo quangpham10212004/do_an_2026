@@ -13,7 +13,12 @@ export default function Chrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   if (!ready) return <div className="min-h-screen bg-bg" />;
   if (pathname === "/") return children;
-  if (!user) return <PublicShell>{children}</PublicShell>;
+  // /register giữ nguyên khung công khai cả sau khi có user: đổi khung sẽ remount trang và mất màn "Kiểm tra email".
+  if (!user || pathname === "/register") {
+    // Mentor và blog được thiết kế cho khung có thanh bên; với khách thì tự căn lề như vùng nội dung của khung đó.
+    const browsing = pathname.startsWith("/mentors") || pathname.startsWith("/blog");
+    return <PublicShell>{browsing ? <div className="app-main">{children}</div> : children}</PublicShell>;
+  }
   return (
     <AppShell user={user}>
       <TimeZoneScope>{children}</TimeZoneScope>

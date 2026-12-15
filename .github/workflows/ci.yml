@@ -96,6 +96,21 @@ jobs:
           AI_DB_URL: postgresql://postgres:postgres@localhost:5438/ai_db
         run: python -m pytest -q tests/
 
+  gateway-service:
+    name: Unit test (gateway-service)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install deps
+        working-directory: gateway-service
+        run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Run tests
+        working-directory: gateway-service
+        run: python -m pytest -q tests/
+
   frontend:
     name: Build (frontend)
     runs-on: ubuntu-latest
@@ -113,7 +128,7 @@ jobs:
 
   e2e:
     name: End-to-end acceptance (docker compose)
-    needs: [java-services, matching-service, ai-service, frontend]
+    needs: [java-services, matching-service, ai-service, gateway-service, frontend]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

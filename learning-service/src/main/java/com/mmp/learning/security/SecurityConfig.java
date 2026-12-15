@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -41,6 +42,10 @@ public class SecurityConfig {
                     auth.requestMatchers("/health", "/actuator/health/**", "/error", "/metrics").permitAll();
                     publicPaths.stream().filter(p -> !p.isBlank())
                             .forEach(p -> auth.requestMatchers(p.trim()).permitAll());
+                    // Khách đọc blog; việc bài nào được xem vẫn do BlogRules quyết định.
+                    auth.requestMatchers(HttpMethod.GET, "/api/learning/blog/posts", "/api/learning/blog/posts/*",
+                            "/api/learning/blog/posts/*/comments", "/api/learning/blog/tags",
+                            "/api/learning/blog/authors/*").permitAll();
                     auth.requestMatchers("/internal/**").hasRole(AuthUser.ROLE_INTERNAL);
                     auth.anyRequest().authenticated();
                 })

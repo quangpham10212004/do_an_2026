@@ -122,7 +122,7 @@ def us38(ctx):
     prefs = call("GET", f"{AUTH}/api/auth/me/notification-preferences", token=mentor["accessToken"])
     check("US-38", "Mặc định: marketing tắt, các nhóm khác bật, giờ yên tĩnh bật",
           prefs["marketing"] is False and prefs["requests"] and prefs["sessions"] and prefs["quietHours"], prefs)
-    approved = outbox(mentor["userId"], "MENTOR_APPROVED")
+    approved = outbox(mentor["userId"], "VERIFICATION_DECISION")
     check("US-38", "Kết quả AI Interview (duyệt) có email nhóm ACCOUNT", approved and approved[0]["category"] == "ACCOUNT", approved)
 
     # Ban ngày theo múi giờ mentor → gửi ngay.

@@ -9,6 +9,12 @@ import java.util.UUID;
 public record AuthUser(UUID userId, String email, String role) {
 
     public static final String ROLE_INTERNAL = "INTERNAL";
+    public static final String ROLE_GUEST = "GUEST";
+    public static final UUID GUEST_ID = new UUID(0, 0);
+
+    public boolean isGuest() {
+        return ROLE_GUEST.equals(role);
+    }
 
     public boolean isAdmin() {
         return "ADMIN".equals(role);

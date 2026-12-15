@@ -18,7 +18,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * US-15 (PRD-REQ-3) — yêu cầu PENDING không được mentor phản hồi sau {@code app.requests.expire-after} (24 giờ) → EXPIRED.
+ * US-15 (PRD-REQ-3) — yêu cầu PENDING không được mentor phản hồi sau {@code app.requests.expire-after} (72 giờ) → EXPIRED.
  * Số mentee đang hướng dẫn của mentor không đổi (PENDING không tính vào active_mentee_count nên không đồng bộ lại).
  * Mentee được báo kèm link /matching và tối đa 3 mentor tương tự từ matching-service (best-effort, gọi ngoài transaction).
  */
@@ -37,7 +37,7 @@ public class RequestExpiryService {
 
     public RequestExpiryService(MentoringRequestRepository requestRepo, MatchingClient matchingClient, ProfileClient profileClient,
                                 NotificationService notifications, TransactionTemplate tx,
-                                @Value("${app.requests.expire-after:PT24H}") Duration expireAfter) {
+                                @Value("${app.requests.expire-after:PT72H}") Duration expireAfter) {
         this.requestRepo = requestRepo;
         this.matchingClient = matchingClient;
         this.profileClient = profileClient;
