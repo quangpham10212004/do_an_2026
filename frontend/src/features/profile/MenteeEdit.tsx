@@ -83,10 +83,10 @@ export default function MenteeEdit({ user }: { user: SessionUser }) {
   const onText = (k: "displayName" | "goal") => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(k, e.target.value);
 
   const dirtyBy = useMemo(() => ({
-    hh: j([form.displayName, form.currentLevel, form.domain, form.goal]) !== j([base.form.displayName, base.form.currentLevel, base.form.domain, base.form.goal]),
+    hh: j([form.displayName, form.currentLevel, form.goal]) !== j([base.form.displayName, base.form.currentLevel, base.form.goal]),
     ks: j([form.skills, form.wantSkills]) !== j([base.form.skills, base.form.wantSkills]),
     pf: j(form.links) !== j(base.form.links),
-    ld: j(form.extras) !== j(base.form.extras),
+    ld: j([form.domain, form.extras]) !== j([base.form.domain, base.form.extras]),
     luuy: j(prefs) !== j(base.prefs),
   }), [form, prefs, base]);
   const names: Record<keyof typeof dirtyBy, string> = { hh: "Thông tin học tập", ks: "Kỹ năng", pf: "Portfolio và CV", ld: "Lĩnh vực học", luuy: "Lưu ý khi tìm mentor" };
@@ -96,7 +96,7 @@ export default function MenteeEdit({ user }: { user: SessionUser }) {
   function validate(): Record<string, string> {
     const e: Record<string, string> = {};
     if (!form.displayName.trim()) e.displayName = "Nhập tên hiển thị.";
-    if (!form.domain) e.domain = "Chọn lĩnh vực muốn học.";
+    if (!form.domain) e.domain = "Chọn lĩnh vực chính.";
     if (!form.goal.trim()) e.goal = "Nhập mục tiêu học tập để AI gợi ý đúng mentor.";
     form.extras.forEach((d, i) => {
       if (!d.domain) e[`extra${i}`] = "Chọn lĩnh vực hoặc bỏ lĩnh vực này.";
@@ -110,7 +110,7 @@ export default function MenteeEdit({ user }: { user: SessionUser }) {
     setErrors(e);
     setMsg({});
     if (Object.keys(e).length) {
-      jumpToSection(e.displayName || e.domain || e.goal ? "hh" : Object.keys(e).some((k) => k.startsWith("extra")) ? "ld" : "luuy");
+      jumpToSection(e.displayName || e.goal ? "hh" : e.domain ? "ld" : Object.keys(e).some((k) => k.startsWith("extra")) ? "ld" : "luuy");
       return false;
     }
     setSaving(true);
@@ -261,10 +261,7 @@ export default function MenteeEdit({ user }: { user: SessionUser }) {
                   <option value="ADVANCED">Nâng cao</option>
                 </Select>
               </Field>
-              <Field label="Lĩnh vực muốn học" id="e-domain" required error={errors.domain} className="span-2">
-                <DomainSelect id="e-domain" value={form.domain} invalid={!!errors.domain} onChange={(v) => set("domain", v)} />
-              </Field>
-              <Field label="Mục tiêu học tập" id="e-goal" required error={errors.goal} className="span-2">
+              <Field label="Mục tiêu chung" id="e-goal" required error={errors.goal} className="span-2">
                 <Textarea id="e-goal" rows={4} value={form.goal} aria-invalid={!!errors.goal} onChange={onText("goal")} className="min-h-[120px]"
                   placeholder="Chuẩn bị phỏng vấn backend Java trong 3 tháng, muốn học system design" />
               </Field>
@@ -273,7 +270,7 @@ export default function MenteeEdit({ user }: { user: SessionUser }) {
 
           <EditSection id="ld" icon={Layers} title="Lĩnh vực học"
             description="Học nhiều lĩnh vực cùng lúc? Thêm lĩnh vực phụ, mỗi lĩnh vực có kỹ năng và mục tiêu riêng.">
-            <MenteeDomains primary={form.domain} value={form.extras} onChange={(v) => set("extras", v)} errors={errors} />
+            <MenteeDomains primary={form.domain} onPrimaryChange={(v) => set("domain", v)} value={form.extras} onChange={(v) => set("extras", v)} errors={errors} />
           </EditSection>
 
           <EditSection id="ks" icon={Sparkles} title="Kỹ năng" description="Gõ tên kỹ năng (của lĩnh vực chính) rồi Enter. Bấm dấu X để xoá.">

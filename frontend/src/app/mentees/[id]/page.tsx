@@ -89,7 +89,7 @@ function MenteeDetail({ user, id }: { user: SessionUser; id: string }) {
       <div className="pf-grid">
         <div className="pf-main">
           <div id="tong-quan" />
-          <Section id="muc-tieu" icon={Target} title="Mục tiêu học tập">
+          <Section id="muc-tieu" icon={Target} title="Mục tiêu chung">
             <div className="flex flex-col gap-4">
               {mentee.goal ? <p className="prose whitespace-pre-wrap">{mentee.goal}</p> : <p className="text-small text-ink-muted">Chưa có mục tiêu.</p>}
               <DescriptionList items={[["Lĩnh vực", domainLabel(mentee.domain)], ["Trình độ", level]]} />

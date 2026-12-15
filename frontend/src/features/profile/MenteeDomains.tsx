@@ -3,7 +3,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { Button, Field, Select, Textarea } from "@/components/ui";
 import { DOMAINS, domainLabel } from "@/features/profile/api";
-import { ChipEditor } from "@/features/profile/editKit";
+import { ChipEditor, DomainSelect } from "@/features/profile/editKit";
 import { MAX_MENTEE_DOMAINS } from "@/types";
 
 export interface ExtraDomainForm {
@@ -15,11 +15,12 @@ export interface ExtraDomainForm {
 const GOAL_MAX = 1000;
 
 /**
- * Lĩnh vực học của mentee: lĩnh vực chính (khai ở "Thông tin học tập") và tối đa MAX_MENTEE_DOMAINS - 1 lĩnh vực phụ.
+ * Lĩnh vực học của mentee: lĩnh vực chính (chọn ngay đầu mục này) và tối đa MAX_MENTEE_DOMAINS - 1 lĩnh vực phụ.
  * Mỗi lĩnh vực phụ có kỹ năng và mục tiêu riêng — khi tìm mentor cho lĩnh vực đó, AI chỉ dùng dữ liệu của lĩnh vực đó.
  */
-export default function MenteeDomains({ primary, value, onChange, errors }: {
+export default function MenteeDomains({ primary, onPrimaryChange, value, onChange, errors }: {
   primary: string;
+  onPrimaryChange: (domain: string) => void;
   value: ExtraDomainForm[];
   onChange: (next: ExtraDomainForm[]) => void;
   errors: Record<string, string>;
@@ -30,10 +31,10 @@ export default function MenteeDomains({ primary, value, onChange, errors }: {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-small text-ink-muted">
-        Lĩnh vực chính: <b>{primary ? domainLabel(primary) : "chưa chọn"}</b>. Thêm tối đa {MAX_MENTEE_DOMAINS - 1} lĩnh vực nữa nếu bạn muốn học song song;
-        khi tìm mentor bạn sẽ chọn một lĩnh vực mỗi lần.
-      </p>
+      <Field label="Lĩnh vực chính" id="e-domain" required error={errors.domain}
+        hint={`Có thể thêm tối đa ${MAX_MENTEE_DOMAINS - 1} lĩnh vực nữa nếu bạn muốn học song song; khi tìm mentor bạn sẽ chọn một lĩnh vực mỗi lần.`}>
+        <DomainSelect id="e-domain" value={primary} invalid={!!errors.domain} onChange={onPrimaryChange} />
+      </Field>
       {value.map((d, i) => (
         <fieldset key={i} className="pe-cvbox flex flex-col gap-4" aria-label={`Lĩnh vực phụ ${i + 1}`}>
           <div className="flex flex-wrap items-end justify-between gap-3">
