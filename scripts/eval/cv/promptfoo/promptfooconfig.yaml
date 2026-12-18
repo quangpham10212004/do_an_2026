@@ -1,0 +1,22 @@
+description: CV upload extraction quality
+prompts:
+  - raw: production
+    label: Production parser
+providers:
+  - file://provider.py
+tests: file://out/cases.json
+defaultTest:
+  assert:
+    - type: javascript
+      metric: OpenAI completed
+      value: file://assertions.cjs:completed
+    - type: javascript
+      metric: Skill F1
+      value: file://assertions.cjs:skills
+    - type: javascript
+      metric: Experience years
+      value: file://assertions.cjs:experience
+    - type: javascript
+      metric: Unsupported content omitted
+      value: file://assertions.cjs:omitted
+sharing: false

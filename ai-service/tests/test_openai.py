@@ -180,3 +180,18 @@ def test_cv_parser_sanitizes_model_output():
     cv, fallback = openai_parser.parse(fake.client(), "cv text")
     assert not fallback
     assert cv.skills == ["Java"] and cv.years_experience == 45 and [p.name for p in cv.projects] == ["A"]
+
+
+def test_cv_parser_sends_canonical_skill_names_in_system_prompt():
+    fake = FakeOpenAI()
+    fake.reply('{"skills": ["Spark", "Kafka", "Airflow", "dbt"]}')
+    text = "Built data pipelines using Apache Spark, Apache Kafka, Apache Airflow and dbt."
+    cv, fallback = openai_parser.parse(fake.client(), text)
+
+    assert not fallback
+    assert cv.skills == ["Spark", "Kafka", "Airflow", "dbt"]
+    system, user = json.loads(fake.requests[0].content)["messages"]
+    names = system["content"].split("Tên kỹ năng chuẩn: ", 1)[1].split(".\n\n", 1)[0].split(", ")
+    assert {"Spark", "Kafka", "Airflow"} <= set(names)
+    assert text not in system["content"]
+    assert json.loads(user["content"])["cv"] == text
