@@ -40,6 +40,8 @@ async def lifespan(app: FastAPI):
             host=settings.redis_host,
             port=settings.redis_port,
             decode_responses=True,
+            ssl=settings.redis_tls,
+            ssl_check_hostname=True,
         )
         await app_state.redis.ping()
         log.info("Redis kết nối thành công tại %s:%d", settings.redis_host, settings.redis_port)

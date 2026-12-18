@@ -1,0 +1,217 @@
+#!/bin/bash
+set -euo pipefail
+
+dnf -y install docker jq nginx
+systemctl enable --now docker amazon-ssm-agent
+install -d /usr/local/lib/docker/cli-plugins /opt/mentorhub-jitsi /var/www/letsencrypt /etc/letsencrypt
+curl -fsSL --retry 5 -o /usr/local/lib/docker/cli-plugins/docker-compose \
+  https://github.com/docker/compose/releases/download/v2.39.4/docker-compose-linux-aarch64
+chmod 0755 /usr/local/lib/docker/cli-plugins/docker-compose
+
+cat > /opt/mentorhub-jitsi/compose.yaml <<'COMPOSE'
+x-jitsi-environment: &jitsi-environment
+  XMPP_DOMAIN: meet.jitsi
+  XMPP_AUTH_DOMAIN: auth.meet.jitsi
+  XMPP_MUC_DOMAIN: muc.meet.jitsi
+  XMPP_INTERNAL_MUC_DOMAIN: internal-muc.meet.jitsi
+  XMPP_GUEST_DOMAIN: guest.meet.jitsi
+  ENABLE_AUTH: "1"
+  ENABLE_GUESTS: "0"
+  AUTH_TYPE: jwt
+  JWT_APP_ID: mentorhub
+  JWT_ACCEPTED_ISSUERS: mentorhub
+  JWT_ACCEPTED_AUDIENCES: jitsi
+  JICOFO_AUTH_USER: focus
+  JVB_AUTH_USER: jvb
+  TZ: Asia/Ho_Chi_Minh
+
+x-runtime: &runtime
+  restart: unless-stopped
+  env_file:
+    - path: ./runtime.env
+      format: raw
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  prosody:
+    <<: *runtime
+    image: jitsi/prosody:stable-9823
+    mem_limit: 160m
+    environment: *jitsi-environment
+    networks:
+      default:
+        aliases: [xmpp.meet.jitsi]
+
+  jicofo:
+    <<: *runtime
+    image: jitsi/jicofo:stable-9823
+    mem_limit: 448m
+    environment:
+      <<: *jitsi-environment
+      JICOFO_MAX_MEMORY: 256m
+    depends_on: [prosody]
+
+  jvb:
+    <<: *runtime
+    image: jitsi/jvb:stable-9823
+    mem_limit: 768m
+    ports: ["10000:10000/udp"]
+    environment:
+      <<: *jitsi-environment
+      JVB_PORT: "10000"
+      JVB_ADVERTISE_IPS: ${public_ip}
+      VIDEOBRIDGE_MAX_MEMORY: 512m
+    depends_on: [prosody]
+
+  web:
+    <<: *runtime
+    image: jitsi/web:stable-9823
+    mem_limit: 160m
+    ports: ["127.0.0.1:8000:80"]
+    environment:
+      <<: *jitsi-environment
+      PUBLIC_URL: https://${public_ip}
+      ENABLE_LETSENCRYPT: "0"
+      ENABLE_HTTP_REDIRECT: "0"
+      DISABLE_HTTPS: "1"
+    depends_on: [prosody]
+COMPOSE
+
+cat > /usr/local/sbin/mentorhub-jitsi-up <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /opt/mentorhub-jitsi
+
+if [[ ! -s internal.env ]]; then
+  {
+    printf 'JICOFO_AUTH_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+    printf 'JVB_AUTH_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+    printf 'JICOFO_COMPONENT_SECRET=%s\n' "$(openssl rand -hex 32)"
+  } > internal.env.tmp
+  mv internal.env.tmp internal.env
+fi
+
+jwt=$(aws secretsmanager get-secret-value --region '${region}' --secret-id '${app_secret_arn}' \
+  --query SecretString --output text | jq -er '.JITSI_JWT_SECRET | select(type == "string" and length >= 32 and (contains("\n") | not))')
+cat internal.env > runtime.env.tmp
+printf 'JWT_APP_SECRET=%s\n' "$jwt" >> runtime.env.tmp
+mv runtime.env.tmp runtime.env
+docker compose up -d
+SCRIPT
+
+cat > /etc/nginx/conf.d/mentorhub-http.conf <<'NGINX'
+server {
+    listen 80;
+    server_name ${public_ip};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://${public_ip}$request_uri;
+    }
+}
+NGINX
+
+cat > /opt/mentorhub-jitsi/https.conf <<'NGINX'
+map $http_upgrade $jitsi_connection_upgrade {
+    default upgrade;
+    '' close;
+}
+
+server {
+    listen 443 ssl;
+    server_name ${public_ip};
+    ssl_certificate /etc/letsencrypt/live/mentorhub-jitsi/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/mentorhub-jitsi/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $jitsi_connection_upgrade;
+        proxy_read_timeout 600s;
+        proxy_buffering off;
+    }
+}
+NGINX
+
+cat > /usr/local/sbin/mentorhub-jitsi-cert <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+
+cert=/etc/letsencrypt/live/mentorhub-jitsi/fullchain.pem
+previous=$(readlink "$cert" || true)
+docker run --rm --network host \
+  --mount type=bind,source=/etc/letsencrypt,target=/etc/letsencrypt \
+  --mount type=bind,source=/var/www/letsencrypt,target=/var/www/letsencrypt \
+  certbot/certbot:v5.4.0 certonly --non-interactive --agree-tos --register-unsafely-without-email \
+  --keep-until-expiring --preferred-profile shortlived --webroot --webroot-path /var/www/letsencrypt \
+  --cert-name mentorhub-jitsi --ip-address '${public_ip}'
+
+if [[ ! -f /etc/nginx/conf.d/mentorhub-https.conf || "$previous" != "$(readlink "$cert")" ]]; then
+  install -m 0644 /opt/mentorhub-jitsi/https.conf /etc/nginx/conf.d/mentorhub-https.conf
+  nginx -t
+  systemctl reload nginx
+fi
+SCRIPT
+
+chmod 0750 /usr/local/sbin/mentorhub-jitsi-up /usr/local/sbin/mentorhub-jitsi-cert
+
+cat > /etc/systemd/system/mentorhub-jitsi.service <<'SYSTEMD'
+[Unit]
+Description=Start MentorHub Jitsi containers
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/mentorhub-jitsi-up
+Restart=on-failure
+RestartSec=30s
+TimeoutStartSec=20min
+
+[Install]
+WantedBy=multi-user.target
+SYSTEMD
+
+cat > /etc/systemd/system/mentorhub-jitsi-cert.service <<'SYSTEMD'
+[Unit]
+Description=Issue or renew the MentorHub Jitsi IP certificate
+After=network-online.target docker.service nginx.service
+Wants=network-online.target
+Requires=docker.service nginx.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/mentorhub-jitsi-cert
+SYSTEMD
+
+cat > /etc/systemd/system/mentorhub-jitsi-cert.timer <<'SYSTEMD'
+[Unit]
+Description=Check the short-lived MentorHub Jitsi IP certificate twice an hour
+
+[Timer]
+OnActiveSec=30s
+OnUnitInactiveSec=30min
+
+[Install]
+WantedBy=timers.target
+SYSTEMD
+
+systemctl daemon-reload
+systemctl enable --now nginx mentorhub-jitsi-cert.timer
+systemctl enable --now --no-block mentorhub-jitsi.service

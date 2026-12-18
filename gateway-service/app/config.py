@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     # --- Redis ---
     redis_host: str = "redis"
     redis_port: int = 6379
+    redis_tls: bool = False
 
     # --- Rate limit ---
     # Giới hạn tổng quát: mọi IP — sliding window

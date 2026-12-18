@@ -1,0 +1,43 @@
+# MentorHub on AWS
+
+The Terraform root provisions MentorHub in Singapore using private ECS Fargate tasks, a private ALB behind CloudFront and AWS WAF, PostgreSQL, Redis over TLS, and private S3. CloudFront assigns the public HTTPS hostname and sends origin traffic to the ALB over the private VPC connection. Jitsi runs on a separate EC2 instance with an Elastic IP and an automatically renewed IP certificate.
+
+The default configuration uses one Fargate Spot task per service, one NAT gateway, a Single-AZ `db.t4g.micro` database, and one Redis node. Fargate Spot interruptions can briefly take individual services offline. Set `use_fargate_spot=false` for on-demand application tasks. The small Jitsi instance is sized for very small rooms.
+
+## First deployment
+
+Run the Terraform commands from this directory. Set `TF_VAR_account_id` to the approved AWS account and `TF_VAR_image_tag` to an unused release tag. The account check applies to both regional and CloudFront resources. The S3 state bucket must already exist with encryption, versioning, and public access blocked.
+
+```sh
+terraform init -backend-config="bucket=$STATE_BUCKET" \
+  -backend-config="region=ap-southeast-1" -backend-config="key=mentorhub/terraform.tfstate"
+terraform plan -target=module.foundation -target=aws_cloudfront_distribution.app \
+  -target=aws_secretsmanager_secret.app -target=aws_secretsmanager_secret.jitsi -out=foundation.tfplan
+terraform apply foundation.tfplan
+./seed-secrets.sh
+./publish-images.sh "$TF_VAR_image_tag"
+terraform apply
+./bootstrap-db.sh
+terraform plan -var enable_services=true -out=services.tfplan
+terraform apply services.tfplan
+```
+
+Keep `enable_services=true` in subsequent plans. The initial Service Connect clients can start before all service names exist. Once the services are stable, force one new ECS deployment for each service so each client has the complete endpoint list. Verify all nine services are stable, the ALB target is healthy, and the URL from `terraform output -raw app_url` returns successful responses for `/`, `/api/profile/mentors`, and `/api/learning/blog/posts?size=1`. The URL from `terraform output -raw jitsi_url` should serve `/external_api.js` over HTTPS.
+
+## Custom domain
+
+The app can be served from a hostname at an external DNS host, such as `mentorhub.stuffsy.site` in Cloudflare. Set `app_domain` in `deploy.auto.tfvars`, then request the certificate and read the records to create:
+
+```sh
+terraform apply -target='aws_acm_certificate.app'
+terraform output app_domain_dns_records
+```
+
+Create both records as DNS-only (not proxied): the ACM validation CNAME and a CNAME from the app hostname to the CloudFront domain. Then run `terraform apply`. It waits for ACM to issue the certificate, adds the alias and certificate to CloudFront, and redeploys the services that build links from `FRONTEND_URL`. Keep the validation record so ACM can renew the certificate.
+
+## Runtime configuration
+
+- The initial admin email is `admin@mmp.local`. Authorized operators can retrieve its generated password from the `ADMIN_PASSWORD` field in the `mentorhub/app` secret. Bootstrap creates the logical databases, and the services apply their existing migrations at startup. The deployment loads no demo accounts or records.
+- Registration email delivery requires a verified SES sender and SMTP credentials in `mentorhub/app`. Set Terraform `email_mode` to `smtp` and configure `smtp_host` and `email_from`. In log mode the application cannot deliver verification messages to users.
+- Set `OPENAI_API_KEY` in `mentorhub/app` to enable live AI interviews. Set the MoMo merchant fields and callback configuration before using real payments. Redeploy the affected ECS services after changing a secret.
+- The deployment uses immutable ECR tags. For a later release, publish the new images with a new tag, update `image_tag`, and apply the plan with services enabled.
