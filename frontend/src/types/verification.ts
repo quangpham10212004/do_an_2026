@@ -110,8 +110,14 @@ export interface VerifyAnswerInput {
   /** Bản chép lời ứng viên từ phiên GPT-Live. */
   transcript: string;
   durationSeconds: number;
+  responsePauses?: VerifyResponsePause[];
   /** Đoạn video+âm thanh của câu trả lời. */
   media?: Blob | null;
+}
+
+export interface VerifyResponsePause {
+  question: string;
+  durationMs: number;
 }
 
 export interface VerifyTabAwayInput {
@@ -198,6 +204,7 @@ export interface VerifyAdminAnswer {
   question: string;
   transcript: string;
   durationSeconds: number;
+  responsePauses?: VerifyResponsePause[];
   /** URL phát video của câu trả lời (null: chưa có tệp, hiện khung giữ chỗ). */
   videoUrl: string | null;
   /** AI nhận xét riêng câu này. */

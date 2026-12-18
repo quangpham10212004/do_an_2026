@@ -1,9 +1,9 @@
 """Xác thực mentor bằng phỏng vấn AI trực tiếp (frontend: features/verification, contracts/ai-service.yaml)."""
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from app.security import AuthUser, require_internal, require_role
 from app.verification import live
@@ -40,6 +40,14 @@ class TabAwayInput(Input):
     questionId: UUID
     answerOffsetMs: int = Field(ge=0, le=live.MAX_MINUTES * 60_000)
     durationMs: int | None = Field(default=None, ge=0, le=live.RESUME_HOURS * 3_600_000)
+
+
+class ResponsePauseInput(Input):
+    question: str = Field(min_length=1, max_length=600, pattern=r"^[^\x00]+$")
+    durationMs: int = Field(strict=True, ge=30_000, le=live.MAX_MINUTES * 60_000)
+
+
+_response_pauses = TypeAdapter(Annotated[list[ResponsePauseInput], Field(max_length=8)])
 
 
 class VoiceInput(BaseModel):
@@ -89,8 +97,16 @@ async def connect_voice(interview_id: UUID, body: VoiceInput, user: AuthUser = M
 @router.post(M + "/interviews/{interview_id}/answers")
 async def answer(interview_id: UUID, questionId: str = Form(max_length=64), transcript: str = Form(default=""),
                  durationSeconds: float = Form(default=0, ge=0), media: UploadFile | None = File(default=None),
+                 responsePauses: str = Form(default=""),
                  user: AuthUser = Mentor):
-    return await service.answer(user, interview_id, questionId, transcript, round(durationSeconds), media)
+    pauses = []
+    if responsePauses and len(responsePauses) <= 32_000:
+        try:
+            pauses = [item.model_dump() for item in _response_pauses.validate_json(responsePauses)]
+        except ValidationError:
+            # Optional review data must never block answer submission.
+            pass
+    return await service.answer(user, interview_id, questionId, transcript, round(durationSeconds), media, pauses)
 
 
 @router.post(M + "/interviews/{interview_id}/heartbeat", status_code=204)

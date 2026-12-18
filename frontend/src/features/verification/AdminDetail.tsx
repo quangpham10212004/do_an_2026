@@ -155,6 +155,17 @@ export default function AdminDetail({ id }: { id: string }) {
                       : <div className="vf-ph"><Film aria-hidden="true" />Tệp video của câu này chưa khả dụng.</div>}
                     <h3 className="mt-3 text-small font-semibold">Văn bản (chuyển giọng nói thành chữ)</h3>
                     <p className="vf-trans mt-1">{a.transcript || "Không có văn bản."}</p>
+                    {!!a.responsePauses?.length && (
+                      <div className="vf-note">
+                        <b>Khoảng dừng trước khi trả lời</b>
+                        <p className="mt-1 text-small">Ghi nhận từ bản chép lời giọng nói. Chỉ để tham khảo, không tính vào điểm.</p>
+                        <ul className="mt-1 list-disc pl-5 text-small">
+                          {a.responsePauses.map((pause, index) => (
+                            <li key={index} className="break-words">{seconds.format(pause.durationMs / 1000)} giây · {pause.question}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     <TabAwayEvents events={tabAway.filter((event) => event.questionId === a.questionId)} />
                     {a.note && <div className="vf-note"><b>AI nhận xét:</b> {a.note}</div>}
                   </div>

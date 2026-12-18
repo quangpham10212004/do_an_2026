@@ -256,6 +256,40 @@ def test_tab_away_events_are_admin_only_and_do_not_change_grading(client, live, 
     assert events[event["id"]]["questionId"] == question["id"]
 
 
+def test_long_response_pauses_are_admin_only_and_do_not_change_grading(client, live, monkeypatch):
+    mentor_id, _ = live
+    _, _, interview = begin(client, mentor_id)
+    owner = headers(mentor_id)
+    base = f"/api/ai/verification/interviews/{interview['id']}"
+    pauses = [{"durationMs": 35_000, "question": "Riêng thông tin tham khảo dành cho quản trị viên?"}]
+    grader = FakeOpenAI()
+    question_count = len(interview["topics"]) + live_rules.FOLLOW_UP_COUNT
+    for _ in range(question_count):
+        grader.reply(json.dumps({"rubric": dict(technical=8, depth=8, communication=8, mentoring=8),
+                                 "feedback": "Có ví dụ cụ thể.", "next": None}))
+    monkeypatch.setattr(openai, "_client_for", lambda *args: grader.client())
+
+    for telemetry in (json.dumps(pauses), "[invalid", json.dumps([dict(pauses[0], durationMs=29_999)])):
+        response = client.post(base + "/answers", headers=owner, data={
+            "questionId": interview["question"]["id"], "transcript": STRONG, "responsePauses": telemetry,
+        }, files={"media": ("answer.webm", b"fake", "video/webm")})
+        assert response.status_code == 200, response.text
+        assert "responsePauses" not in response.text
+        interview = response.json()
+
+    answer_all(client, mentor_id, interview, STRONG, media=None)
+    assert len(grader.requests) == question_count
+    assert all("responsePauses" not in req.content.decode() and "35000" not in req.content.decode()
+               for req in grader.requests)
+    result = client.post(base + "/submit", headers=owner).json()
+    assert (result["outcome"], result["totalScore"]) == ("PASSED", 4.0)
+    assert "responsePauses" not in result
+    detail_url = f"/api/ai/admin/verification/{result['id']}"
+    assert client.get(detail_url, headers=owner).status_code == 403
+    detail = client.get(detail_url, headers=ADMIN).json()
+    assert [answer["responsePauses"] for answer in detail["answers"]] == [pauses] + [[]] * (question_count - 1)
+
+
 def test_unreadable_answers_go_to_admin_who_approves(client, live):
     mentor_id, domains = live
     _, track, interview = begin(client, mentor_id)

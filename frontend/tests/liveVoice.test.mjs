@@ -49,3 +49,36 @@ test("edited text cannot substitute for an audible confirmation", () => {
   candidate.edit(`${answer} Tôi đã xong.`);
   assert.equal(candidate.answerForDelegation(new LiveTranscript(), 4500), null);
 });
+
+function speech(transcript, delta, start_ms, end_ms) {
+  transcript.append({ event_id: String(start_ms), delta, start_ms, end_ms });
+}
+
+test("pause timing uses the actual end of the prompt and beginning of the spoken reply", () => {
+  const candidate = new LiveTranscript();
+  const interviewer = new LiveTranscript();
+  speech(interviewer, " quyết định.", 1500, 3000);
+  speech(interviewer, "Hãy giải thích", 1000, 1500);
+  speech(candidate, answer, 33000, 35000);
+  const followUp = "Bạn đã đo độ trễ bằng cách nào?";
+  speech(interviewer, followUp, 36000, 39000);
+  speech(candidate, "Tôi đo p95.", 74000, 75000);
+  assert.deepEqual(candidate.responsePauses(interviewer), [
+    { question: "Hãy giải thích quyết định.", durationMs: 30000 },
+    { question: followUp, durationMs: 35000 },
+  ]);
+});
+
+test("short waits, overlapping speech, pauses within an answer, and completion replies are omitted", () => {
+  const candidate = new LiveTranscript();
+  const interviewer = new LiveTranscript();
+  speech(interviewer, "Bạn đã dùng gì?", 1000, 3000);
+  speech(candidate, answer, 32999, 35000);
+  speech(candidate, "Tôi cũng đo p95.", 70000, 73000);
+  speech(interviewer, "Bạn đo ở đâu?", 71000, 74000);
+  speech(candidate, "Ở API.", 108000, 109000);
+  speech(interviewer, completionQuestion, 110000, 112000);
+  speech(candidate, "Rồi.", 150000, 151000);
+  speech(interviewer, "Còn ở cơ sở dữ liệu thì sao?", 152000, 154000);
+  assert.deepEqual(candidate.responsePauses(interviewer), []);
+});

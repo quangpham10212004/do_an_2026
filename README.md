@@ -30,7 +30,7 @@ CV, câu hỏi làm rõ mục tiêu, bản nháp mục tiêu và tóm tắt ph�
 Lập kế hoạch và chấm từng câu dùng `OPENAI_TEXT_MODEL` (mặc định `gpt-5.4-mini`). Có thể đổi mức suy luận qua
 `OPENAI_FAST_TEXT_REASONING_EFFORT` và `OPENAI_TEXT_REASONING_EFFORT` theo model đã chọn.
 Engine rule-based hỗ trợ xử lý văn bản khi thiếu key hoặc lỗi API. CV chỉ được gửi tới OpenAI nếu người dùng đồng ý với OpenAI khi tải lên.
-Phòng phỏng vấn trực tiếp cần `OPENAI_API_KEY` của dự án có quyền dùng GPT-Live. Mặc định dùng `gpt-live-1.1` và giọng `marin`, có thể đổi qua
+Phòng phỏng vấn trực tiếp cần `OPENAI_API_KEY` của dự án có quyền dùng GPT-Live. Mặc định dùng `gpt-live-1.2` và giọng `marin`, có thể đổi qua
 `OPENAI_LIVE_MODEL` và `OPENAI_LIVE_VOICE`. Trình duyệt cần quyền truy cập micro trên HTTPS hoặc localhost.
 API giọng nói cũ mặc định dùng `gpt-realtime-2.1-mini`, với `gpt-live-transcribe` để chép lời trực tiếp và `gpt-transcribe` để kiểm tra bản ghi.
 

@@ -1,0 +1,27 @@
+description: Mentor verification · interview transcript grading
+prompts:
+  - raw: baseline
+    label: Baseline rubric v3
+  - raw: candidate
+    label: Candidate rubric v4
+  - raw: rubric-v5
+    label: Candidate rubric v5
+  - raw: rubric-v6
+    label: Candidate rubric v6
+  - raw: rubric-v7
+    label: Candidate rubric v7
+providers:
+  - file://provider.py
+tests: file://out/cases.json
+defaultTest:
+  assert:
+    - type: javascript
+      metric: Grading path
+      value: file://assertions.cjs:path
+    - type: javascript
+      metric: Rubric and score
+      value: file://assertions.cjs:score
+    - type: javascript
+      metric: Feedback
+      value: file://assertions.cjs:feedback
+sharing: false

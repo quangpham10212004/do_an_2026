@@ -89,6 +89,7 @@ async def detail(admin: AuthUser, result_id: UUID) -> dict:
         views.append(dict(id=a["id"], topic=a["topic"], question=a["question"], transcript=a["transcript"],
                           questionId=question["id"], parentQuestionId=question.get("parentQuestionId"),
                           durationSeconds=a["duration_seconds"], videoUrl=_video_url(a, admin, at),
+                          responsePauses=json.loads(a["response_pauses"]),
                           note=evaluation.get("feedback")))
     if any(v["videoUrl"] for v in views):
         await audit.record(admin.user_id, "ADMIN", "VIDEO_VIEWED", "MENTOR_VERIFICATION", str(result_id), None,

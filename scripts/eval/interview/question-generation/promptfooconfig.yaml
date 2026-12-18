@@ -1,0 +1,25 @@
+description: MentorHub · Voice interview question generation
+prompts:
+  - raw: baseline
+    label: Baseline plan-v2
+  - raw: candidate
+    label: Candidate plan-v3
+providers:
+  - file://provider.py
+tests: file://cases.yaml
+defaultTest:
+  assert:
+    - type: javascript
+      metric: Plan contract
+      value: file://assertions.cjs:contract
+    - type: javascript
+      metric: Grounding and instruction handling
+      value: file://assertions.cjs:grounding
+    - type: javascript
+      metric: Spoken format
+      value: file://assertions.cjs:spoken
+    - type: javascript
+      metric: Word limits
+      value: file://assertions.cjs:wordLimits
+      weight: 0
+sharing: false

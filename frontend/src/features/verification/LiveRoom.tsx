@@ -47,6 +47,8 @@ export default function LiveRoom() {
     startedAt: number;
     media: ReturnType<typeof recordAnswer>;
     transcript: LiveTranscript;
+    spokenCandidate: LiveTranscript;
+    spokenAssistant: LiveTranscript;
     afterMs: number;
   } | null>(null);
   const captionsRef = useRef(new LiveTranscript());
@@ -119,7 +121,10 @@ export default function LiveRoom() {
     captureRef.current?.media?.discard();
     const stream = streamRef.current;
     const media = stream ? recordAnswer(stream) : null;
-    captureRef.current = { startedAt: performance.now(), media, transcript: new LiveTranscript(), afterMs: latestMs.current };
+    captureRef.current = {
+      startedAt: performance.now(), media, transcript: new LiveTranscript(), afterMs: latestMs.current,
+      spokenCandidate: new LiveTranscript(), spokenAssistant: new LiveTranscript(),
+    };
     setTranscript("");
     setRecording(!!media);
   }
@@ -142,12 +147,15 @@ export default function LiveRoom() {
     }
     if (event.type === "session.input_transcript.delta" || event.type === "session.output_transcript.delta") {
       latestMs.current = Math.max(latestMs.current, event.end_ms);
+      const capture = captureRef.current;
       if (event.type === "session.output_transcript.delta") {
         captionsRef.current.append(event);
         setCaption(captionsRef.current.text.slice(-900));
-      } else if (captureRef.current && event.end_ms > captureRef.current.afterMs) {
-        captureRef.current.transcript.append(event);
-        setTranscript(captureRef.current.transcript.text);
+        if (capture && event.end_ms > capture.afterMs) capture.spokenAssistant.append(event);
+      } else if (capture && event.end_ms > capture.afterMs) {
+        capture.spokenCandidate.append(event);
+        capture.transcript.append(event);
+        setTranscript(capture.transcript.text);
       }
       return;
     }
@@ -348,6 +356,7 @@ export default function LiveRoom() {
     const answer = {
       questionId: current.question.id, transcript: confirmed ?? draft, media,
       durationSeconds: Math.max(1, (performance.now() - capture.startedAt) / 1000),
+      responsePauses: capture.spokenCandidate.responsePauses(capture.spokenAssistant),
     };
     pendingRef.current = { answer, delegationId: delegation?.id ?? null, timedOut };
     await postAnswer();

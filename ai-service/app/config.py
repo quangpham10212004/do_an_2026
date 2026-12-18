@@ -32,7 +32,7 @@ OPENAI_FAST_TEXT_REASONING_EFFORT = os.getenv("OPENAI_FAST_TEXT_REASONING_EFFORT
 OPENAI_TEXT_MAX_TOKENS = int(os.getenv("OPENAI_TEXT_MAX_TOKENS", "4000"))
 OPENAI_TEXT_TIMEOUT_SECONDS = float(os.getenv("OPENAI_TEXT_TIMEOUT_SECONDS", "30"))
 # Phòng xác thực mentor dùng GPT-Live qua WebRTC.
-OPENAI_LIVE_MODEL = os.getenv("OPENAI_LIVE_MODEL", "gpt-live-1.1")
+OPENAI_LIVE_MODEL = os.getenv("OPENAI_LIVE_MODEL", "gpt-live-1.2")
 OPENAI_LIVE_VOICE = os.getenv("OPENAI_LIVE_VOICE", "marin")
 # API phỏng vấn cũ dùng Realtime. Khi thiếu key, dev/test có thể dùng bản ghi giả lập.
 OPENAI_REALTIME_MODEL = os.getenv("OPENAI_REALTIME_MODEL", "gpt-realtime-2.1-mini")

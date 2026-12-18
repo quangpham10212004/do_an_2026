@@ -333,7 +333,7 @@ async def _evaluate_follow_up(pool, interview_id: UUID, details: dict, item: dic
 
 
 async def answer(user: AuthUser, interview_id: UUID, question_id: str, transcript: str, duration: int,
-                 media: UploadFile | None) -> dict:
+                 media: UploadFile | None, response_pauses: list[dict]) -> dict:
     pool = await get_pool()
     interview = await _owned_interview(pool, interview_id, user.user_id)
     details = json.loads(interview["details"])
@@ -360,11 +360,11 @@ async def answer(user: AuthUser, interview_id: UUID, question_id: str, transcrip
             media_storage.write_blob(f"live/{interview_id}", str(answer_id), blob[0])
         keep = at + timedelta(days=config.VIDEO_RETENTION_DAYS) if blob else None
         await conn.execute("""INSERT INTO mentor_live_answers(id, interview_id, position, topic, question, transcript,
-                              duration_seconds, evaluation, media_mime, media_bytes, keep_until)
-                              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)""",
+                              duration_seconds, evaluation, media_mime, media_bytes, keep_until, response_pauses)
+                              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)""",
                            answer_id, interview_id, position, item["topic"], item["question"], transcript,
                            max(0, min(duration, 3600)), json.dumps(evaluation),
-                           blob[1] if blob else None, len(blob[0]) if blob else None, keep)
+                           blob[1] if blob else None, len(blob[0]) if blob else None, keep, json.dumps(response_pauses))
         fresh["turns"].append(_turn("mentor", transcript or "(Trả lời bằng giọng nói)", item["topic"], at))
         fresh["index"] = position + 1
         if fresh["index"] < len(fresh["plan"]):

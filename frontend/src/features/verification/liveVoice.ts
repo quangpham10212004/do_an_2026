@@ -1,3 +1,5 @@
+import type { VerifyResponsePause } from "@/types/verification";
+
 type TranscriptDelta = {
   event_id: string;
   delta: string;
@@ -15,6 +17,7 @@ const explicitCompletion = /(?:^|[\s,.;:!?…])(?:t[oô]i|m[ìi]nh|em|ch[áa]u|c
 const completionQuestion = /\bban (?:da )?tra loi xong(?: cau nay)? chua[.!?…\s]*$/u;
 const wantsMoreTime = /^(?:(?:da|vang)[,\s]+)?(?:(?:toi|minh|em|chau)\s+)?(?:chua\b|khoan\b|doi\b|(?:van\s+)?con (?:muon|mot|vai)\b|muon (?:noi|bo sung|trinh bay)\b|(?:cho|de) (?:toi|minh|em) (?:noi|bo sung|trinh bay|nghi|mot chut)\b)|^khong[.!?…\s]*$/u;
 const shortCompletion = /^(?:(?:da|vang)[,\s]+)?(?:da|vang|roi|xong roi|tiep tuc|qua cau tiep theo|sang cau tiep theo)[.!?…\s]*$/u;
+const responsePauseMs = 30_000;
 
 function foldVietnamese(text: string) {
   return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").trim();
@@ -41,6 +44,43 @@ export class LiveTranscript {
 
   private join(deltas: TranscriptDelta[]) {
     return this.prefix + deltas.map((item) => item.delta).join("");
+  }
+
+  responsePauses(assistant: LiveTranscript): VerifyResponsePause[] {
+    const timeline = [
+      ...assistant.ordered().map((part) => ({ ...part, candidate: false })),
+      ...this.ordered().map((part) => ({ ...part, candidate: true })),
+    ].sort((a, b) => a.start_ms - b.start_ms);
+    const pauses: VerifyResponsePause[] = [];
+    let prompt = "";
+    let promptEnd = 0;
+    let candidateEnd = -1;
+    let overlapsSpeech = false;
+    for (const part of timeline) {
+      if (!Number.isFinite(part.start_ms) || !Number.isFinite(part.end_ms) || part.start_ms < 0
+        || part.end_ms < part.start_ms || !part.delta.trim()) continue;
+      if (!part.candidate) {
+        prompt += part.delta;
+        promptEnd = Math.max(promptEnd, part.end_ms);
+        overlapsSpeech ||= part.start_ms < candidateEnd;
+        continue;
+      }
+      if (!/[\p{L}\p{N}]/u.test(part.delta)) continue;
+      const question = prompt.trim();
+      const durationMs = Math.round(part.start_ms - promptEnd);
+      // The scripted opening can be phrased as an instruction. Subsequent turns must be questions.
+      if (question && !overlapsSpeech && (candidateEnd === -1 || question.endsWith("?"))
+        && !completionQuestion.test(foldVietnamese(question))
+        && durationMs >= responsePauseMs && durationMs <= 1_800_000) {
+        pauses.push({ question: [...question].slice(-600).join(""), durationMs });
+        if (pauses.length === 8) break;
+      }
+      candidateEnd = Math.max(candidateEnd, part.end_ms);
+      prompt = "";
+      promptEnd = 0;
+      overlapsSpeech = false;
+    }
+    return pauses;
   }
 
   /** A client delegation supplies the intent. For contextual replies, check that the candidate actually

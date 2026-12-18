@@ -59,6 +59,7 @@ const real: { mentor: VerifyMentorApi; admin: VerifyAdminApi } = {
       form.set("questionId", input.questionId);
       form.set("transcript", input.transcript);
       form.set("durationSeconds", String(Math.round(input.durationSeconds)));
+      if (input.responsePauses?.length) form.set("responsePauses", JSON.stringify(input.responsePauses));
       if (input.media) form.set("media", input.media, `answer-${input.questionId}.webm`);
       return api<VerifyInterview>(`${BASE}/interviews/${id}/answers`, { method: "POST", form });
     },
