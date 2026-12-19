@@ -92,10 +92,27 @@ class RedirectPaymentServiceTest {
     @Test
     void activeGatewayFollowsConfig() {
         assertThat(service.active()).contains(gateway);
+        assertThat(service.topupProviders()).containsExactly("MOMO");
         RedirectPaymentService sandbox = new RedirectPaymentService(payments, List.of(gateway), "sandbox", txRepo,
                 mock(ReferralService.class), earnings, mock(AuditClient.class), tx, mock(JdbcTemplate.class),
                 mock(WalletLedger.class), mock(WalletService.class));
         assertThat(sandbox.active()).isEmpty();
+        assertThat(sandbox.topupProviders()).isEmpty();
+    }
+
+    @Test
+    void topupOffersBothConfiguredProvidersWithOneDefault() {
+        RedirectGateway vnpay = mock(RedirectGateway.class);
+        when(vnpay.provider()).thenReturn("VNPAY");
+        when(vnpay.configured()).thenReturn(true);
+        RedirectPaymentService both = new RedirectPaymentService(payments, List.of(vnpay, gateway), "vnpay", txRepo,
+                mock(ReferralService.class), earnings, mock(AuditClient.class), tx, mock(JdbcTemplate.class),
+                mock(WalletLedger.class), mock(WalletService.class));
+        assertThat(both.active()).contains(vnpay);
+        assertThat(both.topupProviders()).containsExactly("MOMO", "VNPAY");
+
+        when(gateway.configured()).thenReturn(false);
+        assertThat(both.topupProviders()).containsExactly("VNPAY");
     }
 
     @Test
@@ -183,6 +200,14 @@ class RedirectPaymentServiceTest {
         callback("200000", true, null);
         assertThatThrownBy(() -> service.confirmReturn(new AuthUser(UUID.randomUUID(), "x@test.local", "MENTEE"), "MOMO", Map.of()))
                 .isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void returnWithWrongAmountDoesNotQueryTheGateway() {
+        callback("100000", true, null);
+        assertThatThrownBy(() -> service.confirmReturn(user, "MOMO", Map.of()))
+                .isInstanceOf(ApiException.class).hasMessageContaining("Số tiền");
+        verify(gateway, never()).query(any());
     }
 
     @Test

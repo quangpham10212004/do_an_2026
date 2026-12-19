@@ -8,6 +8,8 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -44,6 +46,7 @@ public class MomoClient implements RedirectGateway {
     private static final Logger log = LoggerFactory.getLogger(MomoClient.class);
 
     public static final String PROVIDER = "MOMO";
+    private static final MediaType JSON_UTF8 = new MediaType(MediaType.APPLICATION_JSON, StandardCharsets.UTF_8);
     /** Thứ tự trường ký của IPN và tham số trang return. */
     static final List<String> CALLBACK_FIELDS = List.of("accessKey", "amount", "extraData", "message", "orderId", "orderInfo",
             "orderType", "partnerCode", "payType", "requestId", "responseTime", "resultCode", "transId");
@@ -248,16 +251,24 @@ public class MomoClient implements RedirectGateway {
         try {
             Map<String, Object> res = api.post()
                     .uri(path)
-                    .contentType(MediaType.APPLICATION_JSON)
+                    .contentType(JSON_UTF8)
+                    .accept(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
                     .body(new ParameterizedTypeReference<Map<String, Object>>() { });
             return res == null ? Map.of() : res;
-        } catch (org.springframework.web.client.RestClientResponseException e) {
-            // MoMo trả lỗi nghiệp vụ (resultCode, message) kèm HTTP 4xx
-            @SuppressWarnings("unchecked")
-            Map<String, Object> res = e.getResponseBodyAs(Map.class);
-            return res == null ? Map.of("resultCode", "HTTP_" + e.getStatusCode().value()) : res;
+        } catch (RestClientResponseException e) {
+            // MoMo có thể trả mã lỗi nghiệp vụ bằng JSON, hoặc trang HTML lỗi từ máy chủ.
+            MediaType contentType = e.getResponseHeaders() == null ? null : e.getResponseHeaders().getContentType();
+            if (contentType != null && MediaType.APPLICATION_JSON.isCompatibleWith(contentType)) {
+                try {
+                    Map<String, Object> res = e.getResponseBodyAs(new ParameterizedTypeReference<>() { });
+                    if (res != null) return res;
+                } catch (RestClientException invalidBody) {
+                    log.warn("MoMo {} returned an invalid JSON error body", path);
+                }
+            }
+            return Map.of("resultCode", "HTTP_" + e.getStatusCode().value());
         }
     }
 

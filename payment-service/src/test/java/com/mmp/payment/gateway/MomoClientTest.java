@@ -1,15 +1,21 @@
 package com.mmp.payment.gateway;
 
+import com.mmp.payment.entity.Transaction;
 import com.mmp.payment.gateway.RedirectGateway.QueryOutcome;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** US-56 — chữ ký MoMo (HMAC-SHA256), xác thực IPN / return, ánh xạ mã kết quả. */
 class MomoClientTest {
@@ -99,5 +105,38 @@ class MomoClientTest {
         }
         assertThat(MomoClient.failureReason("1006")).isEqualTo("PAYMENT_CANCELLED");
         assertThat(MomoClient.failureReason("1005")).isEqualTo("PAYMENT_EXPIRED");
+    }
+
+    @Test
+    void gatewayErrorsPreserveHttpStatusOrProviderResultCode() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v2/gateway/api/create",
+                exchange -> respond(exchange, 403, "text/html", "<h1>Forbidden</h1>"));
+        server.createContext("/v2/gateway/api/query",
+                exchange -> respond(exchange, 400, "application/json", "{\"resultCode\":20,\"message\":\"Bad request\"}"));
+        server.start();
+        try {
+            MomoClient local = new MomoClient("TEST", "test-access", "test-secret",
+                    "http://127.0.0.1:" + server.getAddress().getPort(), "payWithMethod", "",
+                    "http://localhost:3000", Duration.ofMinutes(100));
+            Transaction transaction = new Transaction();
+            transaction.setProviderTxnRef(ORDER);
+            transaction.setAmount(new BigDecimal("50000"));
+            assertThatThrownBy(() -> local.createPaymentUrl(transaction, null))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("HTTP_403");
+            assertThat(local.query(transaction).code()).isEqualTo("MOMO_20");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    private static void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String type, String content)
+            throws IOException {
+        byte[] body = content.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", type);
+        exchange.sendResponseHeaders(status, body.length);
+        try (var response = exchange.getResponseBody()) {
+            response.write(body);
+        }
     }
 }

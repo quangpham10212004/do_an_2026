@@ -59,6 +59,7 @@ app:
     hash-secret: ${VNPAY_HASH_SECRET:}
     pay-url: ${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
     api-url: ${VNPAY_API_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+    settle-sandbox-return: ${VNPAY_SETTLE_SANDBOX_RETURN:false}
     link-ttl: PT15M                # vnp_ExpireDate; ngắn hơn thời gian giữ chỗ 30 phút của phiên để kịp thử lại
   wallet:                          # Bản chốt v2.0 §8 — ví VND
     topup-min: ${WALLET_TOPUP_MIN:50000}

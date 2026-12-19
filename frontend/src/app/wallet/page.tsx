@@ -50,7 +50,11 @@ function WalletPage() {
   const [wallet, setWallet] = useState<Wallet | null | undefined>(undefined);
   const [entries, setEntries] = useState<WalletEntry[]>([]);
   const [requests, setRequests] = useState<TopupRefundRequest[]>([]);
-  const [gateway, setGateway] = useState<RedirectProvider | null | undefined>(undefined);
+  const [methods, setMethods] = useState<Awaited<ReturnType<typeof paymentApi.methods>> | null>();
+  const [chosenGateway, setChosenGateway] = useState<RedirectProvider>();
+  const defaultGateway = methods?.redirect;
+  const gateways = methods?.topupRedirects ?? (defaultGateway ? [defaultGateway] : []);
+  const gateway = chosenGateway ?? defaultGateway ?? gateways[0];
   const [amount, setAmount] = useState<number>(needed > 0 ? Math.max(Math.ceil(needed / 10_000) * 10_000, 50_000) : 500_000);
   const [card, setCard] = useState<Required<CardInput>>({ cardNumber: TEST_CARDS[0][0], cardHolder: "NGUYEN VAN A", expiry: expiryCard(), cvv: "123" });
   const [refundAmount, setRefundAmount] = useState<number>(0);
@@ -73,7 +77,7 @@ function WalletPage() {
 
   useEffect(() => {
     load();
-    paymentApi.methods().then((m) => setGateway(m.redirect)).catch(() => setGateway(null));
+    paymentApi.methods().then(setMethods).catch(() => setMethods(null));
   }, [load]);
 
   async function topup(e: FormEvent) {
@@ -132,7 +136,7 @@ function WalletPage() {
     }
   }
 
-  if (wallet === undefined || gateway === undefined) return <Loading />;
+  if (wallet === undefined || methods === undefined) return <Loading />;
   if (!wallet) return <Alert>Không tải được ví.</Alert>;
   const usable = wallet.status === "ACTIVE";
   const set = (k: keyof CardInput) => (e: React.ChangeEvent<HTMLInputElement>) => setCard({ ...card, [k]: e.target.value });
@@ -168,6 +172,20 @@ function WalletPage() {
               <div className="flex flex-wrap gap-2">
                 {QUICK_AMOUNTS.map((a) => <Button key={a} type="button" size="sm" disabled={!usable} onClick={() => setAmount(a)}>{formatMoney(a)}</Button>)}
               </div>
+              {gateways.length > 1 && (
+                <fieldset disabled={!usable || busy}>
+                  <legend className="mb-2 text-small font-medium">Phương thức thanh toán</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {gateways.map((provider) => (
+                      <label key={provider} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2.5 text-small has-[:checked]:border-accent">
+                        <input type="radio" name="topup-provider" value={provider} checked={gateway === provider}
+                          onChange={() => setChosenGateway(provider)} className="accent-accent" />
+                        {PROVIDER_LABELS[provider]}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
               {gateway ? (
                 <Button type="submit" variant="primary" size="lg" block icon={ExternalLink} loading={busy} disabled={!usable}>
                   {busy ? `Đang chuyển sang ${PROVIDER_LABELS[gateway]}…` : `Nạp ${formatMoney(amount)} qua ${PROVIDER_LABELS[gateway]}`}

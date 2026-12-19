@@ -91,6 +91,15 @@ public class RedirectPaymentService {
         return Optional.ofNullable(gateways.get(selected)).filter(RedirectGateway::configured);
     }
 
+    public List<String> topupProviders() {
+        if (active().isEmpty()) return List.of();
+        return gateways.values().stream()
+                .filter(RedirectGateway::configured)
+                .map(RedirectGateway::provider)
+                .sorted()
+                .toList();
+    }
+
     /** PRD-PAY-10, 13 — mỗi lần bấm "Thanh toán" là 1 giao dịch PENDING mới (mã đơn mới phía cổng). */
     public CheckoutResponse checkout(AuthUser payer, UUID sessionId, BigDecimal amount, String clientIp) {
         payments.requireDirectPaymentEnabled();
@@ -185,8 +194,8 @@ public class RedirectPaymentService {
     }
 
     /**
-     * PRD-PAY-12 — trang return gửi lại tham số cổng trả về. Chữ ký hợp lệ + giao dịch của người gọi còn PENDING → hỏi cổng
-     * (truy vấn trạng thái) rồi mới đổi trạng thái; tham số return tự nó không bao giờ đổi trạng thái.
+     * PRD-PAY-12 — sau khi kiểm tra chữ ký, chủ giao dịch và số tiền, truy vấn cổng nếu còn PENDING.
+     * Khi bật chế độ VNPAY sandbox trên loopback, dùng trực tiếp kết quả đã ký để kiểm thử khi không có IPN.
      */
     public TransactionResponse confirmReturn(AuthUser user, String provider, Map<String, String> params) {
         RedirectGateway gw = Optional.ofNullable(gateways.get(provider)).filter(RedirectGateway::configured)
@@ -199,8 +208,15 @@ public class RedirectPaymentService {
         if (!user.isAdmin() && !user.userId().equals(t.getPayerId())) {
             throw ApiException.forbidden("Bạn không có quyền xem giao dịch này");
         }
+        if (t.getAmount().compareTo(cb.amount()) != 0) {
+            throw ApiException.badRequest("INVALID_AMOUNT", "Số tiền của cổng thanh toán không khớp với giao dịch");
+        }
         if (t.getStatus() == Transaction.Status.PENDING) {
-            reconcile(gw, t);
+            if (gw instanceof VnpayClient vnpay && vnpay.settlesSandboxReturn()) {
+                settle(t.getId(), cb.paid(), cb.providerReference(), cb.failureReason());
+            } else {
+                reconcile(gw, t);
+            }
         }
         return payments.get(user, t.getId());
     }

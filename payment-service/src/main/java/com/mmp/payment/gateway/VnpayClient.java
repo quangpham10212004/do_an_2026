@@ -13,6 +13,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -22,6 +23,8 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -50,12 +53,18 @@ public class VnpayClient implements RedirectGateway {
     public static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     /** IP máy chủ gửi kèm querydr / refund (VNPay chỉ ghi nhận). */
     private static final String SERVER_IP = "127.0.0.1";
+    private static final List<String> QUERY_RESPONSE_FIELDS = List.of(
+            "vnp_ResponseId", "vnp_Command", "vnp_ResponseCode", "vnp_Message", "vnp_TmnCode",
+            "vnp_TxnRef", "vnp_Amount", "vnp_BankCode", "vnp_PayDate", "vnp_TransactionNo",
+            "vnp_TransactionType", "vnp_TransactionStatus", "vnp_OrderInfo", "vnp_PromotionCode",
+            "vnp_PromotionAmount");
 
     private final String tmnCode;
     private final String hashSecret;
     private final String payUrl;
     private final String returnUrl;
     private final Duration linkTtl;
+    private final boolean settleSandboxReturn;
     private final RestClient api;
 
     public VnpayClient(@Value("${app.vnpay.tmn-code:}") String tmnCode,
@@ -63,13 +72,32 @@ public class VnpayClient implements RedirectGateway {
                        @Value("${app.vnpay.pay-url}") String payUrl,
                        @Value("${app.vnpay.api-url}") String apiUrl,
                        @Value("${app.frontend-url}") String frontendUrl,
-                       @Value("${app.vnpay.link-ttl:PT15M}") Duration linkTtl) {
+                       @Value("${app.vnpay.link-ttl:PT15M}") Duration linkTtl,
+                       @Value("${app.vnpay.settle-sandbox-return:false}") boolean settleSandboxReturn) {
         this.tmnCode = tmnCode.trim();
         this.hashSecret = hashSecret.trim();
         this.payUrl = payUrl;
         this.returnUrl = frontendUrl.replaceAll("/+$", "") + "/payment/return/vnpay";
         this.linkTtl = linkTtl;
+        this.settleSandboxReturn = settleSandboxReturn && isLoopback(frontendUrl)
+                && isSandboxUrl(payUrl) && isSandboxUrl(apiUrl);
         this.api = RestClient.builder().baseUrl(apiUrl).build();
+    }
+
+    public boolean settlesSandboxReturn() {
+        return settleSandboxReturn;
+    }
+
+    private static boolean isLoopback(String url) {
+        String host = URI.create(url).getHost();
+        return "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "[::1]".equals(host);
+    }
+
+    private static boolean isSandboxUrl(String url) {
+        URI uri = URI.create(url);
+        String host = uri.getHost();
+        return "https".equalsIgnoreCase(uri.getScheme())
+                && ("sandbox.vnpaytest.vn".equalsIgnoreCase(host) || "sandbox.vnpayment.vn".equalsIgnoreCase(host));
     }
 
     @Override
@@ -127,31 +155,34 @@ public class VnpayClient implements RedirectGateway {
 
     /** PRD-PAY-11 — chữ ký của tham số IPN / return (bỏ vnp_SecureHash, vnp_SecureHashType; chỉ lấy vnp_*). */
     public boolean verify(Map<String, String> params) {
-        String given = params.get("vnp_SecureHash");
-        if (given == null || given.isBlank()) return false;
         Map<String, String> signed = new TreeMap<>();
         params.forEach((k, v) -> {
             if (k.startsWith("vnp_") && !k.equals("vnp_SecureHash") && !k.equals("vnp_SecureHashType") && v != null && !v.isEmpty()) {
                 signed.put(k, v);
             }
         });
-        return MessageDigest.isEqual(hmac(encode(signed)).getBytes(StandardCharsets.US_ASCII),
-                given.toLowerCase().getBytes(StandardCharsets.US_ASCII));
+        return matchesHash(encode(signed), params.get("vnp_SecureHash"));
     }
 
     @Override
     public Optional<Callback> verifyCallback(Map<String, String> params) {
-        if (!configured() || !verify(params)) return Optional.empty();
-        BigDecimal amount;
-        try {
-            amount = new BigDecimal(params.getOrDefault("vnp_Amount", "")).movePointLeft(2);
-        } catch (NumberFormatException e) {
+        String txnRef = params.getOrDefault("vnp_TxnRef", "");
+        String rawAmount = params.getOrDefault("vnp_Amount", "");
+        String code = params.get("vnp_ResponseCode");
+        String status = params.get("vnp_TransactionStatus");
+        String txnNo = params.getOrDefault("vnp_TransactionNo", "");
+        if (!configured() || !tmnCode.equals(params.get("vnp_TmnCode")) || txnRef.isBlank()
+                || !rawAmount.matches("[0-9]{1,12}") || !isStatusCode(code) || !isStatusCode(status)
+                || !txnNo.matches("[0-9]{1,15}") || !verify(params)) {
             return Optional.empty();
         }
-        String code = params.get("vnp_ResponseCode");
-        boolean paid = "00".equals(code) && "00".equals(params.get("vnp_TransactionStatus"));
-        return Optional.of(new Callback(params.getOrDefault("vnp_TxnRef", ""), amount, paid,
-                params.get("vnp_TransactionNo"), paid ? null : failureReason(code)));
+        boolean paid = "00".equals(code) && "00".equals(status);
+        return Optional.of(new Callback(txnRef, new BigDecimal(rawAmount).movePointLeft(2), paid,
+                txnNo, paid ? null : failureReason("00".equals(code) ? status : code)));
+    }
+
+    private static boolean isStatusCode(String code) {
+        return code != null && code.matches("[0-9]{2}");
     }
 
     /** vnp_ResponseCode → failure_reason (nhãn hiển thị ở frontend). */
@@ -186,9 +217,13 @@ public class VnpayClient implements RedirectGateway {
         Map<String, Object> res = post(body);
         String code = str(res.get("vnp_ResponseCode"));
         String status = str(res.get("vnp_TransactionStatus"));
+        String txnNo = str(res.get("vnp_TransactionNo"));
         QueryOutcome outcome;
         if (!"00".equals(code)) {
             outcome = QueryOutcome.PENDING; // 91 = VNPay chưa có giao dịch (người dùng chưa trả), lỗi khác → hỏi lại sau
+        } else if (!validQueryResponse(t, res, status, txnNo)) {
+            log.warn("VNPay returned an invalid querydr result for {}", t.getProviderTxnRef());
+            return new QueryResult(QueryOutcome.PENDING, null, "VNPAY_INVALID_QUERY_RESPONSE");
         } else if ("00".equals(status)) {
             outcome = QueryOutcome.SUCCESS;
         } else if ("01".equals(status)) {
@@ -197,7 +232,19 @@ public class VnpayClient implements RedirectGateway {
             outcome = QueryOutcome.FAILED;
         }
         log.info("VNPay querydr {} → code {} status {} → {}", t.getProviderTxnRef(), code, status, outcome);
-        return new QueryResult(outcome, str(res.get("vnp_TransactionNo")), "VNPAY_STATUS_" + status);
+        return new QueryResult(outcome, txnNo, "VNPAY_STATUS_" + status);
+    }
+
+    private boolean validQueryResponse(Transaction t, Map<String, Object> res, String status, String txnNo) {
+        String responseAmount = str(res.get("vnp_Amount"));
+        if (!tmnCode.equals(str(res.get("vnp_TmnCode"))) || !t.getProviderTxnRef().equals(str(res.get("vnp_TxnRef")))
+                || !"01".equals(str(res.get("vnp_TransactionType"))) || !isStatusCode(status)
+                || !txnNo.matches("[0-9]{1,15}") || !responseAmount.matches("[0-9]{1,12}")
+                || new BigDecimal(responseAmount).compareTo(new BigDecimal(amount(t.getAmount()))) != 0) {
+            return false;
+        }
+        String data = QUERY_RESPONSE_FIELDS.stream().map(field -> str(res.get(field))).collect(Collectors.joining("|"));
+        return matchesHash(data, str(res.get("vnp_SecureHash")));
     }
 
     /**
@@ -254,6 +301,12 @@ public class VnpayClient implements RedirectGateway {
                 .map(e -> URLEncoder.encode(e.getKey(), StandardCharsets.US_ASCII) + "="
                         + URLEncoder.encode(e.getValue(), StandardCharsets.US_ASCII))
                 .collect(Collectors.joining("&"));
+    }
+
+    private boolean matchesHash(String data, String given) {
+        return given != null && given.matches("[0-9a-fA-F]{128}")
+                && MessageDigest.isEqual(hmac(data).getBytes(StandardCharsets.US_ASCII),
+                given.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII));
     }
 
     String hmac(String data) {

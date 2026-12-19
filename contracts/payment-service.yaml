@@ -282,6 +282,24 @@ paths:
                 sessionId: { type: string, format: uuid }
       responses:
         "201": { description: MentorReferral }
+  /api/payment/methods:
+    get:
+      summary: Phương thức thanh toán và danh sách cổng đã cấu hình cho nạp ví
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [redirect, sandboxCard, topupRedirects]
+                properties:
+                  redirect: { type: string, nullable: true, enum: [MOMO, VNPAY, null], description: "Cổng chuyển hướng mặc định" }
+                  sandboxCard: { type: boolean }
+                  topupRedirects:
+                    type: array
+                    description: "Các cổng có thể chọn để nạp ví. Danh sách rỗng khi dùng chế độ thẻ sandbox."
+                    items: { type: string, enum: [MOMO, VNPAY] }
   /api/payment/wallet:
     get:
       summary: Bản chốt v2.0 §8 (MENTEE) Số dư ví — tiền nạp khả dụng, khuyến mãi còn hạn, học phí đang tạm giữ, điều kiện hoàn tiền nạp

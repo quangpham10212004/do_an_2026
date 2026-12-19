@@ -90,6 +90,16 @@ Admin: `admin@mmp.local` / `Admin@123`.
 
 Phòng học Jitsi (tuỳ chọn): `docker compose --profile jitsi up -d`, mở https://localhost:8443 một lần để chấp nhận chứng chỉ tự ký; media cần UDP 10000.
 
+### Nạp ví qua VNPAY sandbox
+
+Đặt `PAYMENT_GATEWAY=vnpay`, `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` trong `.env` theo email đăng ký sandbox. Nếu email cung cấp địa chỉ thanh toán riêng, đặt `VNPAY_PAY_URL` theo địa chỉ đó. Đặt `FRONTEND_URL` đúng với địa chỉ mở ứng dụng trong trình duyệt rồi chạy `docker compose up -d --build payment-service`.
+
+Đăng nhập bằng tài khoản mentee đã xác thực email, mở **Ví**, nhập số tiền và chọn **VNPAY**. Dùng thẻ kiểm thử trong email sandbox. VNPAY chuyển trình duyệt về `/payment/return/vnpay`; ứng dụng kiểm tra kết quả qua API VNPAY nếu chưa nhận IPN.
+
+Khi cấu hình thêm `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY` và `MOMO_SECRET_KEY`, người dùng có thể chọn MoMo hoặc VNPAY ở mỗi lần nạp ví. `PAYMENT_GATEWAY` đặt cổng mặc định. Giá trị `sandbox` mở form thẻ giả lập để chạy thử offline.
+
+Để nhận IPN từ VNPAY, đăng ký URL HTTPS công khai có đường dẫn `/api/payment/vnpay/ipn` cho terminal sandbox. Khi chạy localhost, có thể đặt `VNPAY_SETTLE_SANDBOX_RETURN=true` để ghi nhận kết quả trả về đã xác thực chữ ký, chủ giao dịch và số tiền. Tuỳ chọn này chỉ hoạt động với địa chỉ frontend loopback và các URL HTTPS sandbox của VNPAY. [Tài liệu VNPAY sandbox](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html)
+
 ## Kiểm thử
 
 ```bash

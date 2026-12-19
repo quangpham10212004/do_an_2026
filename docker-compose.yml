@@ -249,11 +249,14 @@ services:
       MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE:-}
       MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY:-}
       MOMO_SECRET_KEY: ${MOMO_SECRET_KEY:-}
+      MOMO_API_URL: ${MOMO_API_URL:-https://test-payment.momo.vn}
+      MOMO_REQUEST_TYPE: ${MOMO_REQUEST_TYPE:-payWithMethod}
       MOMO_IPN_URL: ${MOMO_IPN_URL:-}
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
       VNPAY_PAY_URL: ${VNPAY_PAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
       VNPAY_API_URL: ${VNPAY_API_URL:-https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+      VNPAY_SETTLE_SANDBOX_RETURN: ${VNPAY_SETTLE_SANDBOX_RETURN:-false}
     depends_on:
       payment-db: { condition: service_healthy }
     healthcheck:

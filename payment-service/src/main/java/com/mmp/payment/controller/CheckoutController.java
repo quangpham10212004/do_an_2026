@@ -36,7 +36,8 @@ public class CheckoutController {
 
     @GetMapping("/methods")
     public PaymentMethods methods() {
-        return new PaymentMethods(redirect.active().map(RedirectGateway::provider).orElse(null), true);
+        return new PaymentMethods(redirect.active().map(RedirectGateway::provider).orElse(null), true,
+                redirect.topupProviders());
     }
 
     @PostMapping("/checkout")

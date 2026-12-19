@@ -1,9 +1,13 @@
 package com.mmp.payment.gateway;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mmp.payment.entity.Transaction;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -12,20 +16,36 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** US-56 — URL thanh toán VNPay + kiểm chữ ký IPN/return (PRD-PAY-10, 11). */
 class VnpayClientTest {
 
-    private final VnpayClient client = new VnpayClient("TESTCODE", "SECRETSECRETSECRETSECRETSECRET12",
-            "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html", "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction",
-            "http://localhost:3000/", Duration.ofMinutes(15));
+    private static final String TEST_SECRET = "SECRETSECRETSECRETSECRETSECRET12";
+    private static final String PAY_URL = "https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html";
+    private static final String API_URL = "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction";
+    private final VnpayClient client = new VnpayClient("TESTCODE", TEST_SECRET, PAY_URL, API_URL,
+            "http://localhost:3000/", Duration.ofMinutes(15), false);
 
     @Test
     void configuredOnlyWithKeys() {
         assertThat(client.configured()).isTrue();
-        assertThat(new VnpayClient("", "", "u", "u", "f", Duration.ofMinutes(15)).configured()).isFalse();
+        assertThat(new VnpayClient("", "", "u", "u", "f", Duration.ofMinutes(15), false).configured()).isFalse();
+    }
+
+    @Test
+    void sandboxReturnSettlementRequiresOptInLoopbackAndSandboxUrls() {
+        assertThat(client.settlesSandboxReturn()).isFalse();
+        assertThat(new VnpayClient("TESTCODE", TEST_SECRET, PAY_URL, API_URL,
+                "http://localhost:3000", Duration.ofMinutes(15), true).settlesSandboxReturn()).isTrue();
+        assertThat(new VnpayClient("TESTCODE", TEST_SECRET, PAY_URL, API_URL,
+                "https://app.example.com", Duration.ofMinutes(15), true).settlesSandboxReturn()).isFalse();
+        assertThat(new VnpayClient("TESTCODE", TEST_SECRET, "https://pay.vnpay.vn/vpcpay.html", API_URL,
+                "http://localhost:3000", Duration.ofMinutes(15), true).settlesSandboxReturn()).isFalse();
+        assertThat(new VnpayClient("TESTCODE", TEST_SECRET, PAY_URL, "https://pay.vnpay.vn/transaction",
+                "http://localhost:3000", Duration.ofMinutes(15), true).settlesSandboxReturn()).isFalse();
     }
 
     @Test
@@ -53,12 +73,66 @@ class VnpayClientTest {
 
     @Test
     void callbackMapsAmountAndResult() {
-        Map<String, String> p = query(client.createPaymentUrl(tx("20261015101500"), null));
-        // Tham số ký lại như IPN thành công: dùng chính URL đã ký → chưa có vnp_ResponseCode nên coi là chưa trả
-        var cb = client.verifyCallback(p).orElseThrow();
+        Map<String, String> result = new TreeMap<>(Map.of(
+                "vnp_TmnCode", "TESTCODE", "vnp_TxnRef", "order123", "vnp_Amount", "20000000",
+                "vnp_ResponseCode", "00", "vnp_TransactionStatus", "00", "vnp_TransactionNo", "14226112"));
+        result.put("vnp_SecureHash", client.hmac(VnpayClient.encode(result)));
+        var cb = client.verifyCallback(result).orElseThrow();
         assertThat(cb.amount()).isEqualByComparingTo("200000");
-        assertThat(cb.paid()).isFalse();
+        assertThat(cb.paid()).isTrue();
+        assertThat(cb.providerReference()).isEqualTo("14226112");
         assertThat(VnpayClient.failureReason("24")).isEqualTo("PAYMENT_CANCELLED");
+    }
+
+    @Test
+    void signedCheckoutUrlIsNotAPaymentResult() {
+        Map<String, String> params = query(client.createPaymentUrl(tx("20261015101500"), null));
+        assertThat(client.verifyCallback(params)).isEmpty();
+    }
+
+    @Test
+    void queryRequiresAnAuthenticatedResponseForTheSameOrderAndAmount() throws IOException {
+        AtomicReference<Map<String, Object>> response = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/transaction", exchange -> {
+            byte[] json = new ObjectMapper().writeValueAsBytes(response.get());
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, json.length);
+            try (var body = exchange.getResponseBody()) {
+                body.write(json);
+            }
+        });
+        server.start();
+        try {
+            VnpayClient querying = new VnpayClient("TESTCODE", TEST_SECRET, "http://localhost",
+                    "http://127.0.0.1:" + server.getAddress().getPort() + "/transaction",
+                    "http://localhost:3000", Duration.ofMinutes(15), false);
+            Transaction transaction = tx("20261015101500");
+            Map<String, Object> values = new LinkedHashMap<>();
+            values.put("vnp_ResponseId", "response123");
+            values.put("vnp_Command", "querydr");
+            values.put("vnp_ResponseCode", "00");
+            values.put("vnp_Message", "Success");
+            values.put("vnp_TmnCode", "TESTCODE");
+            values.put("vnp_TxnRef", transaction.getProviderTxnRef());
+            values.put("vnp_Amount", 20000000);
+            values.put("vnp_TransactionNo", "14226112");
+            values.put("vnp_TransactionType", "01");
+            values.put("vnp_TransactionStatus", "00");
+            String prefix = "response123|querydr|00|Success|TESTCODE|" + transaction.getProviderTxnRef();
+            values.put("vnp_SecureHash", client.hmac(prefix + "|20000000|||14226112|01|00|||"));
+            response.set(values);
+            assertThat(querying.query(transaction).outcome()).isEqualTo(RedirectGateway.QueryOutcome.SUCCESS);
+
+            values.remove("vnp_SecureHash");
+            assertThat(querying.query(transaction).outcome()).isEqualTo(RedirectGateway.QueryOutcome.PENDING);
+
+            values.put("vnp_Amount", 10000000);
+            values.put("vnp_SecureHash", client.hmac(prefix + "|10000000|||14226112|01|00|||"));
+            assertThat(querying.query(transaction).outcome()).isEqualTo(RedirectGateway.QueryOutcome.PENDING);
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test

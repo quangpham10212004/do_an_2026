@@ -40,8 +40,8 @@ public final class PaymentDtos {
     public record CheckoutResponse(UUID transactionId, String provider, String paymentUrl) {
     }
 
-    /** US-56 — redirect = cổng chuyển hướng đang bật ("MOMO" / "VNPAY") hoặc null → frontend hiện form thẻ sandbox. */
-    public record PaymentMethods(String redirect, boolean sandboxCard) {
+    /** Cổng mặc định và các cổng có thể chọn khi nạp ví. */
+    public record PaymentMethods(String redirect, boolean sandboxCard, List<String> topupRedirects) {
     }
 
     /**

@@ -39,8 +39,8 @@ export const paymentApi = {
       body: { sessionId, amount, card },
       headers: { "Idempotency-Key": idempotencyKey },
     }),
-  /** US-56 — redirect = cổng chuyển hướng đang bật ("MOMO" / "VNPAY") hoặc null → dùng form thẻ sandbox. */
-  methods: () => api<{ redirect: RedirectProvider | null; sandboxCard: boolean }>("/api/payment/methods"),
+  /** Cổng chuyển hướng mặc định và các cổng có thể chọn khi nạp ví. */
+  methods: () => api<{ redirect: RedirectProvider | null; sandboxCard: boolean; topupRedirects?: RedirectProvider[] }>("/api/payment/methods"),
   /** US-56 — tạo giao dịch PENDING + link của cổng; trình duyệt chuyển sang paymentUrl. */
   checkout: (sessionId: Uuid, amount: number) =>
     api<{ transactionId: Uuid; provider: RedirectProvider; paymentUrl: string }>("/api/payment/checkout", { method: "POST", body: { sessionId, amount } }),

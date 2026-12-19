@@ -24,8 +24,8 @@ const mmss = (ms: number) => {
 };
 
 /**
- * US-56 — MoMo / VNPay chuyển trình duyệt về /payment/return/{momo|vnpay} kèm tham số kết quả. Trang chỉ hiển thị: server
- * kiểm chữ ký rồi hỏi cổng trạng thái thật; tham số trên URL không tự đổi trạng thái giao dịch.
+ * US-56 — MoMo / VNPay chuyển trình duyệt về /payment/return/{momo|vnpay} kèm tham số kết quả.
+ * Trang gửi kết quả về server để xác thực và lấy trạng thái giao dịch.
  */
 function PaymentReturn({ provider }: { provider: string }) {
   const label = PROVIDER_LABELS[provider.toUpperCase() as RedirectProvider] ?? provider;
@@ -117,7 +117,7 @@ function PaymentReturn({ provider }: { provider: string }) {
         <FlowResult tone="pending" title="Đang xác nhận thanh toán"
           lead={attempts < POLL_LIMIT
             ? `${label} đang báo kết quả cho chúng tôi. Thường mất vài giây, bạn không cần tải lại trang.`
-            : `${label} chưa xác nhận giao dịch. Hệ thống sẽ tự kiểm tra lại trong vài phút; bạn có thể xem trạng thái ở trang Phiên học.`}>
+            : `${label} chưa xác nhận giao dịch. Hệ thống sẽ tự kiểm tra lại trong vài phút. Bạn có thể xem trạng thái ở trang ${tx.kind === "TOPUP" ? "Ví" : "Phiên học"}.`}>
           <div className="fl-box" style={{ fontSize: 13 }}>
             <div><span className="fl-muted">{tx.kind === "TOPUP" ? "Nạp ví" : "Học phí"}</span><b>{formatMoney(tx.amount)}</b></div>
             <div><span className="fl-muted">Mã giao dịch</span><span className="font-mono break-all">{tx.providerReference || tx.id}</span></div>
