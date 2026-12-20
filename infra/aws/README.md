@@ -41,3 +41,11 @@ Create both records as DNS-only (not proxied): the ACM validation CNAME and a CN
 - Registration email delivery requires a verified SES sender and SMTP credentials in `mentorhub/app`. Set Terraform `email_mode` to `smtp` and configure `smtp_host` and `email_from`. In log mode the application cannot deliver verification messages to users.
 - Set `OPENAI_API_KEY` in `mentorhub/app` to enable live AI interviews. Set the MoMo merchant fields and callback configuration before using real payments. Redeploy the affected ECS services after changing a secret.
 - The deployment uses immutable ECR tags. For a later release, publish the new images with a new tag, update `image_tag`, and apply the plan with services enabled.
+
+## Continuous deployment
+
+After the `CI` workflow succeeds on a push to `main`, `Deploy production` builds the tested commit's ten ARM64 images and publishes them to ECR under the full commit SHA. Existing tags are reused on retry. A single job plans and applies the ECS release, waits for all nine services to use the new tag, and checks the public app and Jitsi URLs. A commit superseded on `main` before apply is skipped. Pull request CI has no deploy job.
+
+GitHub Actions authenticates through the OIDC provider and role in `github-actions.tf`. An AWS administrator can provision those resources with a targeted plan for `aws_iam_role_policy.github_production` using the production backend and inputs. The trust policy uses this repository's immutable OIDC subject for `main` and the deploy workflow name. The workflow contains the production AWS account, domain, email mode, and ECS capacity mode. Keep those values aligned with the production settings when changing infrastructure manually.
+
+The release plan permits ECS task definition revisions and ECS service updates. It uses the running Jitsi AMI so releasing app code does not upgrade the video server. Apply other changes separately using the current production image tag. If a deploy fails, inspect its logs and the ECS deployment events. Re-run the failed jobs to retry a release while its commit is still at the tip of `main`.
