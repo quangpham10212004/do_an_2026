@@ -2,6 +2,7 @@
 
 import { isSubmitKey } from "@/lib/keys";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Bookmark, Flag, Heart, MessageSquare, Pencil, Share2, Trash2 } from "lucide-react";
 import { Alert, Badge, Button, ButtonLink, EmptyState, FlashAlerts, Loading, Textarea, useDialog, type Flash } from "@/components/ui";
@@ -18,6 +19,7 @@ import type { BlogAuthor, BlogComment, BlogPostDetail, BlogPostSummary, SessionU
 
 function Post({ slug, me }: { slug: string; me: SessionUser | null }) {
   const meId = me?.userId;
+  const router = useRouter();
   const [post, setPost] = useState<BlogPostDetail | null | undefined>(undefined);
   const [author, setAuthor] = useState<BlogAuthor | null>(null);
   const [more, setMore] = useState<BlogPostSummary[]>([]);
@@ -84,6 +86,14 @@ function Post({ slug, me }: { slug: string; me: SessionUser | null }) {
       input: { label: "Lý do", maxLength: 500 }, confirmText: "Gửi báo cáo" });
     if (reason) await run(() => send(reason), "Đã gửi báo cáo, quản trị viên sẽ xem xét.");
   };
+  const deletePost = async () => {
+    if (!(await ask({ title: `Xoá bài "${post.title}"?`, message: "Bài sẽ biến mất khỏi Blog. Bình luận và lượt thích của bài cũng bị xoá. Không thể hoàn tác.", confirmText: "Xoá", danger: true }))) return;
+    await run(async () => {
+      await blogApi.remove(post.id);
+      blogX.clearDraft(post.id);
+      router.push("/blog/me");
+    });
+  };
   const removeComment = (c: BlogComment) => run(async () => {
     await blogApi.removeComment(c.id);
     await loadComments(post.id);
@@ -130,7 +140,10 @@ function Post({ slug, me }: { slug: string; me: SessionUser | null }) {
                   <small>{post.publishedAt ? formatDate(post.publishedAt) : "Chưa đăng"} · {post.readingMinutes} phút đọc{views != null && ` · ${views.toLocaleString("vi-VN")} lượt xem`}</small>
                 </div>
                 {mine ? (
-                  <ButtonLink href={`/blog/edit/${post.id}`} icon={Pencil}>Chỉnh sửa</ButtonLink>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ButtonLink href={`/blog/edit/${post.id}`} icon={Pencil}>Chỉnh sửa</ButtonLink>
+                    <Button variant="danger-quiet" icon={Trash2} onClick={deletePost}>Xoá bài</Button>
+                  </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
                     <FollowButton userId={post.authorId} self={false} onChange={setAuthor} />

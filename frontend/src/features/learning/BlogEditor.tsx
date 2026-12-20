@@ -153,7 +153,9 @@ export default function BlogEditor({ postId }: { postId?: string }) {
 
   async function discard() {
     if (!postId) return;
-    if (!(await ask({ title: "Xoá bài nháp này?", message: "Bài sẽ bị xoá và không thể hoàn tác.", confirmText: "Xoá", danger: true }))) return;
+    const title = published ? "Xoá bài viết đã đăng?" : "Xoá bài nháp này?";
+    const message = published ? "Bài sẽ biến mất khỏi Blog. Bình luận và lượt thích của bài cũng bị xoá. Không thể hoàn tác." : "Bài sẽ bị xoá và không thể hoàn tác.";
+    if (!(await ask({ title, message, confirmText: "Xoá", danger: true }))) return;
     try {
       await blogApi.remove(postId);
       blogX.clearDraft(postId);
@@ -203,7 +205,7 @@ export default function BlogEditor({ postId }: { postId?: string }) {
         actions={
           <div className="flex flex-wrap gap-2">
             {published && <Button disabled={busy} onClick={unpublish}>Gỡ đăng</Button>}
-            {postId && !published && <Button variant="danger-quiet" disabled={busy} onClick={discard}>Xoá nháp</Button>}
+            {postId && <Button variant="danger-quiet" disabled={busy} onClick={discard}>{published ? "Xoá bài" : "Xoá nháp"}</Button>}
             {!published && <Button disabled={busy || takenDown} onClick={() => save(false)}>Lưu nháp</Button>}
             <Button variant="primary" loading={busy} disabled={busy || takenDown} onClick={() => save(true)}>{published ? "Lưu thay đổi" : "Đăng bài"}</Button>
           </div>

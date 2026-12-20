@@ -47,12 +47,13 @@ async def set_privacy(body: CvPrivacy, user: AuthUser = Depends(require_role("ME
 async def completeness(cv_id: UUID, user: AuthUser = Depends(require_user)) -> dict:
     return await service.cv_completeness(user, cv_id)
 
-# US-46 (NFR-10) — tối đa 5 CV / giờ / người dùng (upload cho chatbot + parse của mentor), đếm sau khi form hợp lệ.
+# US-46 (NFR-10) — giới hạn CV / giờ / người dùng (upload cho chatbot + parse của mentor), đếm sau khi form hợp lệ.
+# Mặc định KHÔNG giới hạn (CV_UPLOAD_RATE_LIMIT_PER_HOUR=0); đặt số > 0 để bật.
 upload_limiter = RateLimiter(config.CV_UPLOADS_PER_HOUR, 3600)
 
 
 def _limit_uploads(user: AuthUser) -> None:
-    if user.user_id is None:  # service nội bộ
+    if user.user_id is None or config.CV_UPLOADS_PER_HOUR <= 0:  # service nội bộ, hoặc không giới hạn
         return
     wait = upload_limiter.hit(str(user.user_id))
     if wait:

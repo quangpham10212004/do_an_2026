@@ -67,7 +67,17 @@ def test_rate_limiter_fixed_window():
     assert limiter.hit("a") == 0
 
 
-def test_sixth_cv_upload_within_an_hour_is_429(client, db, fake_profile):
+def test_cv_upload_is_unlimited_by_default(client, db, fake_profile):
+    mentee_id = uuid.uuid4()
+    for _ in range(7):
+        assert upload(client, mentee_id).status_code == 200
+
+
+def test_sixth_cv_upload_within_an_hour_is_429(client, db, fake_profile, monkeypatch):
+    from app import config
+    from app.routers import cv
+    monkeypatch.setattr(config, "CV_UPLOADS_PER_HOUR", 5)
+    monkeypatch.setattr(cv.upload_limiter, "max_calls", 5)
     mentee_id = uuid.uuid4()
     for _ in range(5):
         assert upload(client, mentee_id).status_code == 200
