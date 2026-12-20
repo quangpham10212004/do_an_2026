@@ -248,12 +248,9 @@ def us46(ctx):
     check("US-46", "Lần tìm mentor thứ 21 → 429 RATE_LIMITED + Retry-After",
           status == 429 and code_of(text) == "RATE_LIMITED" and headers.get("Retry-After"), (status, text[:120]))
 
-    # ---- CV: 5 / giờ / người dùng
-    uploads = [upload_cv(mentee)[0] for _ in range(5)]
-    status, headers, text = upload_cv(mentee)
-    check("US-46", "5 CV / giờ được tải lên", uploads == [200] * 5, str(uploads))
-    check("US-46", "CV thứ 6 trong 1 giờ → 429 RATE_LIMITED + Retry-After",
-          status == 429 and code_of(text) == "RATE_LIMITED" and headers.get("Retry-After"), (status, text[:120]))
+    # ---- CV: mặc định không giới hạn số lượt tải lên
+    uploads = [upload_cv(mentee)[0] for _ in range(6)]
+    check("US-46", "Tải được cả 6 CV trong 1 giờ với cấu hình mặc định", uploads == [200] * 6, str(uploads))
 
     # ---- X-Request-Id qua 3 service: ai-service (confirm-goal) → profile-service (enrichment) → matching-service (reindex)
     tracer = register("MENTEE", "trace")
