@@ -72,10 +72,19 @@ resource "aws_iam_role_policy" "github_production" {
         Resource = "${local.release_state_object}.tflock"
       },
       {
-        Sid      = "InspectFileBucketConfiguration"
-        Effect   = "Allow"
-        Action   = ["s3:GetBucket*", "s3:GetEncryptionConfiguration"]
+        Sid    = "InspectFileBucketConfiguration"
+        Effect = "Allow"
+        Action = [
+          "s3:GetAccelerateConfiguration", "s3:GetBucket*", "s3:GetEncryptionConfiguration",
+          "s3:GetLifecycleConfiguration", "s3:GetReplicationConfiguration", "s3:ListBucket", "s3:ListTagsForResource"
+        ]
         Resource = "arn:aws:s3:::${var.name}-${var.account_id}-files"
+      },
+      {
+        Sid      = "InspectAppSecretMetadata"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:DescribeSecret", "secretsmanager:GetResourcePolicy"]
+        Resource = [aws_secretsmanager_secret.app.arn, aws_secretsmanager_secret.jitsi.arn]
       },
       {
         Sid      = "InspectPublicJitsiAmiParameter"
@@ -117,7 +126,8 @@ resource "aws_iam_role_policy" "github_production" {
         Effect = "Allow"
         Action = [
           "iam:GetInstanceProfile", "iam:GetOpenIDConnectProvider", "iam:GetRole", "iam:GetRolePolicy",
-          "iam:ListAttachedRolePolicies", "iam:ListInstanceProfileTags", "iam:ListOpenIDConnectProviderTags", "iam:ListRoleTags"
+          "iam:ListAttachedRolePolicies", "iam:ListInstanceProfileTags", "iam:ListOpenIDConnectProviderTags",
+          "iam:ListRolePolicies", "iam:ListRoleTags"
         ]
         Resource = [
           "${local.release_iam_arn}:instance-profile/${var.name}-*",
@@ -139,7 +149,6 @@ resource "aws_iam_role_policy" "github_production" {
           "elasticloadbalancing:Describe*",
           "logs:DescribeLogGroups", "logs:ListTagsForResource",
           "rds:Describe*", "rds:ListTagsForResource",
-          "secretsmanager:DescribeSecret",
           "servicediscovery:GetNamespace", "servicediscovery:GetOperation", "servicediscovery:GetService", "servicediscovery:ListTagsForResource",
           "wafv2:GetWebACL", "wafv2:ListTagsForResource"
         ]
