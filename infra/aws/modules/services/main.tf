@@ -148,6 +148,7 @@ resource "aws_ecs_task_definition" "app" {
   memory                   = local.resources[each.key].memory
   execution_role_arn       = aws_iam_role.execution["app"].arn
   task_role_arn            = contains(local.storage_services, each.key) ? aws_iam_role.object_storage.arn : null
+  skip_destroy             = true
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -207,6 +208,8 @@ resource "aws_ecs_task_definition" "app" {
   )])
 
   lifecycle {
+    create_before_destroy = true
+
     precondition {
       condition     = each.key != "auth-service" || var.email_mode != "smtp" || (var.smtp_host != "" && var.email_from != "")
       error_message = "SMTP mode requires smtp_host and email_from."
@@ -223,6 +226,7 @@ resource "aws_ecs_task_definition" "bootstrap" {
   cpu                      = 256
   memory                   = 512
   execution_role_arn       = aws_iam_role.execution["bootstrap"].arn
+  skip_destroy             = true
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -249,6 +253,10 @@ resource "aws_ecs_task_definition" "bootstrap" {
       }
     }
   }])
+
+  lifecycle {
+    create_before_destroy = true
+  }
 
   depends_on = [aws_iam_role_policy.execution]
 }

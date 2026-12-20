@@ -66,6 +66,12 @@ variable "app_domain" {
   default     = ""
 }
 
+variable "jitsi_ami_id" {
+  description = "Override the Jitsi AMI. Application releases pass the currently deployed AMI."
+  type        = string
+  default     = null
+}
+
 locals {
   app_host = var.app_domain != "" ? var.app_domain : aws_cloudfront_distribution.app.domain_name
 }
@@ -115,6 +121,7 @@ resource "aws_secretsmanager_secret" "jitsi" {
 module "jitsi" {
   source            = "./modules/jitsi"
   name              = var.name
+  ami_id            = var.jitsi_ami_id
   region            = var.region
   public_subnet_id  = module.foundation.public_subnet_ids[0]
   security_group_id = module.foundation.jitsi_security_group_id

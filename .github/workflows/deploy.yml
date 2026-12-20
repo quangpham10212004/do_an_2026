@@ -1,0 +1,133 @@
+name: Deploy production
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  AWS_REGION: ap-southeast-1
+  AWS_ACCOUNT_ID: "061626995711"
+  IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  publish:
+    name: Publish ${{ matrix.service }}
+    if: >-
+      github.repository == 'quangpham10212004/do_an_2026' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [frontend, gateway-service, auth-service, profile-service, mentoring-service,
+          payment-service, learning-service, matching-service, ai-service, db-bootstrap]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.IMAGE_TAG }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/mentorhub-github-production
+          allowed-account-ids: ${{ env.AWS_ACCOUNT_ID }}
+      - name: Publish immutable ARM64 image
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: infra/aws/publish-images.sh "$IMAGE_TAG" "$SERVICE"
+
+  deploy:
+    name: Update production ECS services
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: mentorhub-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: infra/aws
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      TF_VAR_enable_services: "true"
+      TF_VAR_app_domain: mentorhub.stuffsy.site
+      TF_VAR_email_mode: log
+      TF_VAR_use_fargate_spot: "true"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.IMAGE_TAG }}
+          persist-credentials: false
+      - name: Check that the tested commit is still the tip of main
+        id: current
+        run: |
+          main_sha=$(git ls-remote origin refs/heads/main | cut -f 1)
+          if [[ "$main_sha" == "$IMAGE_TAG" ]]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::A newer commit is on main. Skipping this release.'
+          fi
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
+        if: steps.current.outputs.deploy == 'true'
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/mentorhub-github-production
+          allowed-account-ids: ${{ env.AWS_ACCOUNT_ID }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
+        if: steps.current.outputs.deploy == 'true'
+        with:
+          terraform_version: 1.14.6
+          terraform_wrapper: false
+      - name: Plan and apply the ECS release
+        id: release
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          TF_VAR_account_id: ${{ env.AWS_ACCOUNT_ID }}
+          TF_VAR_image_tag: ${{ env.IMAGE_TAG }}
+        run: |
+          terraform init -lockfile=readonly \
+            -backend-config="bucket=mentorhub-tfstate-$AWS_ACCOUNT_ID-$AWS_REGION" \
+            -backend-config="region=$AWS_REGION" \
+            -backend-config="key=mentorhub/terraform.tfstate"
+          plan="$RUNNER_TEMP/mentorhub-release.tfplan"
+          trap 'rm -f "$plan"' EXIT
+          jitsi_instance=$(terraform output -raw jitsi_instance_id)
+          jitsi_ami=$(aws ec2 describe-instances --instance-ids "$jitsi_instance" \
+            --query 'Reservations[0].Instances[0].ImageId' --output text)
+          if [[ ! "$jitsi_ami" =~ ^ami-[a-f0-9]+$ ]]; then
+            echo '::error::Could not identify the current Jitsi AMI.'
+            exit 1
+          fi
+          terraform plan -lock-timeout=5m -var="jitsi_ami_id=$jitsi_ami" -out="$plan" \
+            > "$RUNNER_TEMP/mentorhub-plan.log"
+          terraform show -json "$plan" | ./check-release-plan.sh
+          main_sha=$(git ls-remote origin refs/heads/main | cut -f 1)
+          if [[ "$main_sha" != "$IMAGE_TAG" ]]; then
+            echo '::notice::A newer commit arrived during planning. Skipping this release.'
+            exit 0
+          fi
+          terraform apply -lock-timeout=5m "$plan"
+          echo 'applied=true' >> "$GITHUB_OUTPUT"
+      - name: Verify the deployed commit and smoke-test production
+        if: steps.release.outputs.applied == 'true'
+        run: ./verify.sh "$IMAGE_TAG"

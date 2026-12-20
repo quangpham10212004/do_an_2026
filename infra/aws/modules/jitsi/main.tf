@@ -11,11 +11,13 @@ variable "region" { type = string }
 variable "public_subnet_id" { type = string }
 variable "security_group_id" { type = string }
 variable "app_secret_arn" { type = string }
+variable "ami_id" { type = string }
 
 data "aws_partition" "current" {}
 
 data "aws_ssm_parameter" "al2023_arm64" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
+  count = var.ami_id == null ? 1 : 0
+  name  = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
 }
 
 resource "aws_iam_role" "instance" {
@@ -59,7 +61,7 @@ resource "aws_eip" "public" {
 }
 
 resource "aws_instance" "jitsi" {
-  ami                         = nonsensitive(data.aws_ssm_parameter.al2023_arm64.value)
+  ami                         = var.ami_id != null ? var.ami_id : nonsensitive(data.aws_ssm_parameter.al2023_arm64[0].value)
   instance_type               = "t4g.small"
   subnet_id                   = var.public_subnet_id
   vpc_security_group_ids      = [var.security_group_id]
