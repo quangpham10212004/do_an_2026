@@ -19,12 +19,22 @@ DATE_RANGE = re.compile(
     re.IGNORECASE)
 ROLE = re.compile(r".{0,60}(developer|engineer|lập trình viên|kỹ sư|sinh viên|student|intern|thực tập sinh|architect|"
                   r"tester|devops|data scientist|analyst).{0,40}", re.IGNORECASE)
-BULLET = re.compile(r"^[•\-*+–▪●◦]")
 # Dòng học vấn (trường/đại học) — khoảng thời gian trên dòng này không phải kinh nghiệm làm việc. Cần khi CV hai cột
 # bị trộn dòng khiến dòng học vấn lọt vào mục kinh nghiệm, hoặc khi không nhận ra tiêu đề mục kinh nghiệm.
 EDUCATION_LINE = re.compile(r"(đại học|học viện|cao đẳng|trường|university|college|institute|school|academy|"
                             r"bachelor|master|msc|bsc|cử nhân|thạc sĩ|kỹ sư \w+ \(\d{4})", re.IGNORECASE)
 BULLET_PREFIX = re.compile(r"^[•\-*+–▪●◦]\s*")
+NUMBERED_PREFIX = re.compile(r"^\d+[.)]\s+")
+PROJECT_MONTH = (
+    r"Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|"
+    r"Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?"
+)
+PROJECT_DATE = rf"(?:(?:{PROJECT_MONTH})\s+|(?:0?[1-9]|1[0-2])[/.-])?(?:19|20)\d{{2}}"
+PROJECT_DATES = re.compile(
+    rf"\s+(?:\(\s*)?{PROJECT_DATE}\s*[-–—~]\s*(?:{PROJECT_DATE}|nay|hiện tại|present|now|current)\s*\)?$",
+    re.IGNORECASE,
+)
+PROJECT_LINK = re.compile(r"\s+\(https?://[^\s()]+\)$", re.IGNORECASE)
 
 HEADINGS = [
     ("PROJECTS", r"(dự án|du an|projects?|personal projects?|project experience|dự án cá nhân|các dự án).*"),
@@ -96,30 +106,48 @@ def extract_years(full_text: str, experience_lines: list[str], today: date | Non
     return None if total_months == 0 else int(total_months / 12 + 0.5)
 
 
-def _build_project(name: str, description: str) -> Project:
-    d = description.strip()
-    return Project(name=name, description=d[:400] + "…" if len(d) > 400 else d, technologies=find_skills(name + " " + d))
+def _build_project(name: str, description_lines: list[str]) -> Project:
+    description = re.sub(r"(?<=\w)-\n(?=\w)", "-", "\n".join(description_lines)).replace("\n", " ")
+    return Project(
+        name=name[:120].rstrip(),
+        description=description[:399].rstrip() + "…" if len(description) > 400 else description,
+        technologies=find_skills(name + " " + description),
+    )
 
 
 def extract_projects(lines: list[str]) -> list[Project]:
     projects: list[Project] = []
     name: str | None = None
     desc: list[str] = []
-    for line in lines:
-        bullet = bool(BULLET.match(line))
-        if not bullet and len(line) <= 80 and (name is None or desc):
+    dated_project = False
+    for index, line in enumerate(lines):
+        content = BULLET_PREFIX.sub("", line)
+        if not content:
+            continue
+        numbered = bool(NUMBERED_PREFIX.match(content))
+        title = NUMBERED_PREFIX.sub("", content)
+        without_dates = PROJECT_DATES.sub("", title)
+        dated_title = without_dates != title
+        next_has_bullet = index + 1 < len(lines) and bool(BULLET_PREFIX.match(lines[index + 1]))
+        looks_like_title = 0 < len(title) <= 80 and not title.endswith((".", "!", "?", ",", ";", "-"))
+        # PDFs may remove bullets and wrap descriptions into short lines. Once a dated project starts,
+        # require an explicit boundary or a title followed by a bullet before switching projects.
+        plain_title = (
+            content == line and looks_like_title and bool(desc)
+            and (next_has_bullet or (not dated_project and title[0].isupper() and not desc[-1].endswith("-")))
+        )
+        if name is None or dated_title or (numbered and looks_like_title) or plain_title:
             if name is not None:
-                projects.append(_build_project(name, " ".join(desc)))
-            name = re.sub(r"^\d+[.)]\s*", "", line)
+                projects.append(_build_project(name, desc))
+                if len(projects) == 8:
+                    return projects
+            name = PROJECT_LINK.sub("", without_dates.rstrip(" ↗→|–—")).strip() or title
             desc = []
-        elif name is None:
-            name = BULLET_PREFIX.sub("", line)
+            dated_project = dated_title
         else:
-            desc.append(BULLET_PREFIX.sub("", line))
-        if len(projects) >= 8:
-            break
-    if name is not None and len(projects) < 8:
-        projects.append(_build_project(name, " ".join(desc)))
+            desc.append(content)
+    if name is not None:
+        projects.append(_build_project(name, desc))
     return projects
 
 

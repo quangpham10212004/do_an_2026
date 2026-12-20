@@ -4,6 +4,7 @@ import pytest
 
 from app.cv import rule_based
 from app.cv.extractor import extract_text
+from app.cv.models import ConfirmedFields
 from app.cv.skills import find_skills
 from app.errors import AiError
 from tests.helpers import make_pdf
@@ -44,6 +45,41 @@ def test_extracts_structured_data():
     assert [p.name for p in cv.projects] == ["Hệ thống đặt vé xem phim", "Website bán hàng"]
     assert cv.projects[0].technologies == ["Microservices", "Java", "Kafka", "Redis"]
     assert len(cv.education) == 1
+
+
+def test_dated_project_titles_keep_wrapped_description_lines():
+    text = """PROJECTS
+Signal Board ↗ Oct 2026 - Oct 2026
+Coordinated a five-person team and interviewed users during the initial product discovery and solution
+exploration.
+Built a prototype with Python and an in-
+meeting transcript.
+Storage Portal (https://example.com/) ↗ Dec 2025 – Apr 2026
+Built a URL shortener with Redis, using caching to improve redirect
+response times.
+Integrated S3 for storage.
+SKILLS
+Python, Redis
+"""
+
+    signal, storage = rule_based.parse(text).projects
+    assert [signal.name, storage.name] == ["Signal Board", "Storage Portal"]
+    assert signal.description.endswith("exploration. Built a prototype with Python and an in-meeting transcript.")
+    assert storage.description == (
+        "Built a URL shortener with Redis, using caching to improve redirect response times. Integrated S3 for storage."
+    )
+    assert "Redis" in storage.technologies
+
+
+def test_dated_project_review_accepts_long_parsed_descriptions():
+    text = "PROJECTS\nStorage Portal (2024 - Present)\n" + "Built and maintained the storage service. " * 15
+    projects = rule_based.parse(text).projects
+
+    assert len(projects) == 1
+    assert projects[0].name == "Storage Portal"
+    assert len(projects[0].description) <= 400
+    assert projects[0].description.endswith("…")
+    assert ConfirmedFields(projects=[project.model_dump() for project in projects]).projects[0].name == "Storage Portal"
 
 
 def test_explicit_years_win_over_date_ranges():
