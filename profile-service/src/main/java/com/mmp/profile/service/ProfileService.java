@@ -523,7 +523,14 @@ public class ProfileService {
      */
     public MenteeProfileResponse applyEnrichment(UUID userId, EnrichmentInput in) {
         MenteeProfile saved = tx.execute(status -> {
-            MenteeProfile p = findMentee(userId);
+            // Mentee tải CV ngay sau đăng nhập, chưa nhập hồ sơ tay: tạo hồ sơ tối thiểu từ kết quả CV.
+            MenteeProfile p = menteeRepo.findById(userId).orElseGet(() -> {
+                MenteeProfile n = new MenteeProfile();
+                n.setUserId(userId);
+                n.setDisplayName("Mentee");
+                n.setDomain(in.domain() == null || in.domain().isBlank() ? "fullstack" : normalizeDomain(in.domain()));
+                return n;
+            });
             p.setGoal(in.enrichedGoalText().trim());
             if (in.cvSkills() != null && !in.cvSkills().isEmpty()) {
                 LinkedHashMap<String, String> merged = new LinkedHashMap<>();

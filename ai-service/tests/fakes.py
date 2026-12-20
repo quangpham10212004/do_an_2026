@@ -52,7 +52,7 @@ class FakeProfile:
     async def update_verification(self, mentor_id, status):
         self.verifications.append((mentor_id, status))
 
-    async def apply_enrichment(self, mentee_id, goal, skills, cv_url):
+    async def apply_enrichment(self, mentee_id, goal, skills, cv_url, domain=None):
         if self.enrichment_error is not None:
             error, self.enrichment_error = self.enrichment_error, None
             raise error

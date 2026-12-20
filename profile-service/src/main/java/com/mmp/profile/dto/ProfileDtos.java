@@ -287,7 +287,13 @@ public final class ProfileDtos {
     public record EnrichmentInput(
             @NotBlank @Size(max = 3000) String enrichedGoalText,
             @Size(max = 30) List<@Size(max = 50) String> cvSkills,
-            @Size(max = 500) String cvFileUrl) {
+            @Size(max = 500) String cvFileUrl,
+            /** Chỉ dùng khi mentee chưa có hồ sơ: lĩnh vực cho hồ sơ tạo tự động từ CV. */
+            @Size(max = 50) String domain) {
+
+        public EnrichmentInput(String enrichedGoalText, List<String> cvSkills, String cvFileUrl) {
+            this(enrichedGoalText, cvSkills, cvFileUrl, null);
+        }
     }
 
     /** timezone (US-37) — múi giờ IANA của người dùng; mentoring-service dùng cho nhắc lịch (US-34). */

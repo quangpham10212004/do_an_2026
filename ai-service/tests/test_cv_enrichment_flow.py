@@ -218,11 +218,19 @@ def test_is_related_parses_response_and_fails_closed(monkeypatch, status, body, 
     assert seen["token"] == config.INTERNAL_API_KEY
 
 
-def test_upload_requires_mentee_profile(client, db, fake_profile, mentee_id):
+def test_upload_without_mentee_profile_is_allowed(client, db, fake_profile, mentee_id):
+    """Mentee mới đăng nhập xong có thể tải CV ngay, không cần nhập hồ sơ tay."""
     fake_profile.mentee = None
     res = upload(client, mentee_id)
-    assert res.status_code == 400
-    assert res.json()["error"]["code"] == "PROFILE_REQUIRED"
+    assert res.status_code == 200, res.text
+    cv = res.json()["cv"]
+    assert cv["parsed"]["currentRole"] or cv["parsed"]["skills"]
+
+
+def test_chat_and_confirm_without_mentee_profile(client, db, fake_profile, mentee_id):
+    fake_profile.mentee = None
+    conversation = upload_and_start(client, mentee_id)
+    assert conversation["status"] == "IN_PROGRESS"
 
 
 def test_upload_reports_file_error_before_missing_profile(client, db, fake_profile, mentee_id):

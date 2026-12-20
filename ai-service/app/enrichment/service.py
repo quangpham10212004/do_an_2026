@@ -76,10 +76,7 @@ async def upload_for_mentee(user: AuthUser, mentee_id: UUID, file_name: str, con
     if not content:
         raise errors.bad_request("FILE_REQUIRED", "Vui lòng chọn file CV")
     await run_in_threadpool(extract_text, content)
-    if await profile.find_mentee(mentee_id) is None:
-        raise errors.bad_request("PROFILE_REQUIRED",
-                                 "Bạn chưa có hồ sơ nghề nghiệp nên chưa thể phân tích CV. "
-                                 "Hãy tạo hồ sơ (lĩnh vực, mục tiêu) rồi tải lại CV.")
+    # Không yêu cầu hồ sơ nhập tay: mentee mới tải CV ngay sau đăng nhập; hồ sơ được tạo khi xác nhận mục tiêu.
     return CvUploadResult(cv=await parse_and_store(mentee_id, file_name, content, consent_external_ai))
 
 
@@ -127,12 +124,7 @@ async def start_conversation(user: AuthUser, cv_id: UUID) -> CvUploadResult:
     if confirmed is None:
         raise errors.conflict("CV_NOT_REVIEWED",
                               "Hãy xem lại và xác nhận thông tin trích xuất từ CV trước khi trò chuyện")
-    mentee = await profile.find_mentee(cv["user_id"])
-    if mentee is None:
-        raise errors.bad_request("PROFILE_REQUIRED",
-                                 "Bạn chưa có hồ sơ nghề nghiệp nên chưa thể bắt đầu trò chuyện. "
-                                 "Hãy tạo hồ sơ (lĩnh vực, mục tiêu) trước.")
-
+    mentee = await _mentee_or_cv_stub(cv["user_id"], confirmed.as_parsed())
     ctx = _context(mentee, confirmed.as_parsed(), MAX_TURNS)
     first = await enrichment_engine.next_question(cv["engine"], ctx, [], cv_repo.allows_openai(cv))
 
@@ -166,10 +158,8 @@ async def answer(user: AuthUser, conversation_id: UUID, text: str, skipped: bool
     if current is None:
         raise errors.conflict("NO_OPEN_QUESTION", "Không có câu hỏi đang chờ trả lời")
 
-    mentee = await profile.find_mentee(conversation["mentee_id"])
-    if mentee is None:
-        raise errors.not_found("PROFILE_NOT_FOUND", "Không tìm thấy hồ sơ mentee")
     cv = await cv_repo.find(pool, conversation["cv_id"])
+    mentee = await _mentee_or_cv_stub(conversation["mentee_id"], cv_repo.chat_context_of(cv))
     ctx = _context(mentee, cv_repo.chat_context_of(cv), conversation["max_turns"])
     if not skipped:
         guidance = rule_based.skill_guidance(text, ctx.cv.skills)
@@ -208,10 +198,8 @@ async def regenerate_goal(user: AuthUser, conversation_id: UUID) -> Conversation
     conversation = await _owned_completed(pool, user, conversation_id)
     if conversation["goal_status"] != "DRAFT":
         raise errors.conflict("GOAL_ALREADY_DECIDED", "Chỉ có thể viết lại mục tiêu đang ở dạng nháp")
-    mentee = await profile.find_mentee(user.user_id)
-    if mentee is None:
-        raise errors.not_found("PROFILE_NOT_FOUND", "Không tìm thấy hồ sơ mentee")
     cv = await _own_cv(pool, user, conversation["cv_id"])
+    mentee = await _mentee_or_cv_stub(user.user_id, cv_repo.chat_context_of(cv))
     ctx = _context(mentee, cv_repo.chat_context_of(cv), conversation["max_turns"])
     messages = await repo.messages_of(pool, conversation_id)
     history = [repo.to_exchange(message) for message in messages if message["answer"] is not None]
@@ -264,7 +252,8 @@ async def sync_profile(conversation_id: UUID) -> None:
     cv = await cv_repo.find(pool, conversation["cv_id"])
     try:
         await profile.apply_enrichment(conversation["mentee_id"], conversation["confirmed_goal"],
-                                       list(conversation["added_skills"] or []), cv_file_url(cv["id"]))
+                                       list(conversation["added_skills"] or []), cv_file_url(cv["id"]),
+                                       domain=guess_domain(cv_repo.chat_context_of(cv)))
     except (httpx.HTTPError, errors.AiError) as e:
         log.warning("Could not sync enrichment %s to profile-service: %s", conversation_id, e)
         return
@@ -489,6 +478,30 @@ def _confirmed_skills(cv) -> list[str]:
     """Chỉ kỹ năng người dùng đã duyệt (US-20); CV chưa duyệt => không gửi kỹ năng nào."""
     confirmed = cv_repo.confirmed_of(cv)
     return [] if confirmed is None else confirmed.skills
+
+
+_DOMAIN_KEYWORDS = (
+    ("devops", ("devops", "docker", "kubernetes", "terraform", "ci/cd", "sre", "aws")),
+    ("mobile", ("android", "ios", "flutter", "react native", "kotlin", "swift", "mobile")),
+    ("data", ("data", "machine learning", "ml", "ai ", "pandas", "spark", "etl", "analyst")),
+    ("fullstack", ("fullstack", "full-stack", "full stack")),
+    ("frontend", ("frontend", "front-end", "react", "vue", "angular", "css", "html")),
+    ("backend", ("backend", "back-end", "java", "spring", "node", "django", "golang", "sql", "api")),
+)
+
+
+def guess_domain(parsed) -> str:
+    """Lĩnh vực tạm cho hồ sơ tạo tự động từ CV (đoán từ vị trí + kỹ năng); mentee sửa lại ở trang hồ sơ."""
+    text = " ".join([parsed.current_role or "", *parsed.skills]).lower() + " "
+    for domain, words in _DOMAIN_KEYWORDS:
+        if any(w in text for w in words):
+            return domain
+    return "fullstack"
+
+
+async def _mentee_or_cv_stub(mentee_id: UUID, parsed) -> dict:
+    """Hồ sơ mentee nếu đã có; chưa có thì dựng ngữ cảnh tạm từ CV để chatbot vẫn chạy (không bắt nhập tay)."""
+    return await profile.find_mentee(mentee_id) or {"domain": guess_domain(parsed)}
 
 
 def _context(mentee: dict, parsed, max_turns: int) -> MenteeContext:
