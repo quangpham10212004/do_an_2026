@@ -16,11 +16,13 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 import httpx
+from starlette.concurrency import run_in_threadpool
 
 from app import config, errors, storage
 from app.clients import mentoring, profile
 from app.cv import engine as cv_engine
 from app.cv import repository as cv_repo
+from app.cv.extractor import extract_text
 from app.db import get_pool
 from app.enrichment import engine as enrichment_engine
 from app.enrichment import repository as repo
@@ -69,9 +71,15 @@ async def upload_for_mentee(user: AuthUser, mentee_id: UUID, file_name: str, con
     """
     if not user.is_admin and not user.is_internal and user.user_id != mentee_id:
         raise errors.forbidden("Bạn chỉ có thể tải CV cho chính mình")
+    # Kiểm tra file trước (rẻ, không gọi AI): file không đọc được / không phải CV phải báo đúng lỗi của file,
+    # không bị che bởi lỗi thiếu hồ sơ.
+    if not content:
+        raise errors.bad_request("FILE_REQUIRED", "Vui lòng chọn file CV")
+    await run_in_threadpool(extract_text, content)
     if await profile.find_mentee(mentee_id) is None:
         raise errors.bad_request("PROFILE_REQUIRED",
-                                 "Hãy tạo hồ sơ nghề nghiệp (lĩnh vực, mục tiêu) trước khi tải CV")
+                                 "Bạn chưa có hồ sơ nghề nghiệp nên chưa thể phân tích CV. "
+                                 "Hãy tạo hồ sơ (lĩnh vực, mục tiêu) rồi tải lại CV.")
     return CvUploadResult(cv=await parse_and_store(mentee_id, file_name, content, consent_external_ai))
 
 
@@ -122,7 +130,8 @@ async def start_conversation(user: AuthUser, cv_id: UUID) -> CvUploadResult:
     mentee = await profile.find_mentee(cv["user_id"])
     if mentee is None:
         raise errors.bad_request("PROFILE_REQUIRED",
-                                 "Hãy tạo hồ sơ nghề nghiệp (lĩnh vực, mục tiêu) trước khi trò chuyện")
+                                 "Bạn chưa có hồ sơ nghề nghiệp nên chưa thể bắt đầu trò chuyện. "
+                                 "Hãy tạo hồ sơ (lĩnh vực, mục tiêu) trước.")
 
     ctx = _context(mentee, confirmed.as_parsed(), MAX_TURNS)
     first = await enrichment_engine.next_question(cv["engine"], ctx, [], cv_repo.allows_openai(cv))

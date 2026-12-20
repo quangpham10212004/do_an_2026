@@ -9,7 +9,7 @@ import { aiApi } from "@/features/ai/api";
 import CvReview, { initialFields } from "@/features/ai/CvReview";
 import { onbxApi, type CvInsight } from "@/features/onbx/api";
 import { CompletenessChip, CvMissing, CvPrivacyNote, OnbSteps } from "@/features/onbx/components";
-import { ApiError, errorMessage } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
 import type { ConfirmedCvFields, Cv, SessionUser } from "@/types";
 
 const STEPS = ["Tải CV", "Kiểm tra thông tin", "Trò chuyện làm rõ mục tiêu", "Gợi ý mentor"];
@@ -41,7 +41,7 @@ function CvReviewScreen({ user }: { user: SessionUser }) {
       await aiApi.startEnrichment(cv.id);
       router.push("/cv-enrichment");
     } catch (e) {
-      setError(e instanceof ApiError && e.code === "PROFILE_REQUIRED" ? `${errorMessage(e)} Hãy tạo hồ sơ trước.` : errorMessage(e));
+      setError(errorMessage(e));
       setBusy(false);
     }
   }

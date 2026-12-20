@@ -225,6 +225,15 @@ def test_upload_requires_mentee_profile(client, db, fake_profile, mentee_id):
     assert res.json()["error"]["code"] == "PROFILE_REQUIRED"
 
 
+def test_upload_reports_file_error_before_missing_profile(client, db, fake_profile, mentee_id):
+    fake_profile.mentee = None
+    res = client.post(f"/api/ai/mentee/{mentee_id}/cv-upload",
+                      files={"file": ("cv.pdf", b"not a pdf", "application/pdf")},
+                      data={"consentExternalAi": "false"}, headers=auth(mentee_id, "MENTEE"))
+    assert res.status_code == 400
+    assert res.json()["error"]["code"] == "INVALID_FILE_TYPE"
+
+
 def test_cannot_upload_for_another_mentee(client, db, fake_profile, mentee_id):
     res = client.post(f"/api/ai/mentee/{uuid.uuid4()}/cv-upload",
                       files={"file": ("cv.pdf", make_pdf(CV_LINES), "application/pdf")},
