@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
 
+# A newer push to the same PR or branch supersedes this run; deploy only ships the tip of main anyway.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   java-services:
     name: Build & unit test (${{ matrix.service }})
@@ -128,12 +133,21 @@ jobs:
 
   e2e:
     name: End-to-end acceptance (docker compose)
-    needs: [java-services, matching-service, ai-service, gateway-service, frontend]
+    # Runs alongside the unit jobs instead of after them: it is the longest job, so waiting only adds time.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v4
+      - name: Build images with layer cache
+        uses: docker/bake-action@v7
+        with:
+          source: .
+          files: |
+            docker-compose.yml
+            .github/e2e.docker-bake.hcl
+          load: true
       - name: Start whole system
-        run: docker compose up -d --build --wait
+        run: docker compose up -d --wait
       - name: Seed demo data
         run: python3 scripts/seed_demo.py
       - name: Acceptance test (Definition of Done)
