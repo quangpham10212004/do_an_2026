@@ -38,7 +38,13 @@ Create both records as DNS-only (not proxied): the ACM validation CNAME and a CN
 ## Runtime configuration
 
 - The initial admin email is `admin@mmp.local`. Authorized operators can retrieve its generated password from the `ADMIN_PASSWORD` field in the `mentorhub/app` secret. Bootstrap creates the logical databases, and the services apply their existing migrations at startup. The deployment loads no demo accounts or records.
-- Registration email delivery requires a verified SES sender and SMTP credentials in `mentorhub/app`. Set Terraform `email_mode` to `smtp` and configure `smtp_host` and `email_from`. In log mode the application cannot deliver verification messages to users.
+- Email is sent through Amazon SES SMTP from `no-reply@` at `app_domain` (see `email.tf`). Setup:
+  1. Apply `aws_sesv2_email_identity.app`, `aws_iam_user.ses_smtp` and `aws_iam_user_policy.ses_smtp`, then create the records from `terraform output email_dns_records` as DNS-only records. SES verifies the domain once the DKIM records resolve.
+  2. Run `./ses-smtp-credentials.sh`. It stores `SMTP_USERNAME` and `SMTP_PASSWORD` in `mentorhub/app` without printing them.
+  3. Request SES production access for the region. Until it is granted, SES only delivers to verified recipient addresses.
+  4. Release with `email_mode=smtp`. The SMTP host and sender default from the region and `app_domain`.
+
+  In log mode the application cannot deliver verification messages to users. If SES rejects a message, registration still succeeds and the user can resend the link. Resend and password reset return `503 EMAIL_UNAVAILABLE`.
 - Set `OPENAI_API_KEY` in `mentorhub/app` to enable live AI interviews. Set the MoMo merchant fields and callback configuration before using real payments. Redeploy the affected ECS services after changing a secret.
 - The deployment uses immutable ECR tags. For a later release, publish the new images with a new tag, update `image_tag`, and apply the plan with services enabled.
 
@@ -46,6 +52,6 @@ Create both records as DNS-only (not proxied): the ACM validation CNAME and a CN
 
 After the `CI` workflow succeeds on a push to `main`, `Deploy production` builds the tested commit's ten ARM64 images and publishes them to ECR under the full commit SHA. Existing tags are reused on retry. A single job plans and applies the ECS release, waits for all nine services to use the new tag, and checks the public app and Jitsi URLs. A commit superseded on `main` before apply is skipped. Pull request CI has no deploy job.
 
-GitHub Actions authenticates through the OIDC provider and role in `github-actions.tf`. An AWS administrator can provision those resources with a targeted plan for `aws_iam_role_policy.github_production` using the production backend and inputs. The trust policy uses this repository's immutable OIDC subject for `main` and the deploy workflow name. The workflow contains the production AWS account, domain, email mode, and ECS capacity mode. Keep those values aligned with the production settings when changing infrastructure manually.
+GitHub Actions authenticates through the OIDC provider and role in `github-actions.tf`. An AWS administrator can provision those resources with a targeted plan for `aws_iam_role_policy.github_production` using the production backend and inputs. The trust policy uses this repository's immutable OIDC subject for `main` and the deploy workflow name. The workflow contains the production AWS account, domain, email mode (`smtp`), and ECS capacity mode. Keep those values aligned with the production settings when changing infrastructure manually.
 
 The release plan permits ECS task definition revisions and ECS service updates. It uses the running Jitsi AMI so releasing app code does not upgrade the video server. Apply other changes separately using the current production image tag. If a deploy fails, inspect its logs and the ECS deployment events. Re-run the failed jobs to retry a release while its commit is still at the tip of `main`.

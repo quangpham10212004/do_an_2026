@@ -6,6 +6,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mail.MailException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -52,6 +53,13 @@ public class GlobalExceptionHandler {
     ResponseEntity<ErrorResponse> handleUploadSize(MaxUploadSizeExceededException e) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
                 .body(ErrorResponse.of("FILE_TOO_LARGE", "File tải lên vượt quá dung lượng cho phép"));
+    }
+
+    @ExceptionHandler(MailException.class)
+    ResponseEntity<ErrorResponse> handleMail(MailException e) {
+        log.warn("Email delivery failed: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ErrorResponse.of("EMAIL_UNAVAILABLE", "Chưa gửi được email, vui lòng thử lại sau ít phút"));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

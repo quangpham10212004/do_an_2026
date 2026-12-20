@@ -127,13 +127,20 @@ resource "aws_iam_role_policy" "github_production" {
         Action = [
           "iam:GetInstanceProfile", "iam:GetOpenIDConnectProvider", "iam:GetRole", "iam:GetRolePolicy",
           "iam:ListAttachedRolePolicies", "iam:ListInstanceProfileTags", "iam:ListOpenIDConnectProviderTags",
-          "iam:ListRolePolicies", "iam:ListRoleTags"
+          "iam:ListRolePolicies", "iam:ListRoleTags", "iam:GetUser", "iam:GetUserPolicy", "iam:ListUserTags"
         ]
         Resource = [
           "${local.release_iam_arn}:instance-profile/${var.name}-*",
           "${local.release_iam_arn}:oidc-provider/${local.github_oidc_host}",
-          "${local.release_iam_arn}:role/${var.name}-*"
+          "${local.release_iam_arn}:role/${var.name}-*",
+          "${local.release_iam_arn}:user/${var.name}-*"
         ]
+      },
+      {
+        Sid      = "RefreshEmailIdentity"
+        Effect   = "Allow"
+        Action   = ["ses:GetEmailIdentity", "ses:ListTagsForResource"]
+        Resource = "arn:aws:ses:${var.region}:${var.account_id}:identity/*"
       },
       {
         Sid    = "RefreshInfrastructureMetadata"

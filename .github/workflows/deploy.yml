@@ -71,7 +71,7 @@ jobs:
       TF_INPUT: "false"
       TF_VAR_enable_services: "true"
       TF_VAR_app_domain: mentorhub.stuffsy.site
-      TF_VAR_email_mode: log
+      TF_VAR_email_mode: smtp
       TF_VAR_use_fargate_spot: "true"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

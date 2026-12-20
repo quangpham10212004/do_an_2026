@@ -51,13 +51,15 @@ variable "email_mode" {
 }
 
 variable "smtp_host" {
-  type    = string
-  default = ""
+  description = "SMTP endpoint. Empty uses the SES SMTP endpoint of the region."
+  type        = string
+  default     = ""
 }
 
 variable "email_from" {
-  type    = string
-  default = ""
+  description = "From header. Empty uses no-reply@ at app_domain, the SES identity in email.tf."
+  type        = string
+  default     = ""
 }
 
 variable "app_domain" {
@@ -148,8 +150,8 @@ module "services" {
   jitsi_secret_arn          = aws_secretsmanager_secret.jitsi.arn
   jitsi_public_domain       = module.jitsi.public_domain
   email_mode                = var.email_mode
-  smtp_host                 = var.smtp_host
-  email_from                = var.email_from
+  smtp_host                 = local.smtp_host
+  email_from                = local.email_from
   enable_services           = var.enable_services
   use_fargate_spot          = var.use_fargate_spot
 

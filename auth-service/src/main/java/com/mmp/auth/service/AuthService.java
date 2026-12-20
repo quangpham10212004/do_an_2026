@@ -8,8 +8,11 @@ import com.mmp.auth.exception.ApiException;
 import com.mmp.auth.repository.RefreshTokenRepository;
 import com.mmp.auth.repository.UserRepository;
 import com.mmp.auth.security.JwtService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.mail.MailException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +21,8 @@ import java.util.UUID;
 
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
@@ -68,7 +73,12 @@ public class AuthService {
         user.setEmailVerificationToken(verificationToken);
         user = userRepository.save(user);
 
-        emailSender.send(email, EmailTemplates.VERIFY_SUBJECT, EmailTemplates.verifyBody(frontendUrl, verificationToken));
+        // Lỗi máy chủ mail không được làm mất tài khoản vừa tạo: người dùng gửi lại link từ màn hình xác thực.
+        try {
+            emailSender.send(email, EmailTemplates.VERIFY_SUBJECT, EmailTemplates.verifyBody(frontendUrl, verificationToken));
+        } catch (MailException e) {
+            log.warn("Verification email for user {} was not sent: {}", user.getId(), e.getMessage());
+        }
 
         Boolean referralApplied = null;
         if (req.referralCode() != null && !req.referralCode().isBlank()) {

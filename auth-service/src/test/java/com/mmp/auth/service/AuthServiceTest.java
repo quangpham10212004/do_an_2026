@@ -12,6 +12,7 @@ import com.mmp.auth.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.mail.MailSendException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -24,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class AuthServiceTest {
@@ -35,6 +37,7 @@ class AuthServiceTest {
     private ReferralClient referralClient;
     private JwtService jwt;
     private LoginAttemptService attempts;
+    private EmailSender emailSender;
     private AuthService service;
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
 
@@ -48,7 +51,8 @@ class AuthServiceTest {
         when(redis.opsForValue()).thenThrow(new IllegalStateException("redis down")); // dùng bộ đếm trong bộ nhớ
         attempts = new LoginAttemptService(redis, 3, Duration.ofMinutes(15));
         TokenService tokenService = new TokenService(jwt, tokens, Duration.ofMinutes(30), Duration.ofDays(7));
-        service = new AuthService(users, tokens, encoder, tokenService, jwt, attempts, mock(EmailSender.class),
+        emailSender = mock(EmailSender.class);
+        service = new AuthService(users, tokens, encoder, tokenService, jwt, attempts, emailSender,
                 referralClient, true, "http://localhost:3000");
         when(users.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
@@ -68,6 +72,16 @@ class AuthServiceTest {
         when(users.findByEmailIgnoreCase(email)).thenReturn(Optional.of(u));
         when(users.findById(u.getId())).thenReturn(Optional.of(u));
         return u;
+    }
+
+    @Test
+    void registerKeepsTheAccountWhenTheVerificationEmailCannotBeSent() {
+        doThrow(new MailSendException("554 Message rejected")).when(emailSender)
+                .send(eq("new@example.com"), anyString(), anyString());
+        AuthResponse res = service.register(new RegisterRequest("new@example.com", "secret123", "MENTEE", null, null));
+        assertThat(res.email()).isEqualTo("new@example.com");
+        assertThat(res.refreshToken()).isNotBlank();
+        verify(users).save(any(User.class));
     }
 
     @Test
