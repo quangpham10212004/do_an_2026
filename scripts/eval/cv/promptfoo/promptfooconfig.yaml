@@ -19,4 +19,10 @@ defaultTest:
     - type: javascript
       metric: Unsupported content omitted
       value: file://assertions.cjs:omitted
+    - type: javascript
+      metric: Projects
+      value: file://assertions.cjs:projects
+    - type: javascript
+      metric: Education
+      value: file://assertions.cjs:education
 sharing: false

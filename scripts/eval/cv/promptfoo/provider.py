@@ -34,24 +34,24 @@ class MeasuredTransport(httpx.HTTPTransport):
         return response
 
 
-def call_api(_prompt, _options, context):
+def measure(task, run):
     if not config.OPENAI_API_KEY:
-        return {"error": "Set OPENAI_API_KEY to evaluate the OpenAI CV parser."}
+        return {"error": "Set OPENAI_API_KEY to evaluate the OpenAI workflow."}
 
     with MeasuredTransport() as transport:
-        _, max_tokens = TASK_SETTINGS["cv"]
+        _, max_tokens = TASK_SETTINGS[task]
         client = OpenAIClient(config.OPENAI_API_KEY, config.OPENAI_BASE_URL, config.OPENAI_FAST_TEXT_MODEL,
                               min(max_tokens, config.OPENAI_TEXT_MAX_TOKENS), config.OPENAI_TEXT_TIMEOUT_SECONDS,
                               transport, reasoning_effort=config.OPENAI_FAST_TEXT_REASONING_EFFORT)
         start = perf_counter()
-        parsed, fallback = parse(client, context["vars"]["cv"])
+        output = run(client)
         latency_ms = round((perf_counter() - start) * 1000)
 
     used = {key: sum(usage.get(field, 0) for usage in transport.usage) for key, field in (
         ("total", "total_tokens"), ("prompt", "prompt_tokens"), ("completion", "completion_tokens"),
     )}
     result = {
-        "output": {**parsed.model_dump(), "fallback": fallback},
+        "output": output,
         "latencyMs": latency_ms,
         "tokenUsage": {**used, "numRequests": transport.requests},
         "metadata": {"model": client.model},
@@ -63,3 +63,11 @@ def call_api(_prompt, _options, context):
         result["cost"] = ((used["prompt"] - cached - writes) * 0.10 + cached * 0.01
                           + writes * 0.125 + used["completion"] * 0.50) / 1_000_000
     return result
+
+
+def call_api(_prompt, _options, context):
+    def run(client):
+        parsed, fallback = parse(client, context["vars"]["cv"])
+        return {**parsed.model_dump(), "fallback": fallback}
+
+    return measure("cv", run)

@@ -1,0 +1,24 @@
+description: CV chatbot questions and career goal drafts
+prompts:
+  - raw: baseline
+    label: Original chatbot
+  - raw: candidate
+    label: Check known details first
+providers:
+  - file://chat_provider.py
+tests: file://out/chat-cases.json
+defaultTest:
+  assert:
+    - type: javascript
+      metric: OpenAI completed
+      value: file://chat_assertions.cjs:completed
+    - type: javascript
+      metric: Output format
+      value: file://chat_assertions.cjs:format
+    - type: javascript
+      metric: Grounded and useful
+      value: file://chat_assertions.cjs:grounded
+    - type: javascript
+      metric: Unsupported content omitted
+      value: file://assertions.cjs:omitted
+sharing: false

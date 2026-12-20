@@ -30,4 +30,26 @@ function omitted(output, { vars }) {
     reason: present.length ? `Unsupported content in output: ${present.join(', ')}.` : 'No forbidden content in output.' };
 }
 
-module.exports = { completed, skills, experience, omitted };
+function fold(text) {
+  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
+}
+
+function extraction(actual, labels) {
+  if (labels === undefined) return { pass: true, score: 1, reason: 'Field is unlabelled for this case.' };
+  const expected = JSON.parse(labels);
+  const missing = expected.filter((aliases) => !actual.some((item) =>
+    aliases.some((alias) => fold(item).includes(fold(alias)))));
+  const pass = missing.length === 0 && (expected.length !== 0 || actual.length === 0);
+  return { pass, score: Number(pass),
+    reason: `Expected ${expected.map((aliases) => aliases[0]).join(', ') || 'empty'}; got ${actual.join(', ') || 'empty'}.` };
+}
+
+function projects(output, { vars }) {
+  return extraction(output.projects.map((project) => project.name), vars.expectedProjects);
+}
+
+function education(output, { vars }) {
+  return extraction(output.education, vars.expectedEducation);
+}
+
+module.exports = { completed, skills, experience, omitted, fold, projects, education };
