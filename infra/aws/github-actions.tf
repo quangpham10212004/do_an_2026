@@ -78,6 +78,12 @@ resource "aws_iam_role_policy" "github_production" {
         Resource = "arn:aws:s3:::${var.name}-${var.account_id}-files"
       },
       {
+        Sid      = "InspectPublicJitsiAmiParameter"
+        Effect   = "Allow"
+        Action   = "ssm:GetParameter"
+        Resource = "arn:aws:ssm:${var.region}::parameter/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
+      },
+      {
         Sid      = "RegisterTaskDefinitions"
         Effect   = "Allow"
         Action   = ["ecs:RegisterTaskDefinition", "ecs:DescribeTaskDefinition"]
