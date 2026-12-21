@@ -151,6 +151,11 @@ public final class ProfileDtos {
         }
     }
 
+    public record InitialMenteeProfileInput(
+            @NotBlank @Size(max = 100) String displayName,
+            @NotBlank @Size(max = 50) String domain) {
+    }
+
     public record MenteeProfileInput(
             @NotBlank @Size(max = 100) String displayName,
             @NotBlank @Size(max = 3000) String goal,

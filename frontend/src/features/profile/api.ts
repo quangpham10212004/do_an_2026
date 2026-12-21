@@ -55,6 +55,8 @@ export const profileApi = {
   deleteException: (id: Uuid, exceptionId: Uuid) =>
     api<null>(`/api/profile/mentor/${id}/exceptions/${exceptionId}`, { method: "DELETE" }),
   getMentee: (id: Uuid) => api<MenteeProfile>(`/api/profile/mentee/${id}`),
+  initializeMentee: (id: Uuid, body: Pick<MenteeProfileInput, "displayName" | "domain">) =>
+    api<MenteeProfile>(`/api/profile/mentee/${id}`, { method: "POST", body }),
   saveMentee: (id: Uuid, body: MenteeProfileInput) => api<MenteeProfile>(`/api/profile/mentee/${id}`, { method: "PUT", body }),
   // US-16 — sở thích tìm mentor
   saveMenteePreferences: (id: Uuid, body: MenteePreferences) =>

@@ -218,6 +218,24 @@ def test_is_related_parses_response_and_fails_closed(monkeypatch, status, body, 
     assert seen["token"] == config.INTERNAL_API_KEY
 
 
+def test_new_mentee_can_upload_and_review_cv_before_profile_setup(client, db, fake_profile, mentee_id):
+    fake_profile.mentee = None
+    res = upload(client, mentee_id)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    cv = body["cv"]
+    assert body["conversation"] is None
+    assert cv["engine"] == "RULE_BASED" and cv["consentExternalAi"] is False
+    assert "Java" in confirm_parsed(client, mentee_id, cv)["confirmedFields"]["skills"]
+    assert fake_profile.mentee is None
+    assert fake_profile.enrichments == []
+
+    fake_profile.mentee = {"domain": "backend", "currentLevel": "BEGINNER", "goal": None, "skills": []}
+    started = start_chat(client, mentee_id, cv["id"])
+    assert started.status_code == 200, started.text
+    assert "Java" in started.json()["conversation"]["currentQuestion"]["question"]
+
+
 def test_upload_without_mentee_profile_is_allowed(client, db, fake_profile, mentee_id):
     """Mentee mới đăng nhập xong có thể tải CV ngay, không cần nhập hồ sơ tay."""
     fake_profile.mentee = None
@@ -233,13 +251,16 @@ def test_chat_and_confirm_without_mentee_profile(client, db, fake_profile, mente
     assert conversation["status"] == "IN_PROGRESS"
 
 
-def test_upload_reports_file_error_before_missing_profile(client, db, fake_profile, mentee_id):
+def test_new_mentee_upload_rejects_invalid_pdf(client, db, fake_profile, mentee_id):
     fake_profile.mentee = None
     res = client.post(f"/api/ai/mentee/{mentee_id}/cv-upload",
                       files={"file": ("cv.pdf", b"not a pdf", "application/pdf")},
                       data={"consentExternalAi": "false"}, headers=auth(mentee_id, "MENTEE"))
     assert res.status_code == 400
     assert res.json()["error"]["code"] == "INVALID_FILE_TYPE"
+    assert not _cv_files(mentee_id)
+    assert client.get(f"/api/ai/mentee/{mentee_id}/enrichment/latest",
+                      headers=auth(mentee_id, "MENTEE")).status_code == 204
 
 
 def test_cannot_upload_for_another_mentee(client, db, fake_profile, mentee_id):

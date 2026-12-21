@@ -176,6 +176,13 @@ public class ProfileController {
         return profileService.getMentee(userId);
     }
 
+    @PostMapping("/mentee/{userId}")
+    public MenteeProfileResponse initializeMentee(@PathVariable UUID userId,
+                                                  @Valid @RequestBody InitialMenteeProfileInput input) {
+        requireOwnerWithRole(userId, "MENTEE");
+        return profileService.initializeMentee(userId, input);
+    }
+
     @PutMapping("/mentee/{userId}")
     public MenteeProfileResponse upsertMentee(@PathVariable UUID userId, @Valid @RequestBody MenteeProfileInput input) {
         requireOwnerWithRole(userId, "MENTEE");

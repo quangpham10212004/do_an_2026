@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Menu, X } from "lucide-react";
 import { api } from "@/lib/api";
 import type { NotificationList, SessionUser } from "@/types";
@@ -75,6 +75,9 @@ function useAdminCounts(enabled: boolean, pathname: string): Record<string, numb
 function SideShell({ user, children }: { user: SessionUser; children: ReactNode }) {
   const pathname = usePathname();
   const [drawer, setDrawer] = useState(false);
+  const drawerId = useId();
+  const openDrawerRef = useRef<HTMLButtonElement>(null);
+  const closeDrawerRef = useRef<HTMLButtonElement>(null);
   const unread = useUnread(user, pathname);
   const current = activeItem(user.role, pathname);
   const counts = useAdminCounts(user.role === "ADMIN", pathname);
@@ -82,13 +85,30 @@ function SideShell({ user, children }: { user: SessionUser; children: ReactNode 
 
   useEffect(() => setDrawer(false), [pathname]);
 
+  const closeDrawer = useCallback(() => {
+    setDrawer(false);
+    openDrawerRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (!drawer) return;
+    closeDrawerRef.current?.focus({ preventScroll: true });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      closeDrawer();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [drawer, closeDrawer]);
+
   return (
     <div className="shell">
-      <div className="drawer-backdrop" data-open={drawer} onClick={() => setDrawer(false)} />
-      <aside className="sidebar" data-open={drawer} aria-label="Điều hướng chính">
+      <div className="drawer-backdrop" data-open={drawer} onClick={closeDrawer} />
+      <aside id={drawerId} className="sidebar" data-open={drawer} aria-label="Điều hướng chính">
         <div className="flex items-center justify-between pr-3">
           <Brand href={user.role === "ADMIN" ? "/admin" : "/dashboard"} className="sidebar-brand" />
-          <Button variant="ghost" iconOnly icon={X} label="Đóng menu" className="topbar-menu" onClick={() => setDrawer(false)} />
+          <Button ref={closeDrawerRef} variant="ghost" iconOnly icon={X} label="Đóng menu" className="topbar-menu" onClick={closeDrawer} />
         </div>
         <nav className="nav">
           {groups.map((group, i) => (
@@ -116,7 +136,8 @@ function SideShell({ user, children }: { user: SessionUser; children: ReactNode 
       </aside>
       <div className="flex min-w-0 flex-col">
         <header className="topbar">
-          <Button variant="ghost" iconOnly icon={Menu} label="Mở menu" className="topbar-menu" onClick={() => setDrawer(true)} />
+          <Button ref={openDrawerRef} variant="ghost" iconOnly icon={Menu} label="Mở menu" className="topbar-menu"
+            aria-controls={drawerId} aria-expanded={drawer} onClick={() => setDrawer(true)} />
           <div className="topbar-title">{current?.label ?? ""}</div>
           <NotificationBell unread={unread.notifications} onChanged={unread.refresh} />
           <AccountMenu user={user} />

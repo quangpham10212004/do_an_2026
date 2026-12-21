@@ -174,19 +174,15 @@ function Enrichment({ user }: { user: SessionUser }) {
       setState(res);
       if (!res.conversation) router.push("/onboarding/cv-review");
     } catch (err) {
-      if (err instanceof ApiError && err.code === "PROFILE_REQUIRED") {
-        setError(<>{errorMessage(err)} <Link href="/profile">Tạo hồ sơ</Link></>);
-      } else {
-        const a = uploadErrorAlert(err, file);
-        setErrorTone(a.tone);
-        setError(a.text);
-        // AI bận: CV đã được lưu, nếu lấy lại được thì đi tiếp sang bước kiểm tra.
-        if (a.tone === "warning") {
-          try {
-            const r = await aiApi.latestEnrichment(user.userId);
-            if (r) { setState(r); if (!r.conversation) router.push("/onboarding/cv-review"); }
-          } catch { /* giữ thông báo */ }
-        }
+      const a = uploadErrorAlert(err, file);
+      setErrorTone(a.tone);
+      setError(a.text);
+      // AI bận: CV đã được lưu, nếu lấy lại được thì đi tiếp sang bước kiểm tra.
+      if (a.tone === "warning") {
+        try {
+          const r = await aiApi.latestEnrichment(user.userId);
+          if (r) { setState(r); if (!r.conversation) router.push("/onboarding/cv-review"); }
+        } catch { /* giữ thông báo */ }
       }
     } finally {
       setBusy(false);

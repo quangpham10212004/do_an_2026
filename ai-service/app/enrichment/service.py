@@ -16,13 +16,10 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 import httpx
-from starlette.concurrency import run_in_threadpool
-
 from app import config, errors, storage
 from app.clients import mentoring, profile
 from app.cv import engine as cv_engine
 from app.cv import repository as cv_repo
-from app.cv.extractor import extract_text
 from app.db import get_pool
 from app.enrichment import engine as enrichment_engine
 from app.enrichment import repository as repo
@@ -66,17 +63,11 @@ async def parse_and_store(owner_id: UUID, file_name: str, content: bytes, consen
 async def upload_for_mentee(user: AuthUser, mentee_id: UUID, file_name: str, content: bytes,
                             consent_external_ai: bool) -> CvUploadResult:
     """
-    FR-8.1 + FR-8.2 — mentee upload CV. Chỉ parse và lưu CV; chatbot CHƯA bắt đầu (`conversation = null`)
+    FR-8.1 + FR-8.2 — mentee upload CV (kể cả khi chưa có hồ sơ). Chỉ parse và lưu CV; chatbot CHƯA bắt đầu (`conversation = null`)
     cho tới khi mentee duyệt thông tin trích xuất (US-20: confirm_fields → start_conversation).
     """
     if not user.is_admin and not user.is_internal and user.user_id != mentee_id:
         raise errors.forbidden("Bạn chỉ có thể tải CV cho chính mình")
-    # Kiểm tra file trước (rẻ, không gọi AI): file không đọc được / không phải CV phải báo đúng lỗi của file,
-    # không bị che bởi lỗi thiếu hồ sơ.
-    if not content:
-        raise errors.bad_request("FILE_REQUIRED", "Vui lòng chọn file CV")
-    await run_in_threadpool(extract_text, content)
-    # Không yêu cầu hồ sơ nhập tay: mentee mới tải CV ngay sau đăng nhập; hồ sơ được tạo khi xác nhận mục tiêu.
     return CvUploadResult(cv=await parse_and_store(mentee_id, file_name, content, consent_external_ai))
 
 

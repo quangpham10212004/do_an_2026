@@ -1446,10 +1446,13 @@ a.list-row:hover {
     max-width: 85vw;
     box-shadow: var(--shadow-lg);
     transform: translateX(-105%);
-    transition: transform 180ms ease;
+    visibility: hidden;
+    transition: transform 180ms ease, visibility 0s linear 180ms;
   }
   .sidebar[data-open="true"] {
     transform: none;
+    visibility: visible;
+    transition: transform 180ms ease;
   }
   .drawer-backdrop[data-open="true"] {
     display: block;

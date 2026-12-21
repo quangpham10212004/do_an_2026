@@ -227,12 +227,11 @@ components:
               type: number
               nullable: true
               description: "US-35 (PRD-MATCH-9) — trung vị thời gian phản hồi yêu cầu (giờ) do mentoring-service đồng bộ; 9999 = đa số không phản hồi; null = chưa có dữ liệu"
-    MenteeProfileInput:
+    MenteeProfileFields:
       type: object
-      required: [displayName, goal, domain]
+      required: [displayName, domain]
       properties:
         displayName: { type: string }
-        goal: { type: string, maxLength: 3000 }
         domain: { type: string }
         currentLevel: { type: string, enum: [BEGINNER, INTERMEDIATE, ADVANCED] }
         skills: { type: array, items: { type: string } }
@@ -260,6 +259,13 @@ components:
               domain: { type: string, example: devops }
               skills: { type: array, items: { type: string }, maxItems: 30 }
               goal: { type: string, nullable: true, maxLength: 1000 }
+    MenteeProfileInput:
+      allOf:
+        - $ref: "#/components/schemas/MenteeProfileFields"
+        - type: object
+          required: [goal]
+          properties:
+            goal: { type: string, maxLength: 3000 }
     MenteePreferences:
       type: object
       description: >
@@ -290,11 +296,13 @@ components:
           description: Rỗng = ngôn ngữ nào cũng được
     MenteeProfile:
       allOf:
-        - $ref: "#/components/schemas/MenteeProfileInput"
+        - $ref: "#/components/schemas/MenteeProfileFields"
         - $ref: "#/components/schemas/MenteePreferences"
         - type: object
+          required: [goal]
           properties:
             userId: { type: string, format: uuid }
+            goal: { type: string, nullable: true, maxLength: 3000 }
             timezone: { type: string, example: Asia/Ho_Chi_Minh, description: "US-37 (PRD-PROF-6) — múi giờ IANA" }
             avatarUrl: { type: string, nullable: true }
             completeness: { $ref: "#/components/schemas/Completeness" }
@@ -814,6 +822,28 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/MenteeProfile" }
         "404": { description: PROFILE_NOT_FOUND }
+    post:
+      summary: Khởi tạo hồ sơ mentee cho luồng CV
+      description: >
+        Tạo hồ sơ với tên hiển thị và lĩnh vực chính, chưa xác định mục tiêu.
+        Nếu hồ sơ đã tồn tại, trả về hồ sơ đó và giữ nguyên dữ liệu.
+      parameters: [{ $ref: "#/components/parameters/UserId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName, domain]
+              properties:
+                displayName: { type: string, minLength: 1, maxLength: 100 }
+                domain: { type: string, minLength: 1, maxLength: 50 }
+      responses:
+        "200":
+          description: Hồ sơ mentee hiện tại
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MenteeProfile" }
     put:
       summary: >
         FR-2.1 → FR-2.3, FR-2.5 Tạo/cập nhật hồ sơ mentee. Sau khi lưu, báo matching-service
