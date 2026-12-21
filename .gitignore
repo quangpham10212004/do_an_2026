@@ -36,3 +36,6 @@ docs/
 
 # Cấu hình Claude Code cục bộ (có thể chứa đường dẫn, quyền, token)
 .claude/
+
+# PDF sinh từ scripts/seed_data/render_mentor_cvs.py
+/output/

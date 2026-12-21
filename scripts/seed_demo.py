@@ -4,7 +4,8 @@ Seed dữ liệu demo: mentor mẫu (hồ sơ + lịch rảnh) và mentee mẫu.
 
 Chạy sau khi `docker compose up` đã sẵn sàng:
     python3 scripts/seed_demo.py
-    python3 scripts/seed_demo.py --attach-cvs  # gắn thêm 30 CV PDF mẫu
+    python3 scripts/seed_data/render_mentor_cvs.py  # cần ReportLab; tạo PDF trong output/
+    python3 scripts/seed_demo.py --attach-cvs       # gắn thêm 30 CV PDF mẫu
 
 Ghi chú: để có sẵn mentor xuất hiện trong kết quả matching, script duyệt nhanh
 mentor bằng endpoint nội bộ của profile-service (bỏ qua AI Interview). Đây là
