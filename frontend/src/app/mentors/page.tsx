@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import RequireAuth from "@/components/RequireAuth";
 import WorkspaceHeading from "@/components/shell/WorkspaceHeading";
 import { BadgeCheck, ChevronLeft, ChevronRight, Search, SlidersHorizontal, Sparkles, Star, Users, X } from "lucide-react";
 import { Alert, Avatar, Badge, Button, ButtonLink, Checkbox, Chip, Chips, EmptyState, Input, Loading, Select, StatusBadge } from "@/components/ui";
@@ -347,11 +347,14 @@ function MentorBrowser({ user }: { user: SessionUser | null }) {
 }
 
 export default function MentorsPage() {
-  const { ready, user } = useAuth();
-  if (!ready) return <Loading />;
+  // Khách chưa đăng nhập được chuyển tới /login.
   return (
-    <Suspense fallback={<Loading />}>
-      <MentorBrowser user={user} />
-    </Suspense>
+    <RequireAuth>
+      {(user) => (
+        <Suspense fallback={<Loading />}>
+          <MentorBrowser user={user} />
+        </Suspense>
+      )}
+    </RequireAuth>
   );
 }

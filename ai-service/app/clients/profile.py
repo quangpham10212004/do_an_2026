@@ -79,11 +79,15 @@ async def update_verification(mentor_id: UUID, status: str) -> None:
         raise _unavailable(str(e)) from None
 
 
-async def apply_enrichment(mentee_id: UUID, enriched_goal: str, cv_skills: list[str], cv_file_url: str) -> None:
-    """FR-8.5 — gửi goal đã làm rõ sang profile-service để cập nhật hồ sơ & sinh lại embedding."""
+async def apply_enrichment(mentee_id: UUID, enriched_goal: str, cv_skills: list[str], cv_file_url: str,
+                           domain: str | None = None) -> None:
+    """
+    FR-8.5 — gửi goal đã làm rõ sang profile-service để cập nhật hồ sơ & sinh lại embedding.
+    `domain` chỉ dùng khi mentee chưa có hồ sơ: profile-service tạo hồ sơ từ kết quả CV.
+    """
     res = await _client().post(
         f"/api/profile/mentee/{mentee_id}/enrichment-chat",
-        json={"enrichedGoalText": enriched_goal, "cvSkills": cv_skills, "cvFileUrl": cv_file_url},
+        json={"enrichedGoalText": enriched_goal, "cvSkills": cv_skills, "cvFileUrl": cv_file_url, "domain": domain},
     )
     res.raise_for_status()
 

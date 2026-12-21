@@ -236,6 +236,21 @@ def test_new_mentee_can_upload_and_review_cv_before_profile_setup(client, db, fa
     assert "Java" in started.json()["conversation"]["currentQuestion"]["question"]
 
 
+def test_upload_without_mentee_profile_is_allowed(client, db, fake_profile, mentee_id):
+    """Mentee mới đăng nhập xong có thể tải CV ngay, không cần nhập hồ sơ tay."""
+    fake_profile.mentee = None
+    res = upload(client, mentee_id)
+    assert res.status_code == 200, res.text
+    cv = res.json()["cv"]
+    assert cv["parsed"]["currentRole"] or cv["parsed"]["skills"]
+
+
+def test_chat_and_confirm_without_mentee_profile(client, db, fake_profile, mentee_id):
+    fake_profile.mentee = None
+    conversation = upload_and_start(client, mentee_id)
+    assert conversation["status"] == "IN_PROGRESS"
+
+
 def test_new_mentee_upload_rejects_invalid_pdf(client, db, fake_profile, mentee_id):
     fake_profile.mentee = None
     res = client.post(f"/api/ai/mentee/{mentee_id}/cv-upload",

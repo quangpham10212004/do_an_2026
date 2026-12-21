@@ -3,10 +3,8 @@ import type { ReactNode } from "react";
 import BrandMark from "./BrandMark";
 
 const NAV = [
-  // Cùng các mục với thanh điều hướng trang chủ (LandingV3).
-  { href: "/mentors", label: "Tìm mentor" },
+  // Khách chỉ thấy Blog, Đăng nhập; "Đăng ký" là nút nổi bật render riêng bên dưới.
   { href: "/blog", label: "Blog" },
-  { href: "/register?role=mentor", label: "Trở thành mentor" },
   { href: "/login", label: "Đăng nhập" },
 ];
 
