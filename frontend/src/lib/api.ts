@@ -44,35 +44,44 @@ export class ApiError extends Error {
   }
 }
 
-let refreshing: Promise<boolean> | null = null;
+const refreshing = new Map<string, Promise<boolean>>();
 
-/** US-39 — đổi token ngay (vd. sau khi xác thực email để access token mang claim ev=true). */
-export function refreshSession(): Promise<boolean> {
-  return refreshTokens();
+/** US-39 — đổi token của đúng tài khoản sau khi máy chủ xác nhận email. */
+export async function refreshUnverifiedSession(userId: string): Promise<boolean> {
+  const session = loadSession();
+  if (session?.user.userId !== userId || session.user.emailVerified) return false;
+  return refreshTokens(session);
 }
 
-async function refreshTokens(): Promise<boolean> {
-  const session = loadSession();
-  if (!session?.refreshToken) return false;
-  if (!refreshing) {
-    refreshing = fetch("/api/auth/refresh", {
+async function refreshTokens(session: AuthSession): Promise<boolean> {
+  const pending = refreshing.get(session.refreshToken);
+  if (pending) return pending;
+
+  const refresh = async () => {
+    const current = loadSession();
+    if (current?.user.userId !== session.user.userId) return false;
+    if (current.refreshToken !== session.refreshToken) return true;
+
+    const res = await fetch("/api/auth/refresh", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken: session.refreshToken }),
-    })
-      .then(async (res) => {
-        if (!res.ok) {
-          saveSession(null);
-          return false;
-        }
-        saveSession(sessionFromAuthResponse((await res.json()) as AuthResponse));
-        return true;
-      })
-      .finally(() => {
-        refreshing = null;
-      });
-  }
-  return refreshing;
+    });
+    const updated = res.ok ? sessionFromAuthResponse((await res.json()) as AuthResponse) : null;
+    const latest = loadSession();
+    // Không ghi đè phiên mới hoặc khôi phục phiên đã đăng xuất trong lúc chờ máy chủ.
+    if (latest?.refreshToken !== session.refreshToken) return latest?.user.userId === session.user.userId;
+    if (updated) saveSession(updated);
+    else if (res.status === 401 || res.status === 403) saveSession(null);
+    return updated !== null;
+  };
+
+  // Refresh token chỉ dùng một lần. Các tab cùng hồ sơ trình duyệt chia sẻ localStorage.
+  const operation = (navigator.locks?.request(STORAGE_KEY, refresh) ?? refresh()).finally(() => {
+    refreshing.delete(session.refreshToken);
+  });
+  refreshing.set(session.refreshToken, operation);
+  return operation;
 }
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -110,7 +119,9 @@ async function send(path: string, options: ApiOptions, retried = false): Promise
 
   const res = await fetch(path, { method, headers, body: payload, keepalive: options.keepalive });
   if (res.status === 401 && auth && !retried && session?.refreshToken) {
-    if (await refreshTokens()) return send(path, options, true);
+    if (await refreshTokens(session) && loadSession()?.user.userId === session.user.userId) {
+      return send(path, options, true);
+    }
   }
   return res;
 }

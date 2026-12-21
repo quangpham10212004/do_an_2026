@@ -1,4 +1,4 @@
-import { api } from "@/lib/api";
+import { api, loadSession, refreshUnverifiedSession } from "@/lib/api";
 import type { AccountStatus, AuditEntry, PageResponse, Role, User, UserStats, Uuid } from "@/types";
 
 export interface UserFilters {
@@ -60,3 +60,12 @@ export const authApi = {
   adminSetStatus: (userId: Uuid, status: AccountStatus, reason?: string) =>
     api<User>(`/api/auth/admin/users/${userId}/status`, { method: "PATCH", body: { status, reason } }),
 };
+
+export async function syncEmailVerification(userId: Uuid): Promise<void> {
+  const session = loadSession();
+  if (session?.user.userId !== userId || session.user.emailVerified) return;
+
+  const user = await authApi.me();
+  // Các API đặt lịch và thanh toán cần access token có trạng thái xác thực mới.
+  if (user.id === userId && user.emailVerified) await refreshUnverifiedSession(userId);
+}

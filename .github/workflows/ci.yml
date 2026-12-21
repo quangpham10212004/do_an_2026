@@ -130,6 +130,9 @@ jobs:
       - name: Install deps
         working-directory: frontend
         run: npm install
+      - name: Run tests
+        working-directory: frontend
+        run: node --test tests/*.test.mjs
       - name: Build
         working-directory: frontend
         run: npm run build

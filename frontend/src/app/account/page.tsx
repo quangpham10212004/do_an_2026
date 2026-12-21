@@ -11,7 +11,7 @@ import { errorMessage } from "@/lib/api";
 import type { User } from "@/types";
 
 function Account() {
-  const { updateUser } = useAuth();
+  const { user, updateUser } = useAuth();
   const [me, setMe] = useState<User | null>(null);
   const [fullName, setFullName] = useState("");
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "" });
@@ -48,13 +48,14 @@ function Account() {
   }
 
   if (!me) return msg.error ? <Alert>{msg.error}</Alert> : <Loading />;
+  const emailVerified = me.emailVerified || (user?.userId === me.id && user.emailVerified);
   return (
     <div className="max-w-[860px]">
       <PageHeader
         title="Tài khoản và bảo mật"
         description={`${me.email} · ${ROLE_LABELS[me.role]} · tham gia ${formatDate(me.createdAt)}`}
         actions={<>
-          {me.emailVerified ? <Badge tone="success">Email đã xác thực</Badge> : <Badge tone="warning">Email chưa xác thực</Badge>}
+          {emailVerified ? <Badge tone="success">Email đã xác thực</Badge> : <Badge tone="warning">Email chưa xác thực</Badge>}
           <StatusBadge status={me.status} />
         </>}
       />
