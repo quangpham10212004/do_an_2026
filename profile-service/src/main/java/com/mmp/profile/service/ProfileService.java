@@ -424,6 +424,15 @@ public class ProfileService {
         return menteeResponse(findMentee(userId));
     }
 
+    public MenteeProfileResponse initializeMentee(UUID userId, InitialMenteeProfileInput input) {
+        Boolean created = tx.execute(status -> menteeRepo.insertIfAbsent(
+                userId, input.displayName().trim(), normalizeDomain(input.domain())) == 1);
+        if (Boolean.TRUE.equals(created)) {
+            matchingIndexClient.reindexAsync(ROLE_MENTEE, userId);
+        }
+        return getMentee(userId);
+    }
+
     public MenteeProfileResponse upsertMentee(UUID userId, MenteeProfileInput in) {
         String primary = normalizeDomain(in.domain());
         List<MenteeExtraDomain> extras = in.extraDomains() == null ? null : validateExtraDomains(primary, in.extraDomains());

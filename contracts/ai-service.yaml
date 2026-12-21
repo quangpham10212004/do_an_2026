@@ -1110,8 +1110,8 @@ paths:
   /api/ai/mentee/{id}/cv-upload:
     post:
       summary: >
-        FR-8.1 + FR-8.2 (MENTEE) Upload CV PDF (≤ 5MB, có lớp text) → parse có cấu trúc. Yêu cầu đã có hồ sơ
-        mentee. Sprint 2 (US-20): KHÔNG mở hội thoại và KHÔNG ghi gì vào hồ sơ — trả `conversation: null`;
+        FR-8.1 + FR-8.2 (MENTEE) Upload CV PDF (≤ 5MB, có lớp text) → parse có cấu trúc, kể cả khi chưa có hồ sơ.
+        Sprint 2 (US-20): KHÔNG mở hội thoại và KHÔNG ghi gì vào hồ sơ — trả `conversation: null`;
         người dùng duyệt thông tin (PUT /api/ai/cv/{id}/confirmed-fields) rồi mới bắt đầu chatbot
         (POST /api/ai/cv/{id}/enrichment-conversation).
       parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -1126,7 +1126,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CvUploadResult" }
-        "400": { description: CONSENT_REQUIRED | VALIDATION_ERROR | PROFILE_REQUIRED | FILE_REQUIRED | INVALID_FILE_TYPE | CV_NO_TEXT }
+        "400": { description: CONSENT_REQUIRED | VALIDATION_ERROR | FILE_REQUIRED | INVALID_FILE_TYPE | CV_NO_TEXT }
         "413": { description: FILE_TOO_LARGE }
         "429": { description: "RATE_LIMITED — US-46 (NFR-10) quá 5 CV / giờ / người dùng (cv-upload + cv/parse cộng chung; form thiếu consent không bị đếm); header Retry-After (giây)" }
   /api/ai/mentee/{id}/enrichment/latest:
