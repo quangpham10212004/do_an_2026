@@ -73,7 +73,7 @@ Yêu cầu: Docker Compose.
 ```bash
 cp .env.example .env               # tuỳ chọn: điền OPENAI_API_KEY để chấm bằng OpenAI
 docker compose up -d --build       # lần đầu 5–15 phút
-python3 scripts/seed_demo.py       # mentor + mentee mẫu
+python3 scripts/seed_demo.py       # 30 mentor theo 6 lĩnh vực + 2 mentee mẫu
 python3 scripts/seed_content.py    # ảnh đại diện, bài blog (chạy lại an toàn)
 python3 scripts/seed_verification_demo.py   # 5 mentor ở các bước xác thực khác nhau
 ```
@@ -84,8 +84,14 @@ Mở <http://localhost:3000> (hoặc cổng `FRONTEND_PORT` trong `.env`). Healt
 for p in 8081 8082 8083 8084 8085 8090 8091; do curl -s localhost:$p/health; echo; done
 ```
 
-Tài khoản demo (mật khẩu `Demo@123`): mentee `mentee@demo.local`, `mentee.frontend@demo.local`; mentor đã duyệt `mentor.java@demo.local`, `mentor.node@demo.local`,
-`mentor.python@demo.local`, `mentor.react@demo.local`, `mentor.devops@demo.local`, `mentor.data@demo.local`; mentor ở các bước xác thực `verify.ready|progress|unclear|passed|failed@demo.local`.
+Tài khoản demo dùng mật khẩu `Demo@123`.
+
+- Mentee dùng `mentee@demo.local` và `mentee.frontend@demo.local`.
+- 30 mentor đã duyệt lấy từ [dữ liệu hồ sơ mẫu](scripts/seed_data/mentor_profiles.json). Email theo mẫu `mentor.<id>@demo.local`, ví dụ `mentor.mobile-01@demo.local`. Bảy tài khoản cũ giữ email theo [bảng ánh xạ trong script](scripts/seed_demo.py).
+- Các bước xác thực có tài khoản riêng từ `seed_verification_demo.py` (`verify.ready|progress|unclear|passed|failed@demo.local`).
+
+Nếu `.env` đặt `INTERNAL_API_KEY` khác giá trị mặc định, xuất cùng giá trị vào môi trường shell trước khi chạy script seed.
+
 Admin: `admin@mmp.local` / `Admin@123`.
 
 Phòng học Jitsi (tuỳ chọn): `docker compose --profile jitsi up -d`, mở https://localhost:8443 một lần để chấp nhận chứng chỉ tự ký; media cần UDP 10000.

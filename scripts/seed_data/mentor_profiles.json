@@ -1,0 +1,748 @@
+[
+  {
+    "id": "backend-01",
+    "displayName": "Demo Mentor 01",
+    "domain": "backend",
+    "headline": "Senior backend developer",
+    "skills": [
+      "FastAPI",
+      "Python",
+      "PostgreSQL",
+      "Redis",
+      "REST APIs",
+      "Idempotency",
+      "Integration testing"
+    ],
+    "bio": "Fictional demo mentor. Reworked FastAPI order writes around idempotency keys and a PostgreSQL outbox. Added duplicate-event tests and documented replay behavior. Pair on a FastAPI endpoint, then review the schema, retry behavior, and a test that reproduces a duplicate request.",
+    "yearsExperience": 4,
+    "cv": {
+      "edition": 2026,
+      "project": "Idempotent events for an order API",
+      "projectDetails": "Reworked FastAPI order writes around idempotency keys and a PostgreSQL outbox. Added duplicate-event tests and documented replay behavior.",
+      "priorExperience": "Maintained and redesigned a core backend service, documented designs, and mentored junior developers.",
+      "mentoring": "Pair on a FastAPI endpoint, then review the schema, retry behavior, and a test that reproduces a duplicate request."
+    }
+  },
+  {
+    "id": "backend-02",
+    "displayName": "Demo Mentor 02",
+    "domain": "backend",
+    "headline": "Java backend engineer and team lead",
+    "skills": [
+      "Java",
+      "Backend APIs",
+      "Game server development",
+      "Team leadership",
+      "JUnit",
+      "Observability"
+    ],
+    "bio": "Fictional demo mentor. Moved scoring and reward rules into a Java service and introduced deterministic replay tests for balance changes. Wrote release checks with the backend team. Practice Java service design through a game progression exercise. Leave with test cases for retries, duplicate rewards, and incomplete events.",
+    "yearsExperience": 7,
+    "cv": {
+      "edition": 2026,
+      "project": "Progression service for a mobile game",
+      "projectDetails": "Moved scoring and reward rules into a Java service and introduced deterministic replay tests for balance changes. Wrote release checks with the backend team.",
+      "priorExperience": "Led backend work for an online mobile game, estimated and assigned tasks, and described training teammates.",
+      "mentoring": "Practice Java service design through a game progression exercise. Leave with test cases for retries, duplicate rewards, and incomplete events."
+    }
+  },
+  {
+    "id": "backend-03",
+    "displayName": "Demo Mentor 03",
+    "domain": "backend",
+    "headline": "Backend developer and team lead",
+    "skills": [
+      "PHP",
+      "Laravel",
+      "NestJS",
+      "MySQL",
+      "Redis",
+      "REST APIs",
+      "Background jobs",
+      "API design"
+    ],
+    "bio": "Fictional demo mentor. Split a Laravel application into clearer modules and introduced a NestJS notification service. Used Redis-backed queues to move slow work off the request path. Design an API contract, review queue retries together, and turn the result into a small Laravel or NestJS portfolio project.",
+    "yearsExperience": 5,
+    "cv": {
+      "edition": 2026,
+      "project": "Shared API for web and mobile clients",
+      "projectDetails": "Split a Laravel application into clearer modules and introduced a NestJS notification service. Used Redis-backed queues to move slow work off the request path.",
+      "priorExperience": "Designed APIs for web and mobile clients and described five years of team leadership alongside backend work.",
+      "mentoring": "Design an API contract, review queue retries together, and turn the result into a small Laravel or NestJS portfolio project."
+    }
+  },
+  {
+    "id": "backend-04",
+    "displayName": "Demo Mentor 04",
+    "domain": "backend",
+    "headline": "Node.js backend engineer and technical lead",
+    "skills": [
+      "Node.js",
+      "Express",
+      "REST APIs",
+      "Microservices",
+      "MongoDB",
+      "SQL",
+      "Event-driven architecture",
+      "Contract testing"
+    ],
+    "bio": "Fictional demo mentor. Consolidated three integration flows behind a Node.js API. Introduced typed event payloads, structured logs, and contract tests for partner changes. Use a system design interview to compare a modular service with microservices, then document the decision and define the first production checks.",
+    "yearsExperience": 11,
+    "cv": {
+      "edition": 2026,
+      "project": "Partner integration service",
+      "projectDetails": "Consolidated three integration flows behind a Node.js API. Introduced typed event payloads, structured logs, and contract tests for partner changes.",
+      "priorExperience": "Built backend services with Node.js and Express and held technical lead and IT management roles.",
+      "mentoring": "Use a system design interview to compare a modular service with microservices, then document the decision and define the first production checks."
+    }
+  },
+  {
+    "id": "backend-05",
+    "displayName": "Demo Mentor 05",
+    "domain": "backend",
+    "headline": ".NET backend developer",
+    "skills": [
+      "C#",
+      "ASP.NET Core",
+      ".NET",
+      "RabbitMQ",
+      "gRPC",
+      "Docker",
+      "SQL Server",
+      "Integration testing",
+      "Message queues"
+    ],
+    "bio": "Fictional demo mentor. Migrated inventory updates to .NET services with gRPC for synchronous reads and RabbitMQ for events. Verified message delivery with containerized integration tests. Review a C# service and its message flow. Leave with a transaction boundary diagram and an integration test plan.",
+    "yearsExperience": 5,
+    "cv": {
+      "edition": 2026,
+      "project": "Inventory service migration",
+      "projectDetails": "Migrated inventory updates to .NET services with gRPC for synchronous reads and RabbitMQ for events. Verified message delivery with containerized integration tests.",
+      "priorExperience": "Described splitting application services and database infrastructure during a migration to .NET microservices.",
+      "mentoring": "Review a C# service and its message flow. Leave with a transaction boundary diagram and an integration test plan."
+    }
+  },
+  {
+    "id": "frontend-01",
+    "displayName": "Demo Mentor 06",
+    "domain": "frontend",
+    "headline": "Senior frontend developer",
+    "skills": [
+      "React",
+      "Frontend development",
+      "Code review",
+      "Agile",
+      "TypeScript",
+      "Accessibility"
+    ],
+    "bio": "Fictional demo mentor. Extracted common forms into typed React components and used accessibility checks to catch keyboard and focus regressions during rollout. Review a React component and refactor it together. Leave with a checklist for reusable props, keyboard operation, and component tests.",
+    "yearsExperience": 8,
+    "cv": {
+      "edition": 2026,
+      "project": "React migration for a customer portal",
+      "projectDetails": "Extracted common forms into typed React components and used accessibility checks to catch keyboard and focus regressions during rollout.",
+      "priorExperience": "Mentored junior developers, reviewed code, and led small teams while working on React applications.",
+      "mentoring": "Review a React component and refactor it together. Leave with a checklist for reusable props, keyboard operation, and component tests."
+    }
+  },
+  {
+    "id": "frontend-02",
+    "displayName": "Demo Mentor 07",
+    "domain": "frontend",
+    "headline": "Frontend developer and team lead",
+    "skills": [
+      "JavaScript",
+      "HTML",
+      "CSS",
+      "AngularJS",
+      "Vue.js",
+      "React",
+      "Webpack",
+      "Design systems",
+      "Storybook"
+    ],
+    "bio": "Fictional demo mentor. Built shared Vue and React components with design tokens and documented versioning for teams migrating older AngularJS screens. Build a component API and show how to apply typography, spacing, and interaction tokens across a dashboard.",
+    "yearsExperience": 12,
+    "cv": {
+      "edition": 2026,
+      "project": "UI kit for a multi-tenant dashboard",
+      "projectDetails": "Built shared Vue and React components with design tokens and documented versioning for teams migrating older AngularJS screens.",
+      "priorExperience": "Led a frontend team and built reusable tooling and templates for HTML, CSS, and JavaScript.",
+      "mentoring": "Build a component API and show how to apply typography, spacing, and interaction tokens across a dashboard."
+    }
+  },
+  {
+    "id": "frontend-03",
+    "displayName": "Demo Mentor 08",
+    "domain": "frontend",
+    "headline": "Frontend developer",
+    "skills": [
+      "React",
+      "Vue.js",
+      "React Native",
+      "Project planning",
+      "TypeScript",
+      "Responsive design"
+    ],
+    "bio": "Fictional demo mentor. Built React views that let learners see completed sessions and upcoming goals. Separated loading and error states and tested responsive layouts for learners on phones. Work through a React dashboard issue and leave with a plan for state management, mobile layout, and code review.",
+    "yearsExperience": 7,
+    "cv": {
+      "edition": 2026,
+      "project": "Learning progress dashboard",
+      "projectDetails": "Built React views that let learners see completed sessions and upcoming goals. Separated loading and error states and tested responsive layouts for learners on phones.",
+      "priorExperience": "Built React interfaces for education projects and mentored new teammates while helping plan delivery.",
+      "mentoring": "Work through a React dashboard issue and leave with a plan for state management, mobile layout, and code review."
+    }
+  },
+  {
+    "id": "frontend-04",
+    "displayName": "Demo Mentor 09",
+    "domain": "frontend",
+    "headline": "Technical lead with frontend expertise",
+    "skills": [
+      "React",
+      "Next.js",
+      "TypeScript",
+      "Redux",
+      "Tailwind CSS",
+      "Web performance",
+      "Accessibility"
+    ],
+    "bio": "Fictional demo mentor. Moved data loading to server-side boundaries where practical, reduced redundant requests, and added checks for key rendering paths and keyboard navigation. Profile a slow page, isolate unnecessary client work, and leave with a performance checklist and a prioritized pull request.",
+    "yearsExperience": 8,
+    "cv": {
+      "edition": 2026,
+      "project": "Next.js dashboard performance work",
+      "projectDetails": "Moved data loading to server-side boundaries where practical, reduced redundant requests, and added checks for key rendering paths and keyboard navigation.",
+      "priorExperience": "Built responsive React and TypeScript interfaces and managed Redux state on business applications in a technical lead role.",
+      "mentoring": "Profile a slow page, isolate unnecessary client work, and leave with a performance checklist and a prioritized pull request."
+    }
+  },
+  {
+    "id": "frontend-05",
+    "displayName": "Demo Mentor 10",
+    "domain": "frontend",
+    "headline": "Vue frontend developer",
+    "skills": [
+      "Vue.js",
+      "TypeScript",
+      "Cypress",
+      "HTML",
+      "CSS",
+      "Material UI",
+      "Vue 3",
+      "End-to-end testing"
+    ],
+    "bio": "Fictional demo mentor. Built a typed Vue 3 checkout flow and added Cypress coverage for form errors, network retries, and the recovery path after refresh. Build a Vue composable, then write a Cypress test for an actual checkout failure and practice diagnosing the test trace.",
+    "yearsExperience": 5,
+    "cv": {
+      "edition": 2026,
+      "project": "Vue checkout and regression tests",
+      "projectDetails": "Built a typed Vue 3 checkout flow and added Cypress coverage for form errors, network retries, and the recovery path after refresh.",
+      "priorExperience": "Built Vue 3 interfaces with the Composition API and wrote Cypress end-to-end tests.",
+      "mentoring": "Build a Vue composable, then write a Cypress test for an actual checkout failure and practice diagnosing the test trace."
+    }
+  },
+  {
+    "id": "fullstack-01",
+    "displayName": "Demo Mentor 11",
+    "domain": "fullstack",
+    "headline": "Senior full-stack software developer",
+    "skills": [
+      "C#",
+      "Python",
+      "Odoo",
+      "Django",
+      "PostgreSQL",
+      "MongoDB",
+      "Data migration",
+      "Automated testing"
+    ],
+    "bio": "Fictional demo mentor. Built an Odoo workflow connected to a Django reporting service. Added migration checks and PostgreSQL reconciliation queries for imported supplier records. Plan a business workflow end to end, from role permissions and data import to key acceptance tests and production handover.",
+    "yearsExperience": 12,
+    "cv": {
+      "edition": 2026,
+      "project": "Supplier onboarding workflow",
+      "projectDetails": "Built an Odoo workflow connected to a Django reporting service. Added migration checks and PostgreSQL reconciliation queries for imported supplier records.",
+      "priorExperience": "Described long-term ownership of business applications, including customs management and Odoo modules.",
+      "mentoring": "Plan a business workflow end to end, from role permissions and data import to key acceptance tests and production handover."
+    }
+  },
+  {
+    "id": "fullstack-02",
+    "displayName": "Demo Mentor 12",
+    "domain": "fullstack",
+    "headline": "Senior full-stack developer",
+    "skills": [
+      "C#",
+      ".NET",
+      "Angular",
+      "Flutter",
+      "REST APIs",
+      "Entity Framework",
+      "Offline sync",
+      "API design"
+    ],
+    "bio": "Fictional demo mentor. Used Angular for the operations dashboard and Flutter for field check-ins. Added a shared .NET API contract and offline synchronization rules for mobile events. Build a small .NET API and choose an Angular or Flutter frontend. Leave with a contract, an authentication plan, and an incremental release checklist.",
+    "yearsExperience": 9,
+    "cv": {
+      "edition": 2026,
+      "project": "Service desk across web and mobile",
+      "projectDetails": "Used Angular for the operations dashboard and Flutter for field check-ins. Added a shared .NET API contract and offline synchronization rules for mobile events.",
+      "priorExperience": "Built and maintained web, mobile, and desktop applications across logistics, banking, and other business workflows.",
+      "mentoring": "Build a small .NET API and choose an Angular or Flutter frontend. Leave with a contract, an authentication plan, and an incremental release checklist."
+    }
+  },
+  {
+    "id": "fullstack-03",
+    "displayName": "Demo Mentor 13",
+    "domain": "fullstack",
+    "headline": "Full-stack developer and team lead",
+    "skills": [
+      "Vue.js",
+      "TypeScript",
+      "C#",
+      ".NET",
+      "SQL Server",
+      "Microservices",
+      "API design",
+      "Integration testing"
+    ],
+    "bio": "Fictional demo mentor. Replaced manual order updates with a typed Vue interface and .NET workflow services. Added audit events and automated tests for order state changes. Trace an order across UI, service, and database layers, then turn one risky state transition into a practical testing exercise.",
+    "yearsExperience": 9,
+    "cv": {
+      "edition": 2026,
+      "project": "Order operations workspace",
+      "projectDetails": "Replaced manual order updates with a typed Vue interface and .NET workflow services. Added audit events and automated tests for order state changes.",
+      "priorExperience": "Led task distribution and tracked delivery for business applications spanning Vue interfaces and .NET services.",
+      "mentoring": "Trace an order across UI, service, and database layers, then turn one risky state transition into a practical testing exercise."
+    }
+  },
+  {
+    "id": "fullstack-04",
+    "displayName": "Demo Mentor 14",
+    "domain": "fullstack",
+    "headline": "Full-stack team lead",
+    "skills": [
+      "React",
+      "Next.js",
+      "Node.js",
+      "Express",
+      "TypeScript",
+      "MySQL",
+      "MongoDB",
+      "API design",
+      "Sprint planning"
+    ],
+    "bio": "Fictional demo mentor. Built Next.js views and Express APIs for assigning practice tasks and collecting progress notes. Documented the data model and used code reviews to onboard developers. Scope a first full-stack portfolio project, review one page and its API as a pair, and leave with a plan for deployment and demonstration.",
+    "yearsExperience": 6,
+    "cv": {
+      "edition": 2026,
+      "project": "Mentoring progress workspace",
+      "projectDetails": "Built Next.js views and Express APIs for assigning practice tasks and collecting progress notes. Documented the data model and used code reviews to onboard developers.",
+      "priorExperience": "Designed application and database structures, led a small team, and trained members on new technologies.",
+      "mentoring": "Scope a first full-stack portfolio project, review one page and its API as a pair, and leave with a plan for deployment and demonstration."
+    }
+  },
+  {
+    "id": "fullstack-05",
+    "displayName": "Demo Mentor 15",
+    "domain": "fullstack",
+    "headline": "Full-stack developer and application lead",
+    "skills": [
+      ".NET",
+      "React",
+      "Angular",
+      "PostgreSQL",
+      "MuleSoft",
+      "Informatica",
+      "System integration",
+      "Contract testing"
+    ],
+    "bio": "Fictional demo mentor. Added a .NET and React interface for monitoring application handoffs. Used a staging dataset to validate integration contracts and agree on ownership with several teams. Practice drawing service boundaries and writing an integration handoff checklist, with prompts for explaining trade-offs in senior interviews.",
+    "yearsExperience": 8,
+    "cv": {
+      "edition": 2026,
+      "project": "Internal application integration hub",
+      "projectDetails": "Added a .NET and React interface for monitoring application handoffs. Used a staging dataset to validate integration contracts and agree on ownership with several teams.",
+      "priorExperience": "Led internal and outsourced developers and described work across application interfaces, services, and integrations.",
+      "mentoring": "Practice drawing service boundaries and writing an integration handoff checklist, with prompts for explaining trade-offs in senior interviews."
+    }
+  },
+  {
+    "id": "devops-01",
+    "displayName": "Demo Mentor 16",
+    "domain": "devops",
+    "headline": "Systems engineer with DevOps responsibilities",
+    "skills": [
+      "Jenkins",
+      "Kubernetes",
+      "AWS",
+      "Prometheus",
+      "Docker",
+      "Linux",
+      "Helm",
+      "Release engineering"
+    ],
+    "bio": "Fictional demo mentor. Added build, test, and rollout stages to Jenkins for containerized workloads. Created Prometheus alerts for failed deployments and documented rollback drills. Set up a Kubernetes delivery pipeline and practice a rollback. Leave with a smoke-test checklist and alerts that name the next action.",
+    "yearsExperience": 10,
+    "cv": {
+      "edition": 2026,
+      "project": "Delivery pipeline for a healthcare sandbox",
+      "projectDetails": "Added build, test, and rollout stages to Jenkins for containerized workloads. Created Prometheus alerts for failed deployments and documented rollback drills.",
+      "priorExperience": "Maintained Jenkins delivery pipelines and set up Prometheus monitoring for healthcare applications.",
+      "mentoring": "Set up a Kubernetes delivery pipeline and practice a rollback. Leave with a smoke-test checklist and alerts that name the next action."
+    }
+  },
+  {
+    "id": "devops-02",
+    "displayName": "Demo Mentor 17",
+    "domain": "devops",
+    "headline": "DevOps engineer",
+    "skills": [
+      "Kubernetes",
+      "Docker",
+      "Jenkins",
+      "Grafana",
+      "CI/CD",
+      "VMware",
+      "Helm",
+      "Observability"
+    ],
+    "bio": "Fictional demo mentor. Built a Grafana dashboard around deployment and application health signals. Added a pre-deploy smoke test and rehearsed rollback with the service owners. Walk through a failed release using pipeline events and dashboards, then practice separating infrastructure symptoms from application errors.",
+    "yearsExperience": 8,
+    "cv": {
+      "edition": 2026,
+      "project": "Release observability for Kubernetes",
+      "projectDetails": "Built a Grafana dashboard around deployment and application health signals. Added a pre-deploy smoke test and rehearsed rollback with the service owners.",
+      "priorExperience": "Implemented Jenkins CI/CD and used Grafana for monitoring across a portfolio of products.",
+      "mentoring": "Walk through a failed release using pipeline events and dashboards, then practice separating infrastructure symptoms from application errors."
+    }
+  },
+  {
+    "id": "devops-03",
+    "displayName": "Demo Mentor 18",
+    "domain": "devops",
+    "headline": "AWS cloud engineer",
+    "skills": [
+      "AWS",
+      "Ansible",
+      "Linux",
+      "Bash",
+      "Prometheus",
+      "Grafana",
+      "CI/CD",
+      "Terraform",
+      "Infrastructure as code"
+    ],
+    "bio": "Fictional demo mentor. Added infrastructure definitions for temporary AWS environments and used Ansible for host configuration. Created dashboards for scheduled jobs and capacity checks. Provision a small AWS lab, review infrastructure changes before applying them, and leave with a runbook for clean teardown.",
+    "yearsExperience": 7,
+    "cv": {
+      "edition": 2026,
+      "project": "Repeatable AWS deployment environments",
+      "projectDetails": "Added infrastructure definitions for temporary AWS environments and used Ansible for host configuration. Created dashboards for scheduled jobs and capacity checks.",
+      "priorExperience": "Supported AWS deployments and documented delivery work while deploying Prometheus and Grafana monitoring.",
+      "mentoring": "Provision a small AWS lab, review infrastructure changes before applying them, and leave with a runbook for clean teardown."
+    }
+  },
+  {
+    "id": "devops-04",
+    "displayName": "Demo Mentor 19",
+    "domain": "devops",
+    "headline": "Cloud infrastructure engineer",
+    "skills": [
+      "AWS",
+      "Kubernetes",
+      "Docker",
+      "Jenkins",
+      "GitLab CI",
+      "Grafana",
+      "Linux",
+      "AWS Organizations",
+      "GitOps"
+    ],
+    "bio": "Fictional demo mentor. Standardized account setup for sandbox workloads using AWS Organizations. Improved Kubernetes deployment consistency and wrote a handoff checklist for alerts. Use a sandbox AWS account to design safer environments, then discuss role boundaries, release handoffs, and monitoring ownership.",
+    "yearsExperience": 7,
+    "cv": {
+      "edition": 2026,
+      "project": "Multi-account AWS operations",
+      "projectDetails": "Standardized account setup for sandbox workloads using AWS Organizations. Improved Kubernetes deployment consistency and wrote a handoff checklist for alerts.",
+      "priorExperience": "Operated cloud infrastructure, supported multi-account AWS management, and troubleshot Kubernetes and CI/CD systems.",
+      "mentoring": "Use a sandbox AWS account to design safer environments, then discuss role boundaries, release handoffs, and monitoring ownership."
+    }
+  },
+  {
+    "id": "devops-05",
+    "displayName": "Demo Mentor 20",
+    "domain": "devops",
+    "headline": "Azure infrastructure engineer",
+    "skills": [
+      "Azure",
+      "Azure DevOps",
+      "CI/CD",
+      "Entra ID",
+      "Networking",
+      "Bicep",
+      "Infrastructure as code"
+    ],
+    "bio": "Fictional demo mentor. Created reusable Bicep modules for Azure network and compute resources and wired validation into Azure DevOps. Documented identity and access reviews for the platform team. Plan a basic Azure landing zone, walk through network and identity decisions, and review a deployment pipeline before releasing changes.",
+    "yearsExperience": 8,
+    "cv": {
+      "edition": 2026,
+      "project": "Azure landing zone for internal workloads",
+      "projectDetails": "Created reusable Bicep modules for Azure network and compute resources and wired validation into Azure DevOps. Documented identity and access reviews for the platform team.",
+      "priorExperience": "Administered Azure identity and infrastructure, planned Azure DevOps deployments, and listed Azure administration and networking certifications.",
+      "mentoring": "Plan a basic Azure landing zone, walk through network and identity decisions, and review a deployment pipeline before releasing changes."
+    }
+  },
+  {
+    "id": "data-01",
+    "displayName": "Demo Mentor 21",
+    "domain": "data",
+    "headline": "Senior data scientist and former AI lecturer",
+    "skills": [
+      "Python",
+      "Pandas",
+      "scikit-learn",
+      "PyTorch",
+      "TensorFlow",
+      "Spark",
+      "Power BI",
+      "Model evaluation",
+      "Experiment design"
+    ],
+    "bio": "Fictional demo mentor. Built a scikit-learn baseline for a classification exercise. Compared threshold choices with stakeholders and created a repeatable notebook for checking drift and data leakage. Build an explainable ML baseline and leave with a validation checklist for leakage, thresholds, and metric selection.",
+    "yearsExperience": 8,
+    "cv": {
+      "edition": 2026,
+      "project": "Model evaluation workshop",
+      "projectDetails": "Built a scikit-learn baseline for a classification exercise. Compared threshold choices with stakeholders and created a repeatable notebook for checking drift and data leakage.",
+      "priorExperience": "Combined applied data science and business analysis with prior experience teaching artificial intelligence.",
+      "mentoring": "Build an explainable ML baseline and leave with a validation checklist for leakage, thresholds, and metric selection."
+    }
+  },
+  {
+    "id": "data-02",
+    "displayName": "Demo Mentor 22",
+    "domain": "data",
+    "headline": "Dataflow engineer and analytics practitioner",
+    "skills": [
+      "Power BI",
+      "Data modeling",
+      "ETL",
+      "Data pipelines",
+      "Data visualization",
+      "SQL",
+      "Data quality"
+    ],
+    "bio": "Fictional demo mentor. Rebuilt the reporting data model around shared business measures. Added quality checks to the ETL flow and reconciled dashboard totals with source extracts. Review a Power BI model, write a reusable measure, and prepare a reconciliation checklist for reporting interviews.",
+    "yearsExperience": 6,
+    "cv": {
+      "edition": 2026,
+      "project": "Trusted metrics for an operations dashboard",
+      "projectDetails": "Rebuilt the reporting data model around shared business measures. Added quality checks to the ETL flow and reconciled dashboard totals with source extracts.",
+      "priorExperience": "Built data pipelines and reporting models and mentored colleagues on technical challenges and best practices.",
+      "mentoring": "Review a Power BI model, write a reusable measure, and prepare a reconciliation checklist for reporting interviews."
+    }
+  },
+  {
+    "id": "data-03",
+    "displayName": "Demo Mentor 23",
+    "domain": "data",
+    "headline": "Senior machine vision engineer",
+    "skills": [
+      "Python",
+      "OpenCV",
+      "TensorFlow",
+      "PyTorch",
+      "C#",
+      "Computer vision",
+      "Model evaluation",
+      "Model deployment"
+    ],
+    "bio": "Fictional demo mentor. Prototyped a visual inspection pipeline with OpenCV and PyTorch. Validated on held-out batches, tracked false rejects, and documented fallback behavior for operators. Design a computer vision project around labeling, held-out evaluation, and practical error analysis. Leave with a plan to deploy and monitor it.",
+    "yearsExperience": 7,
+    "cv": {
+      "edition": 2026,
+      "project": "Production inspection with computer vision",
+      "projectDetails": "Prototyped a visual inspection pipeline with OpenCV and PyTorch. Validated on held-out batches, tracked false rejects, and documented fallback behavior for operators.",
+      "priorExperience": "Held senior machine vision and software leadership roles with applied computer vision and automation experience.",
+      "mentoring": "Design a computer vision project around labeling, held-out evaluation, and practical error analysis. Leave with a plan to deploy and monitor it."
+    }
+  },
+  {
+    "id": "data-04",
+    "displayName": "Demo Mentor 24",
+    "domain": "data",
+    "headline": "Senior data analyst and governance practitioner",
+    "skills": [
+      "AWS",
+      "Python",
+      "PySpark",
+      "MySQL",
+      "Data governance",
+      "Data marts",
+      "Data lineage",
+      "Data quality"
+    ],
+    "bio": "Fictional demo mentor. Defined owners and data quality rules for finance tables. Added checks to PySpark jobs and introduced a simple process for documenting lineage and metric changes. Practice mapping data lineage and agreeing on metric definitions, then turn a quality issue into a SQL or PySpark exercise.",
+    "yearsExperience": 7,
+    "cv": {
+      "edition": 2026,
+      "project": "Governance for finance data products",
+      "projectDetails": "Defined owners and data quality rules for finance tables. Added checks to PySpark jobs and introduced a simple process for documenting lineage and metric changes.",
+      "priorExperience": "Worked on a data governance operating model, managed a finance data mart, and described cloud data pipelines.",
+      "mentoring": "Practice mapping data lineage and agreeing on metric definitions, then turn a quality issue into a SQL or PySpark exercise."
+    }
+  },
+  {
+    "id": "data-05",
+    "displayName": "Demo Mentor 25",
+    "domain": "data",
+    "headline": "Data engineer",
+    "skills": [
+      "Python",
+      "SQL",
+      "AWS",
+      "Spark",
+      "Airflow",
+      "Tableau",
+      "Power BI",
+      "Data quality",
+      "Batch processing"
+    ],
+    "bio": "Fictional demo mentor. Built Airflow workflows for Spark transformations and added partition checks and replayable backfills. Designed Tableau dashboards around validated reporting tables. Build a DAG with retries and a backfill strategy, then prepare to explain pipeline recovery and partitioning in a data engineering interview.",
+    "yearsExperience": 6,
+    "cv": {
+      "edition": 2026,
+      "project": "Batched customer transaction pipelines",
+      "projectDetails": "Built Airflow workflows for Spark transformations and added partition checks and replayable backfills. Designed Tableau dashboards around validated reporting tables.",
+      "priorExperience": "Built, deployed, and maintained customer data pipelines using Spark and Airflow, with Tableau for reporting.",
+      "mentoring": "Build a DAG with retries and a backfill strategy, then prepare to explain pipeline recovery and partitioning in a data engineering interview."
+    }
+  },
+  {
+    "id": "mobile-01",
+    "displayName": "Demo Mentor 26",
+    "domain": "mobile",
+    "headline": "Senior Android and Flutter developer",
+    "skills": [
+      "Android",
+      "Kotlin",
+      "Flutter",
+      "Swift",
+      "Code review",
+      "Widget testing",
+      "Offline sync"
+    ],
+    "bio": "Fictional demo mentor. Separated Flutter screens from sync logic and added widget tests for delayed and failed network calls. Reviewed migration pull requests with Android and Flutter developers. Implement an offline-friendly Flutter screen and review the state management and widget tests before preparing an Android build.",
+    "yearsExperience": 12,
+    "cv": {
+      "edition": 2026,
+      "project": "Flutter application architecture refresh",
+      "projectDetails": "Separated Flutter screens from sync logic and added widget tests for delayed and failed network calls. Reviewed migration pull requests with Android and Flutter developers.",
+      "priorExperience": "Worked in senior Android and Flutter roles, trained a new Flutter developer, and reviewed teammates' code.",
+      "mentoring": "Implement an offline-friendly Flutter screen and review the state management and widget tests before preparing an Android build."
+    }
+  },
+  {
+    "id": "mobile-02",
+    "displayName": "Demo Mentor 27",
+    "domain": "mobile",
+    "headline": "Mobile engineer and technical lead",
+    "skills": [
+      "React Native",
+      "TypeScript",
+      "Swift",
+      "Android",
+      "Firebase",
+      "MobX",
+      "Crash reporting",
+      "Release engineering"
+    ],
+    "bio": "Fictional demo mentor. Added crash reporting and a staged rollout checklist to a TypeScript React Native application. Coached developers on Android and iOS testing with shared fixtures. Practice investigating a React Native crash and prepare a staged release that someone else can validate and roll back.",
+    "yearsExperience": 10,
+    "cv": {
+      "edition": 2026,
+      "project": "React Native release playback",
+      "projectDetails": "Added crash reporting and a staged rollout checklist to a TypeScript React Native application. Coached developers on Android and iOS testing with shared fixtures.",
+      "priorExperience": "Owned technical architecture for mobile projects and described ongoing coaching and mentorship for team members.",
+      "mentoring": "Practice investigating a React Native crash and prepare a staged release that someone else can validate and roll back."
+    }
+  },
+  {
+    "id": "mobile-03",
+    "displayName": "Demo Mentor 28",
+    "domain": "mobile",
+    "headline": "Senior iOS developer and mobile team lead",
+    "skills": [
+      "Swift",
+      "Objective-C",
+      "UIKit",
+      "Core Data",
+      "Firebase",
+      "Xcode",
+      "SwiftUI",
+      "XCTest"
+    ],
+    "bio": "Fictional demo mentor. Migrated a small set of UIKit views to SwiftUI incrementally. Instrumented launch behavior and added integration tests around offline data and navigation. Review a SwiftUI view and its interface with UIKit, then prepare a test checklist for persistence, navigation, and accessibility.",
+    "yearsExperience": 7,
+    "cv": {
+      "edition": 2026,
+      "project": "SwiftUI migration for a native iOS app",
+      "projectDetails": "Migrated a small set of UIKit views to SwiftUI incrementally. Instrumented launch behavior and added integration tests around offline data and navigation.",
+      "priorExperience": "Led a mobile team and developed and maintained native iOS apps with Swift, UIKit, and Core Data.",
+      "mentoring": "Review a SwiftUI view and its interface with UIKit, then prepare a test checklist for persistence, navigation, and accessibility."
+    }
+  },
+  {
+    "id": "mobile-04",
+    "displayName": "Demo Mentor 29",
+    "domain": "mobile",
+    "headline": "Mobile developer for payments and banking",
+    "skills": [
+      "Kotlin",
+      "Android",
+      "React Native",
+      "Swift",
+      "Firebase",
+      "Redux-Saga",
+      "Mobile testing",
+      "API integration"
+    ],
+    "bio": "Fictional demo mentor. Built Android and React Native payment screens with explicit failure and retry states. Validated the flows against sandbox transactions and documented release checks. Prototype a mobile payment flow in a sandbox and explain safeguards for interrupted requests, retries, and user-visible status.",
+    "yearsExperience": 10,
+    "cv": {
+      "edition": 2026,
+      "project": "Payment flow for a mobile checkout",
+      "projectDetails": "Built Android and React Native payment screens with explicit failure and retry states. Validated the flows against sandbox transactions and documented release checks.",
+      "priorExperience": "Built applications for digital wallets, card payments, and mobile banking using native and cross-platform stacks.",
+      "mentoring": "Prototype a mobile payment flow in a sandbox and explain safeguards for interrupted requests, retries, and user-visible status."
+    }
+  },
+  {
+    "id": "mobile-05",
+    "displayName": "Demo Mentor 30",
+    "domain": "mobile",
+    "headline": "React Native engineer and mobile team lead",
+    "skills": [
+      "React Native",
+      "TypeScript",
+      "Kotlin",
+      "Firebase",
+      "Google Play",
+      "App Store",
+      "Release engineering",
+      "Mobile testing"
+    ],
+    "bio": "Fictional demo mentor. Introduced a standard React Native project template with validation for app variants. Managed staged store releases and documented a handoff for crash triage. Prepare a React Native project for store submission and leave with a checklist for testing, versioning, and operational handoff.",
+    "yearsExperience": 5,
+    "cv": {
+      "edition": 2026,
+      "project": "Release pipeline for a civic services app",
+      "projectDetails": "Introduced a standard React Native project template with validation for app variants. Managed staged store releases and documented a handoff for crash triage.",
+      "priorExperience": "Created project templates and managed testing, versioning, and release distribution in a mobile team lead role.",
+      "mentoring": "Prepare a React Native project for store submission and leave with a checklist for testing, versioning, and operational handoff."
+    }
+  }
+]
