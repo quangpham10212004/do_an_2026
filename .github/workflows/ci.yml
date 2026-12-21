@@ -26,6 +26,9 @@ jobs:
           java-version: "21"
           distribution: "temurin"
           cache: maven
+          # Per-service key: the default hashes every pom.xml, so all matrix jobs shared one
+          # cache holding only the first saver's deps and the rest hit Maven Central (429s).
+          cache-dependency-path: ${{ matrix.service }}/pom.xml
       - name: Build & test ${{ matrix.service }}
         working-directory: ${{ matrix.service }}
         run: mvn -B package
