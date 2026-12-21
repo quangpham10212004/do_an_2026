@@ -87,7 +87,7 @@ for p in 8081 8082 8083 8084 8085 8090 8091; do curl -s localhost:$p/health; ech
 Tài khoản demo dùng mật khẩu `Demo@123`.
 
 - Mentee dùng `mentee@demo.local` và `mentee.frontend@demo.local`.
-- 30 mentor đã duyệt lấy từ [dữ liệu hồ sơ mẫu](scripts/seed_data/mentor_profiles.json). Email theo mẫu `mentor.<id>@demo.local`, ví dụ `mentor.mobile-01@demo.local`. Bảy tài khoản cũ giữ email theo [bảng ánh xạ trong script](scripts/seed_demo.py).
+- 30 mentor (29 đã duyệt, `mentor.full@demo.local` chưa phỏng vấn) lấy từ [dữ liệu hồ sơ mẫu](scripts/seed_data/mentor_profiles.json). Email theo mẫu `mentor.<id>@demo.local`, ví dụ `mentor.mobile-01@demo.local`. Bảy tài khoản cũ giữ email theo [bảng ánh xạ trong script](scripts/seed_demo.py).
 - Các bước xác thực có tài khoản riêng từ `seed_verification_demo.py` (`verify.ready|progress|unclear|passed|failed@demo.local`).
 
 Nếu `.env` đặt `INTERNAL_API_KEY` khác giá trị mặc định, xuất cùng giá trị vào môi trường shell trước khi chạy script seed.

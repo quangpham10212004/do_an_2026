@@ -9,7 +9,8 @@ Chạy sau khi `docker compose up` đã sẵn sàng:
 Ghi chú: để có sẵn mentor xuất hiện trong kết quả matching, script duyệt nhanh
 mentor bằng endpoint nội bộ của profile-service (bỏ qua AI Interview). Đây là
 lối tắt CHỈ dành cho dữ liệu demo — luồng thật là mentor phỏng vấn trong UI và
-admin duyệt.
+admin duyệt. Riêng mentor.full@demo.local được để ở trạng thái chưa phỏng vấn để minh hoạ
+việc bị loại khỏi kết quả matching (e2e_acceptance.py DoD 7 dựa vào mentor này).
 
 30 hồ sơ mentor dùng dữ liệu đã thay tên trong seed_data/mentor_profiles.json.
 Giữ email của 7 tài khoản demo cũ để giữ liên kết với bài viết và phiên học.
@@ -45,6 +46,8 @@ LEGACY_MENTORS = {
     "devops-02": ("mentor.devops@demo.local", 350000, 2, [(3, "20:00", "22:00"), (7, "14:00", "17:00")]),
     "data-01": ("mentor.data@demo.local", 200000, 3, [(4, "19:00", "21:00"), (6, "13:00", "16:00")]),
 }
+
+PENDING_MENTOR = "backend-03"  # mentor.full@demo.local
 
 # Giá, sức chứa và lịch rảnh giả lập. Chia theo nhóm để demo có nhiều lựa chọn.
 DEMO_BOOKING_OPTIONS = [
@@ -139,11 +142,12 @@ def main(attach_cvs=False):
         call("PUT", f"{PROFILE}/api/profile/mentor/{uid}/availability", {
             "slots": [{"dayOfWeek": day, "startTime": start, "endTime": end} for day, start, end in slots],
         }, token=token)
-        call("PUT", f"{PROFILE}/internal/mentor/{uid}/verification", {"status": "APPROVED"}, internal=True)
+        status = "PENDING_INTERVIEW" if mentor["id"] == PENDING_MENTOR else "APPROVED"
+        call("PUT", f"{PROFILE}/internal/mentor/{uid}/verification", {"status": status}, internal=True)
         if cv_id:
             call("PUT", f"{AI}/api/ai/cv/{cv_id}/active", token=token)
         seeded.append((uid, token))
-        print(f"  mentor  {email:<32} APPROVED")
+        print(f"  mentor  {email:<32} {status}")
 
     for email, name, domain, level, skills, goal in MENTEES:
         auth = register_or_login(email, PASSWORD, "MENTEE", name)
