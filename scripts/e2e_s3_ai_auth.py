@@ -12,6 +12,7 @@ import datetime
 import json
 import subprocess
 import sys
+import time
 import urllib.parse
 import uuid
 from zoneinfo import ZoneInfo
@@ -173,7 +174,12 @@ def main():
                                                         "role": "MENTEE", "fullName": "S3C Lock"})
     call("PATCH", f"{AUTH}/api/auth/admin/users/{victim['userId']}/status", {"status": "LOCKED", "reason": "E2E: vi pham chinh sach"}, token=admin)
     call("PATCH", f"{AUTH}/api/auth/admin/users/{victim['userId']}/status", {"status": "ACTIVE"}, token=admin)
-    actions = [r["action"] for r in audit(admin, targetType="USER", targetId=victim["userId"])["items"]]
+    # mentoring-service ghi ACCOUNT_* qua AuditClient bắn-rồi-quên trên luồng nền → chờ tối đa 10s cho đủ 4 dòng
+    for _ in range(20):
+        actions = [r["action"] for r in audit(admin, targetType="USER", targetId=victim["userId"])["items"]]
+        if len(actions) >= 4:
+            break
+        time.sleep(0.5)
     # v2.0: khoá còn huỷ buổi chưa diễn ra + đóng băng ví (ACCOUNT_SESSIONS_CANCELLED), mở khoá gỡ đóng băng (ACCOUNT_UNLOCKED)
     check("Khoá / mở khoá tài khoản được ghi nhật ký (mới nhất trước)",
           sorted(actions) == ["ACCOUNT_SESSIONS_CANCELLED", "ACCOUNT_UNLOCKED", "USER_LOCKED", "USER_UNLOCKED"]
