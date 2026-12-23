@@ -13,20 +13,27 @@ export type LiveVoiceEvent =
   | { type: "session.delegation.created"; offset_ms: number; delegation: { id: string; target: string } }
   | { type: "error" };
 
-const explicitCompletion = /(?:^|[\s,.;:!?…])(?:t[oô]i|m[ìi]nh|em|ch[áa]u|ch[úu]ng t[oô]i)\s+(?:(?:đã|da)\s+)?(?:tr[ảa] l[ờo]i\s+)?xong(?:\s+r[ồo]i)?[.!?…\s]*$/iu;
+const explicitCompletion = /(^|[\s,.;:!?…])(?:t[oô]i|m[ìi]nh|em|ch[áa]u|ch[úu]ng t[oô]i)\s+(?:(?:đã|da)\s+)?(?:tr[ảa] l[ờo]i\s+)?xong(?:\s+r[ồo]i)?(?:\s+[ạa])?[.!?…\s]*$/iu;
 const completionQuestion = /\bban (?:da )?tra loi xong(?: cau nay)? chua[.!?…\s]*$/u;
-const wantsMoreTime = /^(?:(?:da|vang)[,\s]+)?(?:(?:toi|minh|em|chau)\s+)?(?:chua\b|khoan\b|doi\b|(?:van\s+)?con (?:muon|mot|vai)\b|muon (?:noi|bo sung|trinh bay)\b|(?:cho|de) (?:toi|minh|em) (?:noi|bo sung|trinh bay|nghi|mot chut)\b)|^khong[.!?…\s]*$/u;
-const shortCompletion = /^(?:(?:da|vang)[,\s]+)?(?:da|vang|roi|xong roi|tiep tuc|qua cau tiep theo|sang cau tiep theo)[.!?…\s]*$/u;
+const contextualCompletion = /^(?:da|vang|roi|xong(?: roi)?|tiep tuc|(?:qua|sang) cau tiep theo|(?:vay la )?het y cua (?:toi|minh|em)(?: ban chuyen chu de giup nhe)?)$/u;
+const spokenSkip = /^(?:(?:cho (?:toi|minh|em|chau) (?:qua|bo qua)|(?:(?:toi|minh|em|chau) )?(?:(?:xin|muon) )?bo qua)(?: cau(?: hoi)? nay)?|(?:please )?skip(?: this(?: question)?)?)$/u;
+const noAnswer = /^(?:(?:toi|minh|em|chau) )?(?:(?:khong|chua) biet(?: (?:cach )?tra loi)?|(?:khong the|chua the) tra loi|khong tra loi duoc|chiu)(?: cau(?: hoi)? nay)?$|^i (?:(?:don t|do not) know(?: the answer)?|(?:can t|cannot) answer(?: this(?: question)?)?)$/u;
 const responsePauseMs = 30_000;
+
+type SpokenTurn = { action: "skip" } | { action: "submit"; transcript: string };
 
 function foldVietnamese(text: string) {
   return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").trim();
 }
 
+function spokenWords(text: string) {
+  return foldVietnamese(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/^(?:da|vang) (?=\S)/u, "").replace(/ a$/u, "");
+}
+
 export function confirmedAnswer(transcript: string): string | null {
   const text = transcript.normalize("NFC");
   const match = explicitCompletion.exec(text);
-  return match ? text.slice(0, match.index).trim() : null;
+  return match ? text.slice(0, match.index + match[1].length).trim() : null;
 }
 
 export class LiveTranscript {
@@ -83,28 +90,47 @@ export class LiveTranscript {
     return pauses;
   }
 
-  /** A client delegation supplies the intent. For contextual replies, check that the candidate actually
-   * spoke after the agent's completion question, within this answer and before the delegation. */
-  answerForDelegation(assistant: LiveTranscript, offsetMs: number): string | null {
-    const spoken = this.ordered().filter((part) => part.start_ms <= offsetMs);
+  /** Validate a delegation against speech from this question. Draft edits supply evidence only. */
+  turnForDelegation(assistant: LiveTranscript, offsetMs: number, draft: LiveTranscript = this): SpokenTurn | null {
+    const fragments = this.ordered();
+    if (!Number.isFinite(offsetMs) || fragments.some((part) => part.start_ms > offsetMs && /\p{L}/u.test(part.delta))) return null;
+    const spoken = fragments.filter((part) => part.start_ms <= offsetMs);
     const lastCandidate = spoken.at(-1);
     if (!lastCandidate || offsetMs - lastCandidate.end_ms > 5000) return null;
-    const transcript = this.join(spoken).trim();
+    const spokenText = spoken.map((part) => part.delta).join("").trim();
+    const draftFragments = draft.ordered().filter((part) => part.start_ms <= offsetMs);
+    const transcript = draft.join(draftFragments).trim();
     const assistantBeforeReply = assistant.ordered().filter((part) => part.end_ms <= lastCandidate.start_ms);
     const promptEnd = assistantBeforeReply.at(-1)?.end_ms;
-    if (promptEnd !== undefined && completionQuestion.test(foldVietnamese(assistant.join(assistantBeforeReply)))) {
-      const reply = spoken.filter((part) => part.start_ms >= promptEnd);
-      const replyText = reply.map((part) => part.delta).join("").trim();
-      if (!replyText || wantsMoreTime.test(foldVietnamese(replyText))) return null;
-      const prior = this.join(spoken.filter((part) => part.start_ms < promptEnd)).trim();
-      if (!prior) return null;
-      const explicit = confirmedAnswer(transcript);
-      if (explicit) return explicit.slice(0, 8000);
-      return (shortCompletion.test(foldVietnamese(replyText)) ? prior : transcript).slice(0, 8000);
+    const answeringConfirmation = promptEnd !== undefined && completionQuestion.test(foldVietnamese(assistant.join(assistantBeforeReply)));
+    // A gap between transcript fragments can mark a separate spoken request even without punctuation.
+    let tailStart = spoken.length - 1;
+    const boundary = answeringConfirmation ? promptEnd : 0;
+    while (tailStart > 0 && spoken[tailStart - 1].start_ms >= boundary
+      && spoken[tailStart].start_ms - spoken[tailStart - 1].end_ms < 750) tailStart -= 1;
+    const tail = spoken.slice(tailStart).map((part) => part.delta).join("").trim().replace(/[.!?…]+$/u, "");
+    const lastClause = tail.split(/[,.!?;…]+/u).at(-1) ?? "";
+    const completionPrefix = confirmedAnswer(lastClause);
+    const answered = completionPrefix !== null && /^(?:da|vang)?$/u.test(spokenWords(completionPrefix))
+      ? confirmedAnswer(spokenText) ?? spoken.slice(0, tailStart).map((part) => part.delta).join("").trim()
+      : null;
+    const priorSpeech = answeringConfirmation ? spoken.filter((part) => part.start_ms < promptEnd) : spoken;
+    const priorWords = spokenWords(priorSpeech.map((part) => part.delta).join(""));
+    const reply = answeringConfirmation ? spoken.filter((part) => part.start_ms >= promptEnd).map((part) => part.delta).join("") : "";
+    const confirmedContext = contextualCompletion.test(spokenWords(reply));
+    if (spokenSkip.test(spokenWords(lastClause)) || ((!answeringConfirmation || confirmedContext) && noAnswer.test(priorWords))
+      || (answered !== null && noAnswer.test(spokenWords(answered)))) {
+      return { action: "skip" };
     }
-    // The standalone completion phrase must come from speech, not from an edited transcript.
-    return confirmedAnswer(spoken.map((part) => part.delta).join("")) !== null
-      ? confirmedAnswer(transcript)?.slice(0, 8000) || null
+    if (answered !== null) {
+      const answer = confirmedAnswer(transcript)
+        ?? draft.join(draftFragments.filter((part) => part.start_ms < spoken[tailStart].start_ms)).trim();
+      return answer ? { action: "submit", transcript: answer.slice(0, 8000) } : null;
+    }
+    if (!answeringConfirmation) return null;
+    const answer = draft.join(draftFragments.filter((part) => part.start_ms < promptEnd)).trim();
+    return answer && confirmedContext
+      ? { action: "submit", transcript: answer.slice(0, 8000) }
       : null;
   }
 

@@ -532,13 +532,13 @@ components:
         question:
           type: object
           nullable: true
-          description: "null khi đã trả lời hết (chờ nộp bài) hoặc buổi đã đóng"
+          description: "null khi đã hết câu hỏi, hết giờ hoặc buổi đã đóng"
           properties:
             id: { type: string }
             topic: { type: string }
             text: { type: string }
             parentQuestionId: { type: string, format: uuid, nullable: true, description: "ID câu hỏi chính nếu đây là câu đào sâu" }
-            isLast: { type: boolean }
+            isLast: { type: boolean, description: "Câu cuối chắc chắn, không còn khả năng hỏi đào sâu." }
             suggestedSeconds: { type: integer }
         turns:
           type: array
@@ -679,7 +679,7 @@ paths:
         "503": { description: VOICE_UNAVAILABLE khi thiếu OPENAI_API_KEY }
   /api/ai/verification/interviews/{id}/answers:
     post:
-      summary: "(MENTOR) Trả lời câu hiện tại (multipart). OpenAI chấm câu; ứng dụng trả câu kế tiếp hoặc question = null nếu đã hết."
+      summary: "(MENTOR) Trả lời hoặc bỏ qua câu hiện tại. Ứng dụng chọn câu đào sâu hoặc chủ đề kế tiếp và trả question = null khi hết câu hỏi."
       description: "409 QUESTION_MISMATCH | INTERVIEW_CLOSED; 413 MEDIA_TOO_LARGE (LIVE_ANSWER_MAX_BYTES)."
       parameters: [ { $ref: "#/components/parameters/Id" } ]
       requestBody:
@@ -691,8 +691,10 @@ paths:
               required: [questionId]
               properties:
                 questionId: { type: string }
-                transcript: { type: string, description: "Văn bản nhận dạng giọng nói; rỗng thì câu không chấm được và hồ sơ chuyển admin (cờ NO_TRANSCRIPT)" }
+                transcript: { type: string, description: "Văn bản nhận dạng giọng nói. Câu trả lời rỗng, nếu chưa chọn bỏ qua, được gắn cờ NO_TRANSCRIPT." }
+                skipped: { type: boolean, default: false, description: "Bỏ qua câu hỏi để chuyển chủ đề. Câu chính tính 0 điểm. Câu đào sâu giữ điểm câu chính." }
                 durationSeconds: { type: number }
+                remainingSeconds: { type: number, minimum: 0, maximum: 1800, description: "Thời gian còn lại khi gửi câu. Đồng hồ chỉ giảm." }
                 responsePauses: { type: string, description: "Mảng JSON { question, durationMs } ghi nhận khoảng dừng từ 30 giây trước khi ứng viên nói. Chỉ hiển thị cho quản trị viên, không tham gia chấm điểm." }
                 media: { type: string, format: binary, description: "Video + âm thanh của câu trả lời" }
       responses:

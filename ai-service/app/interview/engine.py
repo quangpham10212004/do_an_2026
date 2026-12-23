@@ -43,14 +43,16 @@ def _result(value, engine: str, fallback: bool, model: str | None = None,
 
 
 def _evaluate(engine: str, ctx: InterviewContext, history: list[TurnRecord], current: TurnRecord,
-              is_last_turn: bool) -> EngineResult[TurnEvaluation]:
+              is_last_turn: bool, allow_follow_up: bool) -> EngineResult[TurnEvaluation]:
     if rubric.detect_injection(current.answer):
         # rule_based.evaluate tự gắn cờ PROMPT_INJECTION; buổi OpenAI => tính là fallback của lượt này.
         return _result(rule_based.evaluate(ctx, history, current, is_last_turn), engine, engine == engines.OPENAI)
     if engine == engines.OPENAI:
         client = get_client("interview_grade")
-        result, fallback = openai_engine.evaluate(client, ctx, history, current, is_last_turn)
-        return _result(result, engine, fallback, client.model)
+        result, fallback = openai_engine.evaluate(client, ctx, history, current, is_last_turn,
+                                                  allow_follow_up=allow_follow_up)
+        version = openai_engine.ADAPTIVE_PROMPT_VERSION if allow_follow_up else openai_engine.PROMPT_VERSION
+        return _result(result, engine, fallback, client.model, version)
     return _result(rule_based.evaluate(ctx, history, current, is_last_turn), engine, False)
 
 
@@ -63,8 +65,9 @@ def _summarize(engine: str, ctx: InterviewContext, turns: list[TurnRecord]) -> E
 
 
 async def evaluate(preferred: str | None, ctx: InterviewContext, history: list[TurnRecord], current: TurnRecord,
-                   is_last_turn: bool) -> EngineResult[TurnEvaluation]:
-    return await run_in_threadpool(_evaluate, engines.select(preferred), ctx, history, current, is_last_turn)
+                   is_last_turn: bool, *, allow_follow_up: bool = False) -> EngineResult[TurnEvaluation]:
+    return await run_in_threadpool(_evaluate, engines.select(preferred), ctx, history, current,
+                                   is_last_turn, allow_follow_up)
 
 
 async def summarize(preferred: str | None, ctx: InterviewContext,

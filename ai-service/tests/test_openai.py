@@ -163,6 +163,21 @@ def test_grade_only_requires_null_next_and_excludes_turn_history():
     assert "Nội dung trước" not in request["messages"][1]["content"]
 
 
+@pytest.mark.parametrize("proposal", [
+    None,
+    {"question": "Bạn cập nhật bản sao như thế nào?", "excerpt": "bản sao đọc"},
+    {"question": "Bạn dùng cache? Bạn bao lâu xóa?", "excerpt": "dùng Redis"},
+])
+def test_adaptive_grade_preserves_score_without_an_acceptable_probe(proposal):
+    fake = FakeOpenAI()
+    fake.reply(json.dumps({"rubric": dict(technical=8, depth=8, communication=8, mentoring=8),
+                           "feedback": "Ứng viên dùng Redis.", "next": proposal}))
+    current = TurnRecord(turn_no=1, topic="Cache", strategy="OPENING", question="Dùng cache khi nào?",
+                         answer="Mình dùng Redis khi có nhiều lượt đọc.")
+    result, fallback = openai_engine.evaluate(fake.client(), CTX, [], current, True, allow_follow_up=True)
+    assert not fallback and result.next is None and result.score == 8.0
+
+
 def test_enrichment_falls_back_if_model_repeats_a_slot():
     fake = FakeOpenAI()
     fake.reply('{"slot":"TARGET_ROLE","question":"Bạn muốn làm nghề gì?"}')

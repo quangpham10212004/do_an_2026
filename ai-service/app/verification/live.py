@@ -6,6 +6,8 @@ Mỗi lượt xác thực = một lĩnh vực; mentor trả lời bằng giọng
   >= PASS_SCORE (3.5 = ngưỡng APPROVE của rubric) → PASSED, < REJECT_SCORE (2.5) → FAILED, ở giữa hoặc có cờ → UNCLEAR
 Chủ đề không được trả lời tính 0 điểm, nên bỏ dở nửa chừng không thể đạt.
 """
+import re
+import unicodedata
 from datetime import UTC, datetime, timedelta
 
 from app.interview import rubric
@@ -14,7 +16,8 @@ from app.interview.rubric import round1
 
 DOMAINS = ("backend", "frontend", "fullstack", "devops", "data", "mobile")
 TOPIC_COUNT = 5
-FOLLOW_UP_COUNT = 2
+MAX_FOLLOW_UPS = 2
+FOLLOW_UP_SECONDS = 60
 MAX_MINUTES = 30
 RESUME_HOURS = 24
 RETAKE_DAYS = 7
@@ -25,6 +28,22 @@ SUGGESTED_SECONDS = 120
 FLAG_NO_TRANSCRIPT = "NO_TRANSCRIPT"
 FLAG_GRADING_UNAVAILABLE = "GRADING_UNAVAILABLE"
 FLAG_INCOMPLETE_FOLLOW_UP = "INCOMPLETE_FOLLOW_UP"
+SKIPPED = "Đã bỏ qua câu hỏi."
+
+_NO_ANSWER = re.compile(
+    r"""
+    (?:(?:da|vang)\ )?
+    (?:
+        (?:(?:toi|minh|em)\ )?(?:(?:khong|chua)\ biet(?:\ (?:cach\ )?tra\ loi)?|
+        (?:khong\ the|chua\ the)\ tra\ loi|khong\ tra\ loi\ duoc|chiu)
+        |(?:(?:cho\ (?:toi|minh|em)|xin)\ )?bo\ qua
+    )(?:\ cau\ (?:hoi\ )?nay)?(?:\ a)?
+    | i\ (?:don\ t|do\ not)\ know(?:\ the\ answer)?
+    | i\ (?:can\ t|cannot)\ answer(?:\ (?:this|that)(?:\ question)?)?
+    | (?:please\ )?skip(?:\ (?:this|that)(?:\ question)?)?
+    """,
+    re.VERBOSE,
+)
 
 # (khoá hiển thị, nhãn, tiêu chí rubric tương ứng)
 CRITERIA = (
@@ -74,15 +93,22 @@ def rules_view(topics: list[str]) -> dict:
 
 
 def plan(domain: str, skills: list[str], new_id) -> list[dict]:
-    questions = []
-    for index, topic in enumerate(topics_for(domain, skills)[:TOPIC_COUNT]):
-        opening = dict(id=str(new_id()), topic=topic.name, question=topic.question,
-                       concepts=list(topic.expected_concepts))
-        questions.append(opening)
-        if index < FOLLOW_UP_COUNT:
-            questions.append(dict(id=str(new_id()), topic=topic.name, question=topic.deepen_question,
-                                  concepts=opening["concepts"], parentQuestionId=opening["id"]))
-    return questions
+    return [dict(id=str(new_id()), topic=topic.name, question=topic.question, concepts=list(topic.expected_concepts))
+            for topic in topics_for(domain, skills)[:TOPIC_COUNT]]
+
+
+def cannot_answer(transcript: str) -> bool:
+    normalized = unicodedata.normalize("NFD", transcript.casefold()).replace("đ", "d")
+    plain = "".join(char for char in normalized if not unicodedata.combining(char))
+    return _NO_ANSWER.fullmatch(" ".join(re.findall(r"\w+", plain))) is not None
+
+
+def can_follow_up(details: dict) -> bool:
+    plan_ = details["plan"]
+    index = details["index"]
+    return (bool(details.get("adaptive")) and index < len(plan_) and not plan_[index].get("parentQuestionId")
+            and details["remaining"] >= FOLLOW_UP_SECONDS
+            and sum(bool(item.get("parentQuestionId")) for item in plan_) < MAX_FOLLOW_UPS)
 
 
 def plan_progress(plan_: list[dict], index: int) -> tuple[list[str], int]:
@@ -105,15 +131,18 @@ def greeting(domain: str, first_question: str) -> str:
 TRANSITION = "Cảm ơn bạn. Mình chuyển sang câu tiếp theo."
 FOLLOW_UP_TRANSITION = "Mình có một câu hỏi đào sâu về chủ đề này."
 CLOSING = "Cảm ơn bạn, đó là câu hỏi cuối cùng. Bạn có thể bấm Kết thúc và nộp bài để mình chấm điểm."
+TIMEOUT_CLOSING = "Buổi phỏng vấn đã hết giờ."
 
 
-def question_view(plan_: list[dict], index: int) -> dict | None:
-    if index >= len(plan_):
+def question_view(details: dict) -> dict | None:
+    plan_, index = details["plan"], details["index"]
+    if index >= len(plan_) or details["remaining"] <= 0:
         return None
     item = plan_[index]
     parent_id = item.get("parentQuestionId")
-    return dict(id=item["id"], topic=item["topic"], text=item["question"], isLast=index == len(plan_) - 1,
-                parentQuestionId=parent_id, suggestedSeconds=60 if parent_id else SUGGESTED_SECONDS)
+    return dict(id=item["id"], topic=item["topic"], text=item["question"],
+                isLast=index == len(plan_) - 1 and not can_follow_up(details),
+                parentQuestionId=parent_id, suggestedSeconds=FOLLOW_UP_SECONDS if parent_id else SUGGESTED_SECONDS)
 
 
 def interview_view(row, details: dict) -> dict:
@@ -123,7 +152,7 @@ def interview_view(row, details: dict) -> dict:
         startedAt=row["started_at"].isoformat(), resumeDeadline=row["resume_deadline"].isoformat(),
         remainingSeconds=max(0, round(details["remaining"])), topics=topics,
         topicIndex=min(done, len(topics) - 1),
-        question=question_view(details["plan"], details["index"]) if row["status"] == "IN_PROGRESS" else None,
+        question=question_view(details) if row["status"] == "IN_PROGRESS" else None,
         turns=details["turns"])
 
 

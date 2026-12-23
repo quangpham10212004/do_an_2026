@@ -97,7 +97,8 @@ async def connect_voice(interview_id: UUID, body: VoiceInput, user: AuthUser = M
 @router.post(M + "/interviews/{interview_id}/answers")
 async def answer(interview_id: UUID, questionId: str = Form(max_length=64), transcript: str = Form(default=""),
                  durationSeconds: float = Form(default=0, ge=0), media: UploadFile | None = File(default=None),
-                 responsePauses: str = Form(default=""),
+                 responsePauses: str = Form(default=""), skipped: bool = Form(default=False),
+                 remainingSeconds: float | None = Form(default=None, ge=0, le=live.MAX_MINUTES * 60),
                  user: AuthUser = Mentor):
     pauses = []
     if responsePauses and len(responsePauses) <= 32_000:
@@ -106,7 +107,8 @@ async def answer(interview_id: UUID, questionId: str = Form(max_length=64), tran
         except ValidationError:
             # Optional review data must never block answer submission.
             pass
-    return await service.answer(user, interview_id, questionId, transcript, round(durationSeconds), media, pauses)
+    return await service.answer(user, interview_id, questionId, transcript, round(durationSeconds), media, pauses,
+                                skipped=skipped, remaining_seconds=remainingSeconds)
 
 
 @router.post(M + "/interviews/{interview_id}/heartbeat", status_code=204)

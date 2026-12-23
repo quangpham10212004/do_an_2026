@@ -10,7 +10,7 @@ from fastapi import UploadFile
 from app import config, errors
 from app.clients import mentoring, profile
 from app.db import get_pool
-from app.interview import engine, voice
+from app.interview import engine, rubric, voice
 from app.interview.models import InterviewContext, TurnRecord
 from app.security import AuthUser
 from app.verification import live, live_voice, media_storage
@@ -228,7 +228,7 @@ async def start(user: AuthUser, track_id: UUID, consent: bool) -> dict:
         if stage == "FAILED" and state.get("retryAt") and live.parse(state["retryAt"]) > at:
             raise conflict("Bạn chưa đến ngày được phỏng vấn lại.", "INTERVIEW_COOLDOWN", {"retryAt": state["retryAt"]})
         plan = live.plan(row["domain"], list((info or {}).get("skills") or []), uuid4)
-        details = dict(domain=row["domain"], plan=plan, index=0, remaining=live.MAX_MINUTES * 60,
+        details = dict(domain=row["domain"], plan=plan, index=0, adaptive=True, remaining=live.MAX_MINUTES * 60,
                        skills=list((info or {}).get("skills") or []), years=(info or {}).get("yearsExperience") or 0,
                        turns=[_turn("ai", live.greeting(row["domain"], plan[0]["question"]), plan[0]["topic"], at)])
         interview_id = uuid4()
@@ -278,7 +278,7 @@ async def connect_voice(user: AuthUser, interview_id: UUID, question_id: UUID, s
     if interview["status"] != "IN_PROGRESS" or interview["resume_deadline"] <= live.now():
         raise conflict("Buổi phỏng vấn đã kết thúc hoặc quá hạn.", "INTERVIEW_CLOSED")
     details = json.loads(interview["details"])
-    question = live.question_view(details["plan"], details["index"])
+    question = live.question_view(details)
     if details["remaining"] <= 0:
         raise conflict("Buổi phỏng vấn đã hết giờ.", "INTERVIEW_CLOSED")
     if question is None or question["id"] != str(question_id):
@@ -296,7 +296,8 @@ async def _read_media(media: UploadFile | None) -> tuple[bytes, str] | None:
     return (data, media.content_type or "video/webm") if data else None
 
 
-async def _evaluate(details: dict, item: dict, position: int, transcript: str) -> dict:
+async def _evaluate(details: dict, item: dict, position: int, transcript: str, *, allow_follow_up: bool = False,
+                    history: list[TurnRecord] | None = None) -> dict:
     if not transcript.strip():
         return dict(rubric=dict(technical=0, depth=0, communication=0, mentoring=0), score=0.0,
                     flags=[live.FLAG_NO_TRANSCRIPT], engine="NONE", model=None,
@@ -306,21 +307,42 @@ async def _evaluate(details: dict, item: dict, position: int, transcript: str) -
                                planned_concepts={item["topic"]: item["concepts"]}, max_turns=len(topics))
     current = TurnRecord(turn_no=topic_index + 1, topic=item["topic"], strategy="OPENING", question=item["question"],
                          answer=transcript)
-    result = await engine.evaluate(None, context, [], current, is_last_turn=True)
+    result = await engine.evaluate(None, context, history or [], current, is_last_turn=True, allow_follow_up=allow_follow_up)
     value = result.value
     flags = list(value.flags)
     if result.fallback_used and not flags:
         flags.append(live.FLAG_GRADING_UNAVAILABLE)
-    return dict(rubric=value.rubric.model_dump(by_alias=False), score=value.score, flags=flags,
-                feedback=value.feedback, engine=result.used_engine, model=result.model,
-                promptVersion=result.prompt_version, fallbackUsed=result.fallback_used)
+    evaluation = dict(rubric=value.rubric.model_dump(by_alias=False), score=value.score, flags=flags,
+                      feedback=value.feedback, engine=result.used_engine, model=result.model,
+                      promptVersion=result.prompt_version, fallbackUsed=result.fallback_used)
+    if allow_follow_up and value.next and not flags:
+        evaluation["followUp"] = value.next.question
+    return evaluation
+
+
+async def _interview_history(pool, interview_id: UUID, plan: list[dict], position: int) -> list[TurnRecord]:
+    rows = await pool.fetch("""SELECT position, transcript FROM mentor_live_answers
+                               WHERE interview_id=$1 AND position<$2 AND transcript<>''
+                                 AND evaluation->>'skipped' IS DISTINCT FROM 'true'
+                               ORDER BY position""", interview_id, position)
+    history = []
+    for row in rows:
+        if rubric.detect_injection(row["transcript"]):
+            continue
+        item = plan[row["position"]]
+        history.append(TurnRecord(turn_no=row["position"] + 1, topic=item["topic"], question=item["question"],
+                                  strategy="DEEPEN" if item.get("parentQuestionId") else "OPENING",
+                                  answer=row["transcript"][:1600]))
+    return history
 
 
 async def _evaluate_follow_up(pool, interview_id: UUID, details: dict, item: dict, position: int,
-                              transcript: str) -> dict:
+                              transcript: str, *, skipped: bool = False) -> dict:
     main = await pool.fetchrow("SELECT transcript, evaluation FROM mentor_live_answers WHERE interview_id=$1 AND position=$2",
                                interview_id, position - 1)
     previous = json.loads(main["evaluation"])
+    if skipped:
+        return dict(previous, skipped=True, feedback="Ứng viên bỏ qua câu hỏi đào sâu. Giữ điểm của câu hỏi chính.")
     if not transcript:
         return dict(previous, flags=sorted({*previous["flags"], live.FLAG_NO_TRANSCRIPT}))
 
@@ -333,7 +355,8 @@ async def _evaluate_follow_up(pool, interview_id: UUID, details: dict, item: dic
 
 
 async def answer(user: AuthUser, interview_id: UUID, question_id: str, transcript: str, duration: int,
-                 media: UploadFile | None, response_pauses: list[dict]) -> dict:
+                 media: UploadFile | None, response_pauses: list[dict], *, skipped: bool = False,
+                 remaining_seconds: float | None = None) -> dict:
     pool = await get_pool()
     interview = await _owned_interview(pool, interview_id, user.user_id)
     details = json.loads(interview["details"])
@@ -345,17 +368,28 @@ async def answer(user: AuthUser, interview_id: UUID, question_id: str, transcrip
         raise conflict("Câu hỏi này không còn là câu hiện tại.", "QUESTION_MISMATCH")
     item = details["plan"][position]
     transcript = transcript.strip()[:8000]
+    skipped = skipped or live.cannot_answer(transcript)
+    if remaining_seconds is not None:
+        details["remaining"] = min(details["remaining"], remaining_seconds)
     blob = await _read_media(media)
     if item.get("parentQuestionId"):
-        evaluation = await _evaluate_follow_up(pool, interview_id, details, item, position, transcript)
+        evaluation = await _evaluate_follow_up(pool, interview_id, details, item, position, transcript, skipped=skipped)
+    elif skipped:
+        evaluation = dict(rubric=dict(technical=0, depth=0, communication=0, mentoring=0), score=0.0,
+                          flags=[], engine="NONE", model=None, feedback=live.SKIPPED, skipped=True)
     else:
-        evaluation = await _evaluate(details, item, position, transcript)
+        allow_follow_up = bool(transcript) and live.can_follow_up(details)
+        history = await _interview_history(pool, interview_id, details["plan"], position) if allow_follow_up and position else []
+        evaluation = await _evaluate(details, item, position, transcript, allow_follow_up=allow_follow_up, history=history)
+    follow_up = evaluation.pop("followUp", None)
     answer_id = uuid4()
     async with pool.acquire() as conn, conn.transaction():
         current = await _owned_interview(conn, interview_id, user.user_id, lock=True)
         fresh = json.loads(current["details"])
         if current["status"] != "IN_PROGRESS" or fresh["index"] != position:
             raise conflict("Câu hỏi này đã được trả lời.", "QUESTION_MISMATCH")
+        if remaining_seconds is not None:
+            fresh["remaining"] = min(fresh["remaining"], remaining_seconds)
         if blob:
             media_storage.write_blob(f"live/{interview_id}", str(answer_id), blob[0])
         keep = at + timedelta(days=config.VIDEO_RETENTION_DAYS) if blob else None
@@ -365,10 +399,21 @@ async def answer(user: AuthUser, interview_id: UUID, question_id: str, transcrip
                            answer_id, interview_id, position, item["topic"], item["question"], transcript,
                            max(0, min(duration, 3600)), json.dumps(evaluation),
                            blob[1] if blob else None, len(blob[0]) if blob else None, keep, json.dumps(response_pauses))
-        fresh["turns"].append(_turn("mentor", transcript or "(Trả lời bằng giọng nói)", item["topic"], at))
+        fresh["turns"].append(_turn("mentor", live.SKIPPED if skipped else transcript or "(Trả lời bằng giọng nói)",
+                                    item["topic"], at))
+        plan = fresh["plan"]
+        # Only mutate unasked questions so saved answer positions and linked question IDs stay valid.
+        if skipped and position + 1 < len(plan) and plan[position + 1].get("parentQuestionId") == item["id"]:
+            plan.pop(position + 1)
+        if follow_up and live.can_follow_up(fresh):
+            question_text = follow_up.casefold().rstrip(" ?.!…")
+            if all(question_text != planned["question"].casefold().rstrip(" ?.!…") for planned in plan):
+                plan.insert(position + 1, dict(item, id=str(uuid4()), question=follow_up, parentQuestionId=item["id"]))
         fresh["index"] = position + 1
-        if fresh["index"] < len(fresh["plan"]):
-            upcoming = fresh["plan"][fresh["index"]]
+        if fresh["remaining"] <= 0:
+            fresh["turns"].append(_turn("ai", live.TIMEOUT_CLOSING, None, at))
+        elif fresh["index"] < len(plan):
+            upcoming = plan[fresh["index"]]
             transition = live.FOLLOW_UP_TRANSITION if upcoming.get("parentQuestionId") else live.TRANSITION
             fresh["turns"].append(_turn("ai", f"{transition} {upcoming['question']}", upcoming["topic"], at))
         else:
@@ -435,14 +480,14 @@ def result_view(row) -> dict:
                 adminNote=row["admin_note"], mentorContext=details.get("mentorContext"))
 
 
-def _graded_topics(plan: list[dict], rows) -> list[dict]:
+def _graded_topics(plan: list[dict], rows, *, flag_incomplete_follow_up: bool = True) -> list[dict]:
     answers = {row["position"]: row for row in rows}
     graded = {}
     for position, item in enumerate(plan):
         parent_id = item.get("parentQuestionId")
         answer = answers.get(position)
         if answer is None:
-            if parent_id in graded:
+            if flag_incomplete_follow_up and parent_id in graded:
                 graded[parent_id]["flags"].append(live.FLAG_INCOMPLETE_FOLLOW_UP)
             continue
         evaluation = json.loads(answer["evaluation"])
@@ -465,7 +510,7 @@ async def submit(user: AuthUser, interview_id: UUID) -> dict:
         rows = await conn.fetch("SELECT * FROM mentor_live_answers WHERE interview_id=$1 ORDER BY position", interview_id)
         if not rows:
             raise conflict("Bạn chưa trả lời câu nào.", "NO_ANSWERS")
-        graded = _graded_topics(details["plan"], rows)
+        graded = _graded_topics(details["plan"], rows, flag_incomplete_follow_up=not details.get("adaptive"))
         topics, _ = live.plan_progress(details["plan"], details["index"])
         grading = live.grade(graded, len(topics))
         track = await find_track(conn, interview["track_id"], lock=True)

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, LogOut, Mic, RotateCcw, Send, Video, VideoOff, Volume2, VolumeX, WifiOff } from "lucide-react";
+import { Bot, LogOut, Mic, RotateCcw, Send, SkipForward, Video, VideoOff, Volume2, VolumeX, WifiOff } from "lucide-react";
 import { Alert, Button, ButtonLink, Checkbox, Loading } from "@/components/ui";
 import { ApiError, errorMessage } from "@/lib/api";
 import type { VerifyAnswerInput, VerifyInterview, VerifyTabAwayInput } from "@/types/verification";
@@ -165,7 +165,7 @@ export default function LiveRoom() {
       handledDelegations.add(id);
       voiceRef.current?.send("session.thinking.append", "", id);
       if (phaseRef.current === "conversation" && captureRef.current && event.offset_ms >= captureRef.current.afterMs) {
-        void saveAnswer({ id, offsetMs: event.offset_ms });
+        void saveAnswer({ delegation: { id, offsetMs: event.offset_ms } });
       }
       return;
     }
@@ -325,22 +325,26 @@ export default function LiveRoom() {
     }
   }
 
-  async function saveAnswer(delegation: { id: string; offsetMs: number } | null = null, timedOut = false) {
+  async function saveAnswer({ delegation, timedOut = false, skipped = false }: {
+    delegation?: { id: string; offsetMs: number }; timedOut?: boolean; skipped?: boolean;
+  } = {}) {
     const current = interviewRef.current;
     const capture = captureRef.current;
     if (phaseRef.current !== "conversation" || !current?.question || !capture) return;
     const run = runRef.current;
     changePhase("saving");
     // Live gửi từng phần bản chép lời, kể cả phần cuối có thể đến sau sự kiện uỷ quyền.
-    await new Promise((resolve) => setTimeout(resolve, 900));
-    if (run !== runRef.current) return;
+    if (!skipped) {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      if (run !== runRef.current) return;
+    }
     const draft = capture.transcript.text.trim();
-    const confirmed = delegation
-      ? capture.transcript.answerForDelegation(captionsRef.current, delegation.offsetMs)
-      : confirmedAnswer(draft);
-    if (delegation && !confirmed) {
+    const spoken = delegation
+      ? capture.spokenCandidate.turnForDelegation(capture.spokenAssistant, delegation.offsetMs, capture.transcript)
+      : null;
+    if (delegation && !spoken) {
       if (voiceRef.current) {
-        voiceRef.current.send("session.thinking.append", "Ứng dụng chưa ghi nhận xác nhận của ứng viên. Hãy lắng nghe họ nói tiếp; nếu ý chưa rõ, hỏi lại câu xác nhận.", delegation.id);
+        voiceRef.current.send("session.thinking.append", "Ứng dụng chưa nhận được yêu cầu kết thúc hoặc bỏ qua rõ ràng. Hãy chờ ứng viên nói tiếp. Nếu câu trả lời có vẻ đã kết thúc và ý định vẫn chưa rõ, chỉ hỏi xác nhận nếu chưa hỏi.", delegation.id);
         changePhase("conversation");
       } else {
         stopMedia();
@@ -351,11 +355,15 @@ export default function LiveRoom() {
     }
     captureRef.current = null;
     setRecording(false);
-    const media = await capture.media?.stop();
+    const skipQuestion = skipped || spoken?.action === "skip";
+    if (skipQuestion) capture.media?.discard();
+    const media = skipQuestion ? null : await capture.media?.stop();
     if (run !== runRef.current) return;
+    const answerText = spoken?.action === "submit" ? spoken.transcript : confirmedAnswer(draft) ?? draft;
     const answer = {
-      questionId: current.question.id, transcript: confirmed ?? draft, media,
+      questionId: current.question.id, transcript: skipQuestion ? "" : answerText, media, skipped: skipQuestion,
       durationSeconds: Math.max(1, (performance.now() - capture.startedAt) / 1000),
+      remainingSeconds: remainingRef.current,
       responsePauses: capture.spokenCandidate.responsePauses(capture.spokenAssistant),
     };
     pendingRef.current = { answer, delegationId: delegation?.id ?? null, timedOut };
@@ -417,7 +425,7 @@ export default function LiveRoom() {
 
   const finishAtDeadline = useRef<() => void>(() => {});
   finishAtDeadline.current = () => {
-    if (captureRef.current?.transcript.text.trim() || captureRef.current?.media) void saveAnswer(null, true);
+    if (captureRef.current) void saveAnswer({ timedOut: true });
     else void submitAll();
   };
   useEffect(() => {
@@ -491,7 +499,7 @@ export default function LiveRoom() {
           <ul className="vf-list">
             <li>Còn lại {clock(iv.remainingSeconds)} cho cả buổi.</li>
             <li>Dùng tai nghe và ngồi nơi đủ sáng để ghi hình câu trả lời.</li>
-            <li>Khi AI hỏi bạn đã xong chưa, hãy xác nhận bằng lời. Bạn cũng có thể bấm Gửi câu trả lời.</li>
+            <li>Nói “Em trả lời xong rồi” hoặc bấm Gửi câu trả lời. Để chuyển chủ đề, nói “Cho em qua câu này” hoặc bấm Bỏ qua câu này.</li>
             <li>Hệ thống ghi lại thời gian rời tab khi trả lời để quản trị viên xem lại.</li>
           </ul>
           {question && iv.remainingSeconds > 0 && <Checkbox
@@ -525,7 +533,7 @@ export default function LiveRoom() {
       <div className="vf-live-bar">
         <div className="min-w-0">
           <div className="vf-live-title">Phỏng vấn AI · {iv.domain}</div>
-          <div className="vf-live-sub">{question ? `Chủ đề ${iv.topicIndex + 1}/${total} · ${question.topic}` : "Đã trả lời hết các chủ đề"}
+          <div className="vf-live-sub">{question ? `Chủ đề ${iv.topicIndex + 1}/${total} · ${question.topic}` : "Đã hết câu hỏi"}
             {question?.parentQuestionId && " · Câu hỏi đào sâu"}
           </div>
         </div>
@@ -595,6 +603,7 @@ export default function LiveRoom() {
         {phase === "connecting" && <Loading />}
         {phase === "disconnected" && <Button variant="primary" onClick={() => void enter()} disabled={!online}>Kết nối lại</Button>}
         {phase === "retry" && <Button variant="primary" icon={Send} onClick={() => void postAnswer()} disabled={!online}>Gửi lại câu trả lời</Button>}
+        {phase === "conversation" && question && <Button variant="ghost" icon={SkipForward} onClick={() => void saveAnswer({ skipped: true })} disabled={!online}>Bỏ qua câu này</Button>}
         {phase === "conversation" && <Button variant="primary" icon={Send} onClick={() => void saveAnswer()} disabled={!online || !canSend}>Gửi câu trả lời</Button>}
         {(phase === "saving" || phase === "submitting") && <Button variant="primary" loading>{statusText}</Button>}
         {phase === "complete" && <Button variant="primary" icon={Send} onClick={() => void submitAll()} disabled={!online}>Kết thúc và nộp bài</Button>}

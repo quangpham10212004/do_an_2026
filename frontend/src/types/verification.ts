@@ -81,7 +81,7 @@ export interface VerifyQuestion {
   topic: string;
   text: string;
   parentQuestionId?: string | null;
-  /** Câu cuối của buổi phỏng vấn: hiện nút "Kết thúc và nộp bài". */
+  /** Câu cuối chắc chắn, không còn câu đào sâu sau câu này. */
   isLast: boolean;
   /** Gợi ý thời gian trả lời (giây). */
   suggestedSeconds: number;
@@ -110,6 +110,8 @@ export interface VerifyAnswerInput {
   /** Bản chép lời ứng viên từ phiên GPT-Live. */
   transcript: string;
   durationSeconds: number;
+  skipped?: boolean;
+  remainingSeconds?: number;
   responsePauses?: VerifyResponsePause[];
   /** Đoạn video+âm thanh của câu trả lời. */
   media?: Blob | null;

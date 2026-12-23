@@ -18,7 +18,7 @@ export interface VerifyMentorApi {
   connectVoice(id: string, questionId: string, sdp: string, consentExternalAi: boolean): Promise<{ answerSdp: string }>;
   /**
    * POST /api/ai/verification/interviews/{id}/answers  (multipart: questionId, transcript, durationSeconds, media = video+âm thanh)
-   * → VerifyInterview (có câu hỏi kế tiếp của AI, hoặc status SUBMITTED khi là câu cuối).
+   * → VerifyInterview (có câu hỏi kế tiếp, hoặc question = null khi đã hết câu hỏi).
    */
   answer(id: string, input: VerifyAnswerInput): Promise<VerifyInterview>;
   /** POST /api/ai/verification/interviews/{id}/heartbeat  body { remainingSeconds } → 204. Lưu đồng hồ để tiếp tục đúng chỗ. */
@@ -59,6 +59,8 @@ const real: { mentor: VerifyMentorApi; admin: VerifyAdminApi } = {
       form.set("questionId", input.questionId);
       form.set("transcript", input.transcript);
       form.set("durationSeconds", String(Math.round(input.durationSeconds)));
+      if (input.skipped) form.set("skipped", "true");
+      if (input.remainingSeconds !== undefined) form.set("remainingSeconds", String(input.remainingSeconds));
       if (input.responsePauses?.length) form.set("responsePauses", JSON.stringify(input.responsePauses));
       if (input.media) form.set("media", input.media, `answer-${input.questionId}.webm`);
       return api<VerifyInterview>(`${BASE}/interviews/${id}/answers`, { method: "POST", form });
