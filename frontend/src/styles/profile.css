@@ -80,11 +80,6 @@
 .intent-panel { margin-top: 14px; padding: 16px; border-radius: var(--radius-md); background: var(--surface); color: var(--ink); }
 .intent-note { margin-top: 12px; font-size: 13px; line-height: 1.6; color: #ffffffe6; }
 
-.pipe-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 16px 20px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--border); font-size: 13px; color: var(--ink-muted); }
-.pipe-strip b { color: var(--accent-ink); }
-.pipe-strip span { display: inline-flex; align-items: center; gap: 6px; }
-.pipe-strip svg { width: 14px; height: 14px; color: var(--accent); }
-
 .find-filterbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--border); }
 .find-fchip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px 0 16px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; flex: none; }
 .find-fchip:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
@@ -291,8 +286,6 @@ a.pe-linkrow:hover { background: var(--surface-hover); text-decoration: none; }
 .intent-free { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .intent-free input { flex: 1 1 240px; min-height: 44px; padding: 0 14px; border-radius: var(--radius-md); border: 1px solid #ffffff55; background: var(--surface); color: var(--ink); font-size: 15px; }
 .intent-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: #ffffffe6; }
-.match-why { padding: 10px 12px; border-radius: var(--radius-md); background: var(--accent-soft); font-size: 14px; line-height: 1.55; color: var(--ink); }
-.match-why b { color: var(--accent-ink); }
 .match-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
 .match-gcard { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
 .match-gcard .match-score strong { font-size: 16px; }

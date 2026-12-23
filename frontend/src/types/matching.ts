@@ -53,7 +53,7 @@ export interface PipelineWeights {
   transition?: number;
 }
 
-/** Số liệu thật từng bước của lượt tìm — dùng để trình bày pipeline AI Matching (PipelineRun). */
+/** Số liệu xử lý từng bước do matching-service trả về. */
 export interface PipelineStages {
   filter: { ms: number; considered: number; excluded: Partial<Record<ExclusionReason, number>>; eligible: number };
   retrieve: {

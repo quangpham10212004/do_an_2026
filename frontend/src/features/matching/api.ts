@@ -1,6 +1,5 @@
 import { api } from "@/lib/api";
 import type {
-  ExclusionReason,
   IndexStatus,
   MatchFeedback,
   MatchFilterValues,
@@ -53,14 +52,6 @@ export const matchingApi = {
   indexStatus: (userId: Uuid) => api<IndexStatus>(`/api/matching/index-status?userId=${userId}`),
   rebuildEmbeddings: (force: boolean) =>
     api<RebuildResult>(`/api/matching/admin/embeddings/rebuild?force=${force}`, { method: "POST" }),
-};
-
-export const EXCLUSION_LABELS: Record<ExclusionReason, string> = {
-  notVerified: "chưa xác thực năng lực",
-  unavailable: "tạm ngưng nhận mentee",
-  noSchedule: "chưa có lịch rảnh",
-  fullCapacity: "đã đủ số mentee",
-  domainMismatch: "khác lĩnh vực",
 };
 
 export const NOT_RELEVANT_LABELS: Record<NotRelevantReason, string> = {

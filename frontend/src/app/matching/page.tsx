@@ -11,8 +11,6 @@ import FindMentorTabs from "@/features/matching/FindMentorTabs";
 import DomainStep from "@/features/matching/DomainStep";
 import IntentBar from "@/features/matching/IntentBar";
 import FilterSheet from "@/features/matching/FilterSheet";
-import PipelineRun, { PipelineStrip } from "@/features/matching/PipelineRun";
-import ScoreBreakdown from "@/features/matching/ScoreBreakdown";
 import MatchingFilters, { NO_FILTERS, biggestBlocker, describeFilter, dropFilter } from "@/features/matching/MatchingFilters";
 import { mentoringApi } from "@/features/mentoring/api";
 import { profileApi } from "@/features/profile/api";
@@ -104,15 +102,14 @@ interface MatchItemProps {
   onNotRelevant: (reason: NotRelevantReason, note: string) => Promise<void>;
 }
 
-/** Chi tiết khi cần: phân rã điểm, đủ lý do và phản hồi "Không phù hợp". */
+/** Lý do gợi ý và phản hồi "Không phù hợp". */
 function MatchDetails({ m, onNotRelevant }: Pick<MatchItemProps, "m" | "onNotRelevant">) {
   const [hiding, setHiding] = useState(false);
   const response = responseText(m);
   return (
     <details className="disclosure">
-      <summary><ChevronRight aria-hidden="true" />Vì sao {pct(m.finalScore)}% phù hợp?</summary>
+      <summary><ChevronRight aria-hidden="true" />Vì sao mentor này được gợi ý?</summary>
       <div className="mt-3 flex flex-col gap-4">
-        <ScoreBreakdown m={m} />
         <ul className="flex list-disc flex-col gap-1 pl-5 text-small text-ink-muted">
           {m.reasons.map((r) => <li key={r}>{r}</li>)}
           {response && <li>{response}</li>}
@@ -167,11 +164,10 @@ function TopMatchCard({ m, reasons, requested, onNotRelevant, tag, best }: Match
         </div>
       </div>
       {reasons.length > 0 && (
-        <p className="match-why"><b>Vì sao phù hợp:</b> {reasons.join(". ")}.</p>
+        <ul className="reasons">
+          {reasons.map((r) => <li key={r}><Check aria-hidden="true" />{r}</li>)}
+        </ul>
       )}
-      <ul className="reasons">
-        {reasons.map((r) => <li key={r}><Check aria-hidden="true" />{r}</li>)}
-      </ul>
       {matched.length > 0 && (
         <Chips>
           {matched.map((s) => <Chip key={s} match>{s}</Chip>)}
@@ -211,7 +207,7 @@ function MatchRow({ m, reasons, requested, onNotRelevant }: MatchItemProps) {
   );
 }
 
-/** Thẻ lưới cho "Lựa chọn khác": điểm, kỹ năng, một lý do; chi tiết điểm và "Không phù hợp" mở khi cần. */
+/** Thẻ lưới cho "Lựa chọn khác": điểm, kỹ năng và lý do gợi ý. */
 function MatchGridCard({ m, reasons, requested, onNotRelevant }: MatchItemProps) {
   return (
     <Card as="article" className="match-gcard">
@@ -275,8 +271,6 @@ function Matching({ user }: { user: SessionUser }) {
   const [error, setError] = useState<{ code: string; message: string } | null>(null);
   const [requested, setRequested] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  /** Đang trình bày pipeline; `pending` = kết quả đã về nhưng chờ các bước hiện xong mới hiện danh sách. */
-  const [playing, setPlaying] = useState(false);
   /** Mục đích tìm (chuyển ngách...) áp cho mọi lượt tìm tiếp theo, kể cả khi đổi bộ lọc. */
   const [intent, setIntent] = useState<MatchIntentValue>({ mode: "CURRENT" });
   const [menteeDomain, setMenteeDomain] = useState<string | null>(null);
@@ -286,7 +280,6 @@ function Matching({ user }: { user: SessionUser }) {
   /** Lĩnh vực nhắc tới trong ô nhập nhưng chưa có trong hồ sơ. */
   const [otherDomain, setOtherDomain] = useState<string | null>(null);
   const intentRef = useRef<MatchIntentValue>({ mode: "CURRENT" });
-  const [pending, setPending] = useState<MatchResult | undefined>(undefined);
   /** US-37 — hồ sơ hoàn thiện < 50% thì chưa cho dùng AI Matching. */
   const [gate, setGate] = useState<Completeness | null>(null);
   const [hiddenMsg, setHiddenMsg] = useState("");
@@ -302,14 +295,11 @@ function Matching({ user }: { user: SessionUser }) {
     }
     setBusy(true);
     setError(null);
-    setPending(undefined);
-    setPlaying(true);
     matchingApi.mentorsFor(user.userId, { limit: LIMIT, filters, intent: intentRef.current })
-      .then(setPending)
+      .then(setData)
       .catch((e: unknown) => {
         setError({ code: e instanceof ApiError ? e.code : "UNKNOWN", message: errorMessage(e) });
         setData(null);
-        setPlaying(false);
       })
       .finally(() => setBusy(false));
   }, [user]);
@@ -351,22 +341,13 @@ function Matching({ user }: { user: SessionUser }) {
     search(lastFilters.current, domain === menteeDomain ? { mode: "CURRENT" } : { mode: "SWITCH", targetDomain: domain });
   };
 
-  const finishPlaying = useCallback((result: MatchResult) => {
-    setData(result);
-    setPlaying(false);
-  }, []);
-  const replay = () => {
-    setPending(data ?? undefined);
-    setPlaying(true);
-  };
-
   const layout = (content: ReactNode) => (
     <>
       <WorkspaceHeading
         title="Tìm mentor"
         description={gate
           ? "Gợi ý của AI cần hồ sơ hoàn thiện tối thiểu 50% để chính xác."
-          : "AI xếp hạng mentor đã xác thực theo hồ sơ, mục tiêu và lịch rảnh của bạn."}
+          : "Tìm mentor đã xác thực phù hợp với mục tiêu học và lịch của bạn."}
       >
         {!gate && <ButtonLink href="/profile" className="workspace-hero-action">Cập nhật hồ sơ</ButtonLink>}
       </WorkspaceHeading>
@@ -387,8 +368,7 @@ function Matching({ user }: { user: SessionUser }) {
       </div>,
     );
   }
-  if (playing) return layout(<PipelineRun mode="live" result={pending} onDone={finishPlaying} />);
-  if (data === undefined) return layout(<Loading text="AI đang tìm mentor phù hợp…" />);
+  if (busy || data === undefined) return layout(<Loading text="Đang tìm mentor phù hợp với bạn…" />);
   // US-18 — kết quả ít hơn LIMIT: chỉ ra bộ lọc loại nhiều mentor nhất và cho nới bằng một cú nhấp.
   // Mentor trong ngân sách đứng đầu; mentor phù hợp nhưng vượt ngân sách xếp riêng ở cuối (không bị loại).
   const fit = (data?.mentors ?? []).filter((m) => !m.overBudget);
@@ -428,7 +408,7 @@ function Matching({ user }: { user: SessionUser }) {
       )}
       {data?.intent.mode !== "SWITCH" && data?.intent.goalText && (
         <Alert tone="info">
-          Đang xếp hạng theo nhu cầu bạn vừa nhập: <b>“{data.intent.goalText}”</b>, kết hợp kỹ năng trong hồ sơ.
+          Gợi ý dựa trên mục tiêu <b>“{data.intent.goalText}”</b> và kỹ năng trong hồ sơ của bạn.
         </Alert>
       )}
       {data?.intent.mode === "SWITCH" && data.intent.targetDomain && (
@@ -439,7 +419,6 @@ function Matching({ user }: { user: SessionUser }) {
       )}
       {data && (
         <>
-          <PipelineStrip result={data} />
           <div className="flex flex-col gap-3">
             <div className="find-filterbar">
               <Button icon={SlidersHorizontal} aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>
@@ -528,10 +507,15 @@ function Matching({ user }: { user: SessionUser }) {
             {data.pipeline.hidden > 0 && (
               <p>Đang ẩn {data.pipeline.hidden} mentor bạn đánh dấu không phù hợp. <Link href="/matching/hidden">Xem hoặc bỏ ẩn</Link>.</p>
             )}
-            <details className="disclosure">
-              <summary><ChevronRight aria-hidden="true" />Cách AI chọn {data.mentors.length} mentor này từ {data.pipeline.considered} mentor</summary>
-              <div className="mt-2"><PipelineRun mode="static" result={data} onReplay={replay} /></div>
-            </details>
+            {data.mentors.length > 0 && (
+              <details className="disclosure">
+                <summary><ChevronRight aria-hidden="true" />AI dựa vào đâu để gợi ý?</summary>
+                <p className="mt-2">
+                  AI xem mentor có chuyên môn phù hợp với mục tiêu học và kỹ năng của bạn không.
+                  Lịch rảnh, kinh nghiệm và đánh giá từ người học cũng ảnh hưởng đến thứ tự gợi ý.
+                </p>
+              </details>
+            )}
           </div>
         </>
       )}

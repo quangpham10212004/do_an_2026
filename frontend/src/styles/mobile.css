@@ -43,7 +43,6 @@
   .intent-bar { padding: 18px; }
   .intent-bar .btn { min-height: 44px; }
   .match-over { grid-template-columns: 1fr; }
-  .pipe-strip { gap: 6px 16px; padding: 14px 16px; }
 
   /* Tiến độ (ProgressMobile) */
   .ses-prog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
