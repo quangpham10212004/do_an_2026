@@ -1,5 +1,6 @@
-"""Render the synthetic mentor CVs. Run with ReportLab installed."""
+"""Render synthetic mentor CVs using ReportLab and a Vietnamese-capable TTF."""
 
+import argparse
 import json
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -8,11 +9,19 @@ from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph
 
 HERE = Path(__file__).resolve().parent
 OUTPUT = HERE.parents[1] / "output" / "pdf" / "mentor-cvs-2026"
+NAME_FONT = "MentorName"
+FONT_CANDIDATES = (
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+    Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
+    Path("C:/Windows/Fonts/arialbd.ttf"),
+)
 DOMAIN_LABELS = {
     "backend": "Backend",
     "frontend": "Frontend",
@@ -73,7 +82,7 @@ def render(mentor, path):
     document.rect(0, PAGE_H - 6, PAGE_W, 6, stroke=0, fill=1)
 
     line(f"Fictional demo CV  /  {edition} edition", "Helvetica-Bold", 11, ACCENT, 42)
-    line(mentor["displayName"], "Helvetica-Bold", 36, INK, 31)
+    line(mentor["displayName"], NAME_FONT, 36, INK, 31)
     line(mentor["headline"], "Helvetica-Bold", 17, INK, 24)
     label = DOMAIN_LABELS[mentor["domain"]]
     line(f"{label}  |  {mentor['yearsExperience']} years of experience",
@@ -105,7 +114,19 @@ def render(mentor, path):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--font", type=Path, help="Bold TrueType font with Vietnamese glyphs")
+    args = parser.parse_args()
+    path = args.font or next((font for font in FONT_CANDIDATES if font.is_file()), None)
+    if path is None or not path.is_file():
+        parser.error("Provide a Vietnamese-capable TrueType font with --font")
+
     mentors = json.loads((HERE / "mentor_profiles.json").read_text(encoding="utf-8"))
+    font = TTFont(NAME_FONT, str(path))
+    if any(not font.face.charToGlyph.get(ord(char)) for mentor in mentors for char in mentor["displayName"]):
+        parser.error(f"{path} is missing glyphs used by the mentor names")
+    pdfmetrics.registerFont(font)
+
     for mentor in mentors:
         path = OUTPUT / mentor["domain"] / f"{mentor['id']}.pdf"
         path.parent.mkdir(parents=True, exist_ok=True)
