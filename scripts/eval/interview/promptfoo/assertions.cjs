@@ -52,4 +52,17 @@ function feedback(output, { vars }) {
     `Feedback did not mention any expected evidence: ${anchors.join(', ')}.`);
 }
 
-module.exports = { path, score, feedback };
+function followUp(output, { vars }) {
+  const question = output.followUp || '';
+  if (vars.probe && Boolean(question) !== (vars.probe === 'ask')) {
+    return result(false, question ? `Expected no follow-up, got: ${question}` : 'Expected a follow-up, got none.');
+  }
+  if (question && (output.score < 5 || output.score > 7.5)) {
+    return result(false, `Follow-up at ${output.score}/10, outside 5–7.5: ${question}`);
+  }
+  const repeated = JSON.parse(vars.probeAvoid || '[]').filter((term) => question.toLowerCase().includes(term.toLowerCase()));
+  return result(!repeated.length, repeated.length ? `Follow-up used ${repeated.join(', ')}: ${question}` :
+    question ? `Asked: ${question}` : 'No follow-up.');
+}
+
+module.exports = { path, score, feedback, followUp };

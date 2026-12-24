@@ -6,7 +6,9 @@ from rater_sheets import merge, read_scores, sheet_rows
 def test_sheet_hides_labels_and_keeps_every_answer():
     rows = [{"id": f"A{i}", "domain": "backend", "topic": "t", "answer": "a", "draft_label": "3", "band": "3-5"}
             for i in range(5)]
+    rows[0]["question"] = "own"
     out = sheet_rows(rows, {("backend", "t"): "q"}, seed=1)
+    assert {r["id"]: r["cau_hoi"] for r in out} == {"A0": "own", **{f"A{i}": "q" for i in range(1, 5)}}
     assert sorted(r["id"] for r in out) == [r["id"] for r in rows]
     assert all("draft_label" not in r and "band" not in r and r["diem"] == "" for r in out)
 

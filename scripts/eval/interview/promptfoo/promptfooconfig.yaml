@@ -10,6 +10,8 @@ prompts:
     label: Candidate rubric v6
   - raw: rubric-v7
     label: Candidate rubric v7
+  - raw: adaptive
+    label: Live adaptive
 providers:
   - file://provider.py
 tests: file://out/cases.json
@@ -24,4 +26,7 @@ defaultTest:
     - type: javascript
       metric: Feedback
       value: file://assertions.cjs:feedback
+    - type: javascript
+      metric: Follow-up
+      value: file://assertions.cjs:followUp
 sharing: false

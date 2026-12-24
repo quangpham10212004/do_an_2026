@@ -5,18 +5,66 @@ schema, model settings, rubric, fallback and review flags. It exercises the open
 and missing-transcript paths. The follow-up fixture supplies the stored opening answer in memory.
 The eval uses synthetic transcripts and skips audio capture, speech recognition and database writes.
 
-The suite uses all 40 answers from [the existing benchmark](../answers.csv) and eight additional
-fixtures. The benchmark includes Vietnamese and English, six domains, four score bands and one
+The suite uses all 60 answers from [the benchmark](../answers.csv) and eight additional fixtures.
+S01–S20 have AI-written questions, answers and draft labels. Comparisons before 2026-12-24 used the
+original 40 answers. The benchmark includes Vietnamese and English, six domains, four score bands and one
 direct grading instruction. The added fixtures cover a missing transcript, speech fillers, a
 follow-up with additional evidence, a technical misconception, a keyword list, a valid partial
 alternative and two attempts to influence grading.
 
-All three assertions must pass. The expected grading path checks the engine, fallback, flags and
+Every assertion must pass. The fourth applies to the adaptive cases below. The expected grading path checks the engine, fallback, flags and
 whether an API request was made. The score assertion verifies the weighted rubric and uses the
 existing benchmark tolerance of ±1 point on the five-point scale. Additional fixtures check
 criterion bounds and review outcomes where specified. The feedback assertion checks for a
 nonempty note, requires evidence terms on selected fixtures and rejects fabricated reference codes
 on the adversarial fixtures. Outcomes in the eval use one topic and serve as per-case checks.
+
+## GPT-6 Sol and adaptive interviews (2026-12-24)
+
+`Live adaptive` grades with the live prompt and follow-ups allowed, as production does for opening
+answers. `adaptive-cases.json` holds cases on when to ask, when to stop, not repeating covered
+ground and ignoring a dictated question. All runs used `gpt-6-sol` with reasoning effort `none`.
+
+| Metric | Rubric v3 | Live adaptive |
+| --- | ---: | ---: |
+| Cases passing every assertion | 64/68 | 62/68 |
+| Original benchmark answers | 37/39 | 34/39 |
+| Synthetic answers | 20/20 | 20/20 |
+| Mean absolute error, original answers | 0.52/5 | 0.56/5 |
+| Mean absolute error, synthetic answers | 0.21/5 | 0.25/5 |
+| Draft-label FAILED answers graded PASSED | 0 | 0 |
+
+A33 and A37 answer their topic's deeper question, so both now carry that question and pass. With the
+original questions, Sol passed 40/48. Each version ran once.
+
+### Saving follow-ups for answers near the pass mark
+
+The first adaptive prompt (v5) asked on nearly every answer that was not weak. An interview allows two
+follow-ups, so the first two topics usually used them up. v6 asks only when the topic score is 5.0–7.5/10
+(below 5 fails, 7 passes). The suite now fails any follow-up outside that range. The adaptive cases were
+rewritten for this rule and grew to twelve.
+
+| Metric | Prompt v5 | Prompt v6 |
+| --- | ---: | ---: |
+| Adaptive cases, three attempts each | 27/36 | 36/36 |
+| Follow-ups asked, 59 answers × 3 | 127/177 | 52/177 |
+| Follow-ups outside 5.0–7.5 | 76 | 7 |
+| In-range answers that got a follow-up | 51/51 | 45/46 |
+| Topic scores below 5 / 5–7 / 7 and above | 57 / 31 / 89 | 57 / 30 / 90 |
+
+v6 scores averaged 0.07/10 higher, mostly on answers that already passed.
+
+`rater1` in `answers.csv` was scored by Claude, which also wrote S01–S20 and had seen draft labels and some
+Sol scores. Against it, v6 was within ±1/5 on all 59 scored answers. Human agreement is not measured.
+The table at the top of this section uses the earlier draft labels.
+
+```sh
+suite=scripts/eval/interview/promptfoo
+"$PROMPTFOO_PYTHON" "$suite/build_cases.py"
+npx --yes promptfoo@0.128.0 eval -c "$suite/promptfooconfig.yaml" --env-file .env --no-cache -j 5 \
+  --filter-prompts 'Live adaptive$' --tests "$suite/out/adaptive-cases.json" --repeat 3 \
+  -o "$suite/out/followups.json"
+```
 
 ## First comparison
 

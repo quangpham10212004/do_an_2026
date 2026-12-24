@@ -25,7 +25,7 @@ FIELDS = ["id", "linh_vuc", "chu_de", "cau_hoi", "cau_tra_loi", "diem", "ghi_chu
 
 
 def sheet_rows(rows: list[dict], questions: dict[tuple[str, str], str], seed: int) -> list[dict]:
-    out = [{"id": r["id"], "linh_vuc": r["domain"], "chu_de": r["topic"], "cau_hoi": questions[(r["domain"], r["topic"])],
+    out = [{"id": r["id"], "linh_vuc": r["domain"], "chu_de": r["topic"], "cau_hoi": r.get("question") or questions[(r["domain"], r["topic"])],
             "cau_tra_loi": r["answer"], "diem": "", "ghi_chu": ""} for r in rows]
     random.Random(seed).shuffle(out)
     return out

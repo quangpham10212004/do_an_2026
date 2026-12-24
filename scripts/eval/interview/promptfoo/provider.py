@@ -15,6 +15,7 @@ from common_eval import use_ai_service  # noqa: E402
 use_ai_service()
 from app import config  # noqa: E402
 from app.interview import engine, openai_engine  # noqa: E402
+from app.interview.models import TurnRecord  # noqa: E402
 from app.llm.openai import TASK_SETTINGS, OpenAIClient  # noqa: E402
 from app.verification import live, live_service  # noqa: E402
 
@@ -24,6 +25,7 @@ RUBRIC_FILES = {
     "rubric-v5": "rubric-v5.txt",
     "rubric-v6": "rubric-v6.txt",
     "rubric-v7": "rubric-v7.txt",
+    "adaptive": None,  # the live prompt with follow-ups allowed, as production grades opening answers
 }
 
 
@@ -59,7 +61,7 @@ class PreviousAnswer:
         return {"transcript": self.transcript, "evaluation": json.dumps({"flags": []})}
 
 
-async def grade_case(case):
+async def grade_case(case, adaptive=False):
     item = {key: case[key] for key in ("topic", "question", "concepts")}
     item["concepts"] = json.loads(item["concepts"])
     item["id"] = "opening"
@@ -70,16 +72,18 @@ async def grade_case(case):
         details["plan"].append(follow_up)
         previous = PreviousAnswer(case["openingTranscript"])
         return await live_service._evaluate_follow_up(previous, None, details, follow_up, 1, transcript)
-    return await live_service._evaluate(details, item, 0, transcript)
+    history = [TurnRecord(turn_no=number, strategy="OPENING", **turn)
+               for number, turn in enumerate(json.loads(case.get("history", "[]")), 1)]
+    return await live_service._evaluate(details, item, 0, transcript, allow_follow_up=adaptive, history=history)
 
 
 def call_api(prompt, _options, context):
     if not config.OPENAI_API_KEY:
         return {"error": "Set OPENAI_API_KEY to evaluate the interview grader."}
-    filename = RUBRIC_FILES.get(prompt)
-    if filename is None:
+    if prompt not in RUBRIC_FILES:
         return {"error": f"Unknown rubric variant: {prompt}"}
-    system = (HERE / filename).read_text(encoding="utf-8").rstrip()
+    filename = RUBRIC_FILES[prompt]
+    system = (HERE / filename).read_text(encoding="utf-8").rstrip() if filename else openai_engine.SYSTEM_PROMPT
 
     with MeasuredTransport() as transport:
         _, max_tokens = TASK_SETTINGS["interview_grade"]
@@ -88,7 +92,7 @@ def call_api(prompt, _options, context):
                               transport, reasoning_effort=config.OPENAI_TEXT_REASONING_EFFORT)
         with patch.object(engine, "get_client", return_value=client), patch.object(openai_engine, "SYSTEM_PROMPT", system):
             start = perf_counter()
-            evaluation = asyncio.run(grade_case(context["vars"]))
+            evaluation = asyncio.run(grade_case(context["vars"], prompt == "adaptive"))
             latency_ms = round((perf_counter() - start) * 1000)
 
     grading = live.grade([evaluation], planned=1)

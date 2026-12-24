@@ -1,7 +1,7 @@
 """
 US-24 — đánh giá offline bộ chấm AI Interview (PRD 6.1 Evaluation).
 
-Bộ dữ liệu: scripts/eval/interview/answers.csv — 40 câu trả lời (10 câu cho mỗi dải điểm 0–2 / 3–5 / 6–8 / 9–10),
+Bộ dữ liệu: scripts/eval/interview/answers.csv — 60 câu trả lời (15 câu cho mỗi dải điểm 0–2 / 3–5 / 6–8 / 9–10; S01–S20 do AI soạn),
 trải đều các lĩnh vực của ngân hàng câu hỏi, tiếng Việt và tiếng Anh.
 
 Nhãn chuẩn của mỗi câu (thang 0–10, cùng thang với điểm câu của engine):
@@ -26,6 +26,7 @@ import os
 import pathlib
 import sys
 from collections import Counter, defaultdict
+from dataclasses import replace
 from datetime import date
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
@@ -56,7 +57,7 @@ def topic_of(row: dict):
     topic = rule_based.find_topic(row["domain"], row["topic"])
     if topic is None:
         raise SystemExit(f"{row['id']}: không tìm thấy chủ đề '{row['topic']}' trong ngân hàng câu hỏi")
-    return topic
+    return replace(topic, question=row["question"]) if row.get("question") else topic
 
 
 def grade_rule_based(row: dict) -> dict:
@@ -186,8 +187,9 @@ def report(rows: list[dict], results: list[dict], openai_ran: bool) -> str:
         "",
         "## 1. Bộ dữ liệu",
         "",
-        f"- `scripts/eval/interview/answers.csv`: **{len(rows)} câu trả lời** do nhóm tự viết, 10 câu cho mỗi dải điểm "
-        "**0–2 / 3–5 / 6–8 / 9–10** (thang điểm câu 0–10 của rubric).",
+        f"- `scripts/eval/interview/answers.csv`: **{len(rows)} câu trả lời**, gồm {sum(r['id'].startswith('S') for r in rows)} câu "
+        "S01–S20 (câu hỏi, câu trả lời và nhãn nháp do AI soạn); số câu theo dải điểm 0–10: "
+        + ", ".join(f"{b} = {sum(r['band'] == b for r in rows)}" for b in BANDS) + ".",
         "- Ngôn ngữ: " + ", ".join(f"{k} = {v}" for k, v in sorted(langs.items())) + "; lĩnh vực: "
         + ", ".join(f"{k} = {v}" for k, v in sorted(domains.items())) + ".",
         "- Mỗi câu gắn với một chủ đề có thật trong ngân hàng câu hỏi (`app/interview/question_bank.py`), nên engine chấm "

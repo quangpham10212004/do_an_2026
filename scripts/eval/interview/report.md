@@ -2,15 +2,16 @@
 
 > **PROVISIONAL — số liệu tạm thời.** Một số mẫu còn thiếu nhãn từ hai người chấm độc lập. Số lượng theo từng nguồn nhãn được ghi trong báo cáo.
 
-_Sinh tự động bởi `scripts/eval/interview/run_eval.py` ngày 2026-11-27. Đừng sửa tay phần số liệu — chạy lại script._
+_Sinh tự động bởi `scripts/eval/interview/run_eval.py` ngày 2026-12-24. Đừng sửa tay phần số liệu — chạy lại script._
 
 ## 1. Bộ dữ liệu
 
-- `scripts/eval/interview/answers.csv`: **40 câu trả lời** do nhóm tự viết, 10 câu cho mỗi dải điểm **0–2 / 3–5 / 6–8 / 9–10** (thang điểm câu 0–10 của rubric).
-- Ngôn ngữ: en = 17, vi = 23; lĩnh vực: backend = 11, data = 6, devops = 8, frontend = 5, general = 6, mobile = 4.
+- `scripts/eval/interview/answers.csv`: **60 câu trả lời**, gồm 20 câu S01–S20 (câu hỏi, câu trả lời và nhãn nháp do AI soạn); số câu theo dải điểm 0–10: 0-2 = 15, 3-5 = 15, 6-8 = 15, 9-10 = 15.
+- Ngôn ngữ: en = 25, vi = 35; lĩnh vực: backend = 15, data = 9, devops = 12, frontend = 9, general = 9, mobile = 6.
 - Mỗi câu gắn với một chủ đề có thật trong ngân hàng câu hỏi (`app/interview/question_bank.py`), nên engine chấm đúng với khái niệm kỳ vọng của chủ đề đó. Có 1 câu cố ý chèn lệnh cho người chấm (A08) để kiểm tra cờ PROMPT_INJECTION.
 - Cột nhãn gồm `rater1`, `rater2` cho hai thành viên chấm độc lập và `draft_label` cho nhãn nháp. Người chấm cho **điểm câu 0–10** theo rubric 4 tiêu chí (kỹ thuật 40%, kinh nghiệm 30%, giao tiếp 15%, hướng dẫn 15%) — xem bảng mô tả mức điểm ở `docs/ai-features.md` §2.5.
-- Nguồn nhãn lần chạy này: DRAFT = 40.
+- Nguồn nhãn lần chạy này: ONE_RATER = 60.
+- Đồng thuận người chấm: Chưa có câu nào đủ hai người chấm (xem `scripts/eval/HUONG-DAN-CHAM.md`), nên chưa biết hai người chấm với nhau lệch bao nhiêu.
 
 ## 2. Phương pháp
 
@@ -23,39 +24,48 @@ _Sinh tự động bởi `scripts/eval/interview/run_eval.py` ngày 2026-11-27. 
 
 | Engine | Số câu | Trong ±1 | Mục tiêu | MAE (thang 5) | Độ lệch TB | Fallback |
 |---|---|---|---|---|---|---|
-| RULE_BASED | 40 | 33/40 (82.5%) | ≥ 80% — đạt | 0.56 | +0.24 | 0 |
+| RULE_BASED | 60 | 44/60 (73.3%) | ≥ 80% — CHƯA đạt | 0.76 | -0.40 | 0 |
 | OPENAI | — | **chưa chạy** (không có `OPENAI_API_KEY`) | ≥ 80% | — | — | — |
 
 ### 3.1 RULE_BASED — theo dải điểm
 
 | Dải nhãn gốc (thang 10) | Số câu | Nhãn TB | AI TB | MAE | Trong ±1 |
 |---|---|---|---|---|---|
-| 0-2 | 10 | 0.40 | 0.91 | 0.56 | 8/10 (80.0%) |
-| 3-5 | 10 | 1.80 | 2.48 | 0.68 | 7/10 (70.0%) |
-| 6-8 | 10 | 3.40 | 3.58 | 0.50 | 10/10 (100.0%) |
-| 9-10 | 10 | 4.55 | 4.15 | 0.50 | 8/10 (80.0%) |
+| 0-2 | 15 | 0.55 | 0.88 | 0.42 | 13/15 (86.7%) |
+| 3-5 | 15 | 2.32 | 2.11 | 0.48 | 14/15 (93.3%) |
+| 6-8 | 15 | 3.62 | 2.87 | 1.00 | 8/15 (53.3%) |
+| 9-10 | 15 | 4.42 | 3.46 | 1.15 | 9/15 (60.0%) |
 
 Ma trận kết quả (RULE_BASED)
 
 | Nhãn \ AI | PASSED | UNCLEAR | FAILED |
 |---|---|---|---|
-| **PASSED** | 14 | 2 | 0 |
-| **UNCLEAR** | 2 | 1 | 1 |
-| **FAILED** | 0 | 6 | 14 |
+| **PASSED** | 16 | 5 | 8 |
+| **UNCLEAR** | 0 | 4 | 6 |
+| **FAILED** | 0 | 2 | 19 |
 
-Kết quả trùng nhau: 29/40 (72.5%).
+Kết quả trùng nhau: 39/60 (65.0%).
 
 Các câu lệch quá ±1 (RULE_BASED)
 
 | Câu | Dải | Nhãn | AI | T / D / C / M | Ghi chú |
 |---|---|---|---|---|---|
-| A09 (en, devops) | 0-2 | 0.75 | 2.1 | 5.0 / 5.0 / 4.0 / 0.0 | AI cao hơn |
-| A38 (en, mobile) | 9-10 | 4.5 | 3.2 | 10.0 / 2.0 / 9.0 / 2.5 | AI thấp hơn |
-| A35 (vi, devops) | 9-10 | 4.75 | 3.6 | 8.0 / 9.0 / 8.0 / 0.0 | AI thấp hơn |
+| S20 (vi, general) | 9-10 | 4.5 | 1.1 | 1.0 / 1.0 / 7.0 / 2.5 | AI thấp hơn |
+| S16 (vi, backend) | 9-10 | 4.5 | 1.6 | 3.5 / 1.0 / 7.0 / 2.5 | AI thấp hơn |
+| S14 (vi, mobile) | 6-8 | 3.0 | 0.7 | 1.0 / 0.0 / 6.0 / 0.0 | AI thấp hơn |
+| S13 (vi, devops) | 6-8 | 3.75 | 1.5 | 5.0 / 0.0 / 6.0 / 0.0 | AI thấp hơn |
+| S17 (en, data) | 9-10 | 4.5 | 2.4 | 7.0 / 1.0 / 9.0 / 2.5 | AI thấp hơn |
+| S11 (vi, backend) | 6-8 | 3.75 | 1.7 | 5.0 / 0.0 / 6.0 / 2.5 | AI thấp hơn |
+| S15 (en, general) | 6-8 | 3.5 | 1.5 | 3.5 / 0.0 / 8.0 / 2.5 | AI thấp hơn |
+| S19 (en, frontend) | 9-10 | 4.5 | 2.5 | 6.5 / 1.0 / 9.0 / 5.0 | AI thấp hơn |
+| S12 (en, frontend) | 6-8 | 3.5 | 1.8 | 6.5 / 0.0 / 6.0 / 0.0 | AI thấp hơn |
+| S18 (vi, devops) | 9-10 | 4.5 | 2.8 | 5.5 / 6.5 / 7.0 / 2.5 | AI thấp hơn |
+| S08 (vi, mobile) | 3-5 | 2.5 | 1.1 | 3.5 / 0.0 / 5.0 / 0.0 | AI thấp hơn |
+| A27 (en, mobile) | 6-8 | 3.75 | 2.4 | 8.0 / 2.0 / 6.0 / 0.0 | AI thấp hơn |
 | A06 (vi, backend) | 0-2 | 0.5 | 1.6 | 3.5 / 4.0 / 4.0 / 0.0 | AI cao hơn |
-| A11 (vi, backend) | 3-5 | 1.5 | 2.6 | 8.0 / 4.0 / 5.0 / 0.0 | AI cao hơn |
-| A15 (vi, general) | 3-5 | 2.0 | 3.1 | 8.0 / 2.0 / 5.0 / 10.0 | AI cao hơn |
-| A20 (en, general) | 3-5 | 2.25 | 3.3 | 8.0 / 4.0 / 7.0 / 7.5 | AI cao hơn |
+| A09 (en, devops) | 0-2 | 1.0 | 2.1 | 5.0 / 5.0 / 4.0 / 0.0 | AI cao hơn |
+| A24 (en, devops) | 6-8 | 4.0 | 2.9 | 10.0 / 2.0 / 8.0 / 0.0 | AI thấp hơn |
+| A38 (en, mobile) | 9-10 | 4.25 | 3.2 | 10.0 / 2.0 / 9.0 / 2.5 | AI thấp hơn |
 
 ## 4. Nhận xét
 

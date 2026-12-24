@@ -8,7 +8,7 @@ Nguyên tắc chung:
 - Người chấm nên là người không viết bộ dữ liệu và không viết bộ chấm (nhờ bạn học, anh chị đi làm càng tốt).
 - Mở CSV bằng Excel, lưu lại đúng định dạng CSV UTF-8.
 
-## 1. Phỏng vấn AI (40 câu, khoảng 40 phút)
+## 1. Phỏng vấn AI (60 câu, khoảng 60 phút)
 
 Phiếu: `phieu-cham/phong-van-nguoi-cham-1.csv`, `-2.csv`. Điền cột `diem` từ 0 đến 10 (được lẻ 0.5):
 
