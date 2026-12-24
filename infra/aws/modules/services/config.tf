@@ -127,6 +127,8 @@ locals {
       MENTORING_SERVICE_URL    = local.upstream_urls.MENTORING_SERVICE_URL
       AUTH_SERVICE_URL         = local.upstream_urls.AUTH_SERVICE_URL
       CV_STORAGE_DIR           = "/data/cv"
+      OPENAI_TEXT_MODEL        = "gpt-6-sol"
+      OPENAI_FAST_TEXT_MODEL   = "gpt-6-sol"
       VERIFICATION_STORAGE_DIR = "/data/verification"
     }
   }

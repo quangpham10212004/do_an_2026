@@ -26,8 +26,8 @@ RELATIONSHIP_CHECK_TIMEOUT_SECONDS = float(os.getenv("RELATIONSHIP_CHECK_TIMEOUT
 # OpenAI: xử lý văn bản, phỏng vấn giọng nói và chép lời.
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
-OPENAI_TEXT_MODEL = os.getenv("OPENAI_TEXT_MODEL", "gpt-5.4-mini")
-OPENAI_FAST_TEXT_MODEL = os.getenv("OPENAI_FAST_TEXT_MODEL", "gpt-6-luna")
+OPENAI_TEXT_MODEL = os.getenv("OPENAI_TEXT_MODEL", "gpt-6-sol")
+OPENAI_FAST_TEXT_MODEL = os.getenv("OPENAI_FAST_TEXT_MODEL", "gpt-6-sol")
 OPENAI_TEXT_REASONING_EFFORT = os.getenv("OPENAI_TEXT_REASONING_EFFORT", "none")
 OPENAI_FAST_TEXT_REASONING_EFFORT = os.getenv("OPENAI_FAST_TEXT_REASONING_EFFORT", "none")
 OPENAI_TEXT_MAX_TOKENS = int(os.getenv("OPENAI_TEXT_MAX_TOKENS", "4000"))

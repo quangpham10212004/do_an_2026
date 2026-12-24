@@ -26,8 +26,8 @@
    thì chuyển admin xem video và quyết định. Mất kết nối thì tiếp tục được trong 24 giờ. Video lưu 60 ngày, chỉ admin xem được.
 3. **CV Parsing + Chatbot enrichment** (ai-service): trích xuất kỹ năng, dự án, học vấn từ PDF; chatbot hỏi tối đa 4 lượt để chuẩn hoá mục tiêu nghề nghiệp, mentee duyệt rồi mới ghi vào hồ sơ.
 
-CV, câu hỏi làm rõ mục tiêu, bản nháp mục tiêu và tóm tắt phỏng vấn dùng `OPENAI_FAST_TEXT_MODEL` (mặc định `gpt-6-luna`).
-Lập kế hoạch và chấm từng câu dùng `OPENAI_TEXT_MODEL` (mặc định `gpt-5.4-mini`). Có thể đổi mức suy luận qua
+CV, câu hỏi làm rõ mục tiêu, bản nháp mục tiêu và tóm tắt phỏng vấn dùng `OPENAI_FAST_TEXT_MODEL` (mặc định `gpt-6-sol`).
+Lập kế hoạch và chấm từng câu dùng `OPENAI_TEXT_MODEL` (mặc định `gpt-6-sol`). Có thể đổi mức suy luận qua
 `OPENAI_FAST_TEXT_REASONING_EFFORT` và `OPENAI_TEXT_REASONING_EFFORT` theo model đã chọn.
 Engine rule-based hỗ trợ xử lý văn bản khi thiếu key hoặc lỗi API. CV chỉ được gửi tới OpenAI nếu người dùng đồng ý với OpenAI khi tải lên.
 Phòng phỏng vấn trực tiếp cần `OPENAI_API_KEY` của dự án có quyền dùng GPT-Live. Mặc định dùng `gpt-live-1.2` và giọng `marin`, có thể đổi qua
