@@ -169,7 +169,7 @@
 .vf-answer { display: grid; gap: 6px; font-size: 13px; color: var(--ink-muted); }
 .vf-answer textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; line-height: 1.5; resize: vertical; }
 .vf-answer textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.vf-answer textarea:disabled { background: var(--surface-sunken); }
+.vf-answer textarea:read-only { background: var(--surface-sunken); }
 .vf-live-controls { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .vf-live-hint { margin-top: 8px; font-size: 13px; color: var(--ink-subtle); text-align: right; }
 @keyframes vf-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }

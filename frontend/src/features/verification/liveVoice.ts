@@ -39,7 +39,6 @@ export function confirmedAnswer(transcript: string): string | null {
 export class LiveTranscript {
   private fragments = new Map<string, TranscriptDelta>();
   private received = new Set<string>();
-  private prefix = "";
 
   get text() {
     return this.join(this.ordered()).trimStart().slice(0, 8000);
@@ -50,7 +49,7 @@ export class LiveTranscript {
   }
 
   private join(deltas: TranscriptDelta[]) {
-    return this.prefix + deltas.map((item) => item.delta).join("");
+    return deltas.map((item) => item.delta).join("");
   }
 
   responsePauses(assistant: LiveTranscript): VerifyResponsePause[] {
@@ -90,16 +89,14 @@ export class LiveTranscript {
     return pauses;
   }
 
-  /** Validate a delegation against speech from this question. Draft edits supply evidence only. */
-  turnForDelegation(assistant: LiveTranscript, offsetMs: number, draft: LiveTranscript = this): SpokenTurn | null {
+  /** Validate a delegation against speech from this question. */
+  turnForDelegation(assistant: LiveTranscript, offsetMs: number): SpokenTurn | null {
     const fragments = this.ordered();
     if (!Number.isFinite(offsetMs) || fragments.some((part) => part.start_ms > offsetMs && /\p{L}/u.test(part.delta))) return null;
     const spoken = fragments.filter((part) => part.start_ms <= offsetMs);
     const lastCandidate = spoken.at(-1);
     if (!lastCandidate || offsetMs - lastCandidate.end_ms > 5000) return null;
-    const spokenText = spoken.map((part) => part.delta).join("").trim();
-    const draftFragments = draft.ordered().filter((part) => part.start_ms <= offsetMs);
-    const transcript = draft.join(draftFragments).trim();
+    const spokenText = this.join(spoken).trim();
     const assistantBeforeReply = assistant.ordered().filter((part) => part.end_ms <= lastCandidate.start_ms);
     const promptEnd = assistantBeforeReply.at(-1)?.end_ms;
     const answeringConfirmation = promptEnd !== undefined && completionQuestion.test(foldVietnamese(assistant.join(assistantBeforeReply)));
@@ -123,12 +120,12 @@ export class LiveTranscript {
       return { action: "skip" };
     }
     if (answered !== null) {
-      const answer = confirmedAnswer(transcript)
-        ?? draft.join(draftFragments.filter((part) => part.start_ms < spoken[tailStart].start_ms)).trim();
+      const answer = confirmedAnswer(spokenText)
+        ?? this.join(spoken.filter((part) => part.start_ms < spoken[tailStart].start_ms)).trim();
       return answer ? { action: "submit", transcript: answer.slice(0, 8000) } : null;
     }
     if (!answeringConfirmation) return null;
-    const answer = draft.join(draftFragments.filter((part) => part.start_ms < promptEnd)).trim();
+    const answer = this.join(spoken.filter((part) => part.start_ms < promptEnd)).trim();
     return answer && confirmedContext
       ? { action: "submit", transcript: answer.slice(0, 8000) }
       : null;
@@ -138,11 +135,6 @@ export class LiveTranscript {
     if (this.received.has(delta.event_id)) return;
     this.received.add(delta.event_id);
     this.fragments.set(delta.event_id, delta);
-  }
-
-  edit(text: string) {
-    this.prefix = text;
-    this.fragments.clear();
   }
 }
 

@@ -46,7 +46,6 @@ export default function LiveRoom() {
   const captureRef = useRef<{
     startedAt: number;
     media: ReturnType<typeof recordAnswer>;
-    transcript: LiveTranscript;
     spokenCandidate: LiveTranscript;
     spokenAssistant: LiveTranscript;
     afterMs: number;
@@ -58,6 +57,7 @@ export default function LiveRoom() {
   const tabAwayRef = useRef<{ startedAt: number; report: TabAwayReport } | null>(null);
   const tabReportsRef = useRef(new Map<string, TabAwayReport>());
   const logRef = useRef<HTMLDivElement>(null);
+  const transcriptRef = useRef<HTMLTextAreaElement>(null);
 
   function changePhase(next: Phase) {
     phaseRef.current = next;
@@ -122,7 +122,7 @@ export default function LiveRoom() {
     const stream = streamRef.current;
     const media = stream ? recordAnswer(stream) : null;
     captureRef.current = {
-      startedAt: performance.now(), media, transcript: new LiveTranscript(), afterMs: latestMs.current,
+      startedAt: performance.now(), media, afterMs: latestMs.current,
       spokenCandidate: new LiveTranscript(), spokenAssistant: new LiveTranscript(),
     };
     setTranscript("");
@@ -154,8 +154,7 @@ export default function LiveRoom() {
         if (capture && event.end_ms > capture.afterMs) capture.spokenAssistant.append(event);
       } else if (capture && event.end_ms > capture.afterMs) {
         capture.spokenCandidate.append(event);
-        capture.transcript.append(event);
-        setTranscript(capture.transcript.text);
+        setTranscript(capture.spokenCandidate.text);
       }
       return;
     }
@@ -338,9 +337,9 @@ export default function LiveRoom() {
       await new Promise((resolve) => setTimeout(resolve, 900));
       if (run !== runRef.current) return;
     }
-    const draft = capture.transcript.text.trim();
+    const draft = capture.spokenCandidate.text.trim();
     const spoken = delegation
-      ? capture.spokenCandidate.turnForDelegation(capture.spokenAssistant, delegation.offsetMs, capture.transcript)
+      ? capture.spokenCandidate.turnForDelegation(capture.spokenAssistant, delegation.offsetMs)
       : null;
     if (delegation && !spoken) {
       if (voiceRef.current) {
@@ -450,6 +449,10 @@ export default function LiveRoom() {
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [iv?.turns.length]);
+
+  useEffect(() => {
+    transcriptRef.current?.scrollTo({ top: transcriptRef.current.scrollHeight });
+  }, [transcript]);
 
   function leave() {
     runRef.current += 1;
@@ -580,8 +583,7 @@ export default function LiveRoom() {
           {question && (phase === "conversation" || phase === "saving") && (
             <label className="vf-answer">
               <span>Bản chép lời câu trả lời</span>
-              <textarea rows={3} maxLength={8000} value={transcript} disabled={phase !== "conversation"}
-                onChange={(e) => { captureRef.current?.transcript.edit(e.target.value); setTranscript(e.target.value); }}
+              <textarea ref={transcriptRef} rows={3} readOnly value={transcript}
                 placeholder="Bạn nói, nội dung sẽ hiện ở đây" />
             </label>
           )}

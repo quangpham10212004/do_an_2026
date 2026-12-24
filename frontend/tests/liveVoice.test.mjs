@@ -48,13 +48,6 @@ test("short acknowledgements require the completion question and fresh speech", 
   assert.equal(delegate("Rồi", { offsetMs: 10000 }), null);
 });
 
-test("edited text cannot substitute for an audible confirmation", () => {
-  const candidate = new LiveTranscript();
-  const draft = new LiveTranscript();
-  draft.edit(`${answer} Tôi đã xong.`);
-  assert.equal(candidate.turnForDelegation(new LiveTranscript(), 4500, draft), null);
-});
-
 function speech(transcript, delta, start_ms, end_ms) {
   transcript.append({ event_id: String(start_ms), delta, start_ms, end_ms });
 }
@@ -75,17 +68,6 @@ test("a candidate who continues speaking cancels an earlier delegation", () => {
   speech(candidate, " Em trả lời xong rồi.", 3000, 4000);
   speech(candidate, " Khoan, em muốn bổ sung một điểm.", 4400, 5000);
   assert.equal(candidate.turnForDelegation(new LiveTranscript(), 4300), null);
-});
-
-test("audible completion submits the edited draft without using it to authorize the action", () => {
-  const candidate = new LiveTranscript();
-  const draft = new LiveTranscript();
-  speech(candidate, answer, 500, 2200);
-  draft.edit("Tôi dùng Redis để đo p95.");
-  speech(candidate, "Em trả lời xong rồi.", 3000, 4000);
-  speech(draft, "Em trả lời xong rồi.", 3000, 4000);
-  assert.deepEqual(candidate.turnForDelegation(new LiveTranscript(), 4300, draft),
-    { action: "submit", transcript: "Tôi dùng Redis để đo p95." });
 });
 
 test("pause timing uses the actual end of the prompt and beginning of the spoken reply", () => {
@@ -115,4 +97,12 @@ test("short waits, overlapping speech, pauses within an answer, and completion r
   speech(candidate, "Rồi.", 150000, 151000);
   speech(interviewer, "Còn ở cơ sở dữ liệu thì sao?", 152000, 154000);
   assert.deepEqual(candidate.responsePauses(interviewer), []);
+});
+
+test("the answer comes only from speech, never from typed text", () => {
+  assert.equal("edit" in LiveTranscript.prototype, false);
+  const room = readFileSync(new URL("../src/features/verification/LiveRoom.tsx", import.meta.url), "utf8");
+  const [box] = room.match(/<textarea[^>]*>/);
+  assert.match(box, /\breadOnly\b/);
+  assert.doesNotMatch(box, /onChange/);
 });
